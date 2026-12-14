@@ -9,8 +9,8 @@ architectury {
     neoForge()
 }
 
-val commonBundle by configurations.creating
-val shadowCommon by configurations.creating
+val commonBundle = configurations.create("commonBundle")
+val shadowCommon = configurations.create("shadowCommon")
 
 configurations {
     compileClasspath.get().extendsFrom(commonBundle)
@@ -25,7 +25,7 @@ repositories {
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     add("neoForge", "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
-    modImplementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
+    add("modImplementation", "dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
 
     commonBundle(project(path = ":common", configuration = "namedElements")) {
         isTransitive = false
