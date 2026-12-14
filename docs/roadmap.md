@@ -37,8 +37,9 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
 - [x] 2D pointer routing from logical surface coordinates into the UI tree.
 - [x] World-space ray-to-surface mapping and nearest-surface routing in the platform-independent core.
-- [ ] Minimal panel, text, and button components.
-- [ ] Deterministic UI testkit and snapshot-friendly render data.
+- [x] Initial panel, text, and button components with backend-neutral visuals.
+- [x] Immutable render command extraction and custom visual extension point.
+- [ ] Deterministic UI testkit and full frame snapshot integration.
 
 ## Phase 3 — Minecraft vertical slice
 
