@@ -48,19 +48,19 @@ class SpatialSceneTest {
     @Test
     void nearestSurfaceWins() {
         SpatialScene scene = new SpatialScene();
-        SpatialNode far = new SpatialNode()
+        SpatialNode nearest = new SpatialNode()
             .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
             .setLocalTransform(new Transform3(
                 new Vec3(0, 0, 4), Quaternion.IDENTITY, Vec3.ONE
             ));
-        SpatialNode near = new SpatialNode()
+        SpatialNode farther = new SpatialNode()
             .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
             .setLocalTransform(new Transform3(
                 new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
             ));
-        scene.root().addChild(far).addChild(near);
+        scene.root().addChild(farther).addChild(nearest);
 
-        assertSame(near, scene.hitTest(new Ray3(
+        assertSame(nearest, scene.hitTest(new Ray3(
             new Vec3(0, 0, 6), new Vec3(0, 0, -1)
         )).orElseThrow().node());
         scene.close();
