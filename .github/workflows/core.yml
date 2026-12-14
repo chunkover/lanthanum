@@ -25,4 +25,4 @@ jobs:
         with:
           gradle-version: '9.7.1'
       - name: Build all modules and run core tests
-        run: gradle --no-daemon build
+        run: gradle --no-daemon --stacktrace build
