@@ -36,7 +36,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [ ] Pointer capture and scene-lifecycle cancellation.
 - [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
 - [x] 2D pointer routing from logical surface coordinates into the UI tree.
-- [ ] World-space ray-to-surface and multi-surface routing.
+- [x] World-space ray-to-surface mapping and nearest-surface routing in the platform-independent core.
 - [ ] Minimal panel, text, and button components.
 - [ ] Deterministic UI testkit and snapshot-friendly render data.
 
