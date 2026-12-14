@@ -27,4 +27,4 @@ This directory is the normative design record for Lanthanum. It is written for m
 
 ## Current implementation boundary
 
-The current implementation is still a pure Java core, but it now includes spatial math, scene nodes, hierarchical transforms, pluggable surface geometry, a retained UI tree, layout, event/focus/pointer routing, basic widgets, and immutable backend-neutral UI draw commands. It has no Minecraft, Fabric, NeoForge, Architectury, GPU, or client classes. This is a deliberate dependency boundary; the next major milestone is a loader-specific Minecraft vertical slice.
+The repository now contains a platform-independent Java core (spatial math, scene graph, pluggable surface geometry, retained UI, layout, events, focus/pointer routing, basic widgets, and backend-neutral draw commands) plus Minecraft 26.4 Architectury common, Fabric, and NeoForge bootstrap modules. The loader entrypoints initialize the shared mod bootstrap; they do not yet render world-space UI or create camera rays. GPU/resource lifecycle and Minecraft-specific rendering adapters remain the next major milestone.
