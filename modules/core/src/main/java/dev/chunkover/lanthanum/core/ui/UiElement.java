@@ -31,10 +31,7 @@ public class UiElement implements AutoCloseable {
     private boolean disposed;
 
     public long id() { return id; }
-
-    public UiElement parent() {
-        return parent;
-    }
+    public UiElement parent() { return parent; }
 
     public List<UiElement> children() {
         ensureAlive();
@@ -110,8 +107,10 @@ public class UiElement implements AutoCloseable {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(listener, "listener");
         ListenerRegistration registration = new ListenerRegistration(capture, listener);
-        listeners.computeIfAbsent(type, ignored -> new ArrayList<>()).add(registration);
-        return () -> listeners.getOrDefault(type, List.of()).remove(registration);
+        List<ListenerRegistration> registrations =
+            listeners.computeIfAbsent(type, ignored -> new ArrayList<>());
+        registrations.add(registration);
+        return () -> registrations.remove(registration);
     }
 
     public boolean isEffectivelyVisibleAndEnabled() {
