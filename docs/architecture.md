@@ -33,6 +33,10 @@ The Core Model must not depend on Minecraft classes, loader APIs, GPU objects, o
 
 The exact module boundaries may be adjusted after a vertical-slice prototype. Do not create empty modules merely to match this table.
 
+### Current repository layout
+
+At this prototype stage, the pure Java code is housed in the single `lanthanum-core` Gradle module. The logical UI, scene, and render-command boundaries are expressed through Java packages and interfaces, not yet separate published artifacts. The module table above is a target decomposition, not a claim that all modules already exist.
+
 ## Dependency direction
 
 - Public APIs must not expose internal renderer implementation classes.
