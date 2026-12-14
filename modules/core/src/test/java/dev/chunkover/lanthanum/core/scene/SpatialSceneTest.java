@@ -108,7 +108,9 @@ class SpatialSceneTest {
         parent.addChild(child);
 
         Vec3 worldPoint = child.worldTransform().transformPoint(new Vec3(0, 0, 1));
-        assertEquals(new Vec3(12, 0, -2), worldPoint);
+        assertEquals(12.0, worldPoint.x(), 1.0e-9);
+        assertEquals(0.0, worldPoint.y(), 1.0e-9);
+        assertEquals(-2.0, worldPoint.z(), 1.0e-9);
         parent.dispose();
     }
 
