@@ -22,7 +22,7 @@ Once a surface hit has been converted to a logical 2D point, `UiHitTester` can r
 
 `UiPointerRouter` now consumes these root-local coordinates and dispatches pointer enter/exit/move/down/up/cancel, click, and scroll events through the event dispatcher. It tracks pointer IDs independently and only synthesizes click when press and release resolve to the same element. Pointer capture can be assigned during an active press: move/up events are delivered to the captured element while hover and click eligibility still follow actual hit testing. Capture ends on explicit release, pointer release, cancellation, or router shutdown. The router also synthesizes drag start/move/end events after a configurable movement threshold (four logical units by default); a drag suppresses click synthesis.
 
-The core layer now selects the nearest surface through `SpatialScene`, routes only when that nearest surface is registered as a UI surface, and treats an unregistered nearer surface as an occluder. The Minecraft adapter still has to create the world-space ray from actual player input and selected camera state.
+The core layer now selects the nearest surface through `SpatialScene`, routes only when that nearest surface is registered as a UI surface, and treats an unregistered nearer surface as an occluder. Flat panels use `FlatSurfaceGeometry`; custom surfaces can provide their own `SurfaceGeometry` implementation, including curved parameterizations. The Minecraft adapter still has to create the world-space ray from actual player input and selected camera state.
 
 ## Event routing
 
