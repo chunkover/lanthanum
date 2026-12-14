@@ -68,9 +68,9 @@ public final class UiButton extends UiElement {
         return this;
     }
 
-    private void emit(long elementId, Bounds2 bounds, List<UiRenderCommand> output) {
-        output.add(new FillRectCommand(elementId, bounds, background, cornerRadius));
-        output.add(new TextCommand(
+    private void emit(long elementId, Bounds2 bounds, java.util.function.Consumer<UiRenderCommand> output) {
+        output.accept(new FillRectCommand(elementId, bounds, background, cornerRadius));
+        output.accept(new TextCommand(
             elementId, bounds, label, fontSize, foreground, TextAlignment.CENTER
         ));
     }
