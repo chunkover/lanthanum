@@ -20,7 +20,9 @@ class SpatialSceneTest {
             ));
         scene.root().addChild(panel);
 
-        RayHit hit = scene.hitTest(new Ray3(Vec3.ZERO, new Vec3(0, 0, 1))).orElseThrow();
+        RayHit hit = scene.hitTest(new Ray3(
+            new Vec3(0, 0, 4), new Vec3(0, 0, -1)
+        )).orElseThrow();
 
         assertSame(panel, hit.node());
         assertEquals(new Vec3(0, 0, 2), hit.worldPoint());
@@ -38,7 +40,7 @@ class SpatialSceneTest {
             )));
 
         assertTrue(scene.hitTest(new Ray3(
-            new Vec3(0, 0, 4), new Vec3(0, 0, -1)
+            Vec3.ZERO, new Vec3(0, 0, 1)
         )).isEmpty());
         scene.close();
     }
@@ -58,9 +60,9 @@ class SpatialSceneTest {
             ));
         scene.root().addChild(far).addChild(near);
 
-        assertSame(near, scene.hitTest(
-            new Ray3(Vec3.ZERO, new Vec3(0, 0, 1))
-        ).orElseThrow().node());
+        assertSame(near, scene.hitTest(new Ray3(
+            new Vec3(0, 0, 6), new Vec3(0, 0, -1)
+        )).orElseThrow().node());
         scene.close();
     }
 
@@ -84,5 +86,22 @@ class SpatialSceneTest {
 
         assertThrows(IllegalStateException.class, root::children);
         assertThrows(IllegalStateException.class, scene::root);
+    }
+
+    @Test
+    void hiddenParentHidesDescendantsFromHitTesting() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode parent = new SpatialNode().setVisible(false);
+        parent.addChild(new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            )));
+        scene.root().addChild(parent);
+
+        assertTrue(scene.hitTest(new Ray3(
+            new Vec3(0, 0, 4), new Vec3(0, 0, -1)
+        )).isEmpty());
+        scene.close();
     }
 }
