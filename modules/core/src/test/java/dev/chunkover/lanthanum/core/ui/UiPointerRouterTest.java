@@ -110,6 +110,45 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void pointerCaptureReceivesMoveAndReleaseOutsideOriginalHitTarget() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement captured = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement other = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(captured).addChild(other);
+        List<UiEventType> capturedEvents = new ArrayList<>();
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> capturedEvents.add(event.type()));
+        captured.addEventListener(UiEventType.POINTER_UP, false,
+            event -> capturedEvents.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(7, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(7, captured));
+            assertSame(other, router.move(root, PointerEventData.position(7, 60, 10)).orElseThrow());
+            assertTrue(router.releasePointerCapture(7));
+            router.move(root, PointerEventData.position(7, 60, 10));
+            router.release(root, PointerEventData.button(7, 60, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_MOVE), capturedEvents);
+        root.close();
+    }
+
+    @Test
+    void captureRejectsElementsOutsideActiveRoot() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement external = new UiElement();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.move(root, PointerEventData.position(1, 5, 5));
+            assertFalse(router.capturePointer(1, external));
+            assertFalse(router.releasePointerCapture(1));
+        }
+        root.close();
+        external.close();
+    }
+
+    @Test
     void tracksPointersIndependently() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
