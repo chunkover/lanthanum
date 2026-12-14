@@ -6,7 +6,7 @@ The core input abstraction is a pointer ray in world space plus source metadata.
 
 ## Surface hit testing
 
-For a flat panel, the ray is transformed into local coordinates and intersected with local Z = 0. The local hit point is converted into UI logical coordinates. Rendering and hit testing must share the same surface transform and dimensions.
+For a flat panel, the scene graph transforms the ray into local coordinates and intersects local Z = 0. `SpatialUiRouter` maps the hit point through the registered surface bounds into logical UI coordinates. Local +Y maps to the top of the UI (logical Y=0). Rendering and hit testing must share the same surface transform and dimensions.
 
 For curved or custom surfaces, the surface implementation supplies:
 - ray intersection;
@@ -26,7 +26,7 @@ Once a surface hit has been converted to a logical 2D point, `UiHitTester` can r
 
 `UiPointerRouter` now consumes these root-local coordinates and dispatches pointer enter/exit/move/down/up/cancel, click, and scroll events through the event dispatcher. It tracks pointer IDs independently and only synthesizes click when press and release resolve to the same element. Pointer capture is not implemented.
 
-This core layer does not create a world-space ray or select among multiple spatial surfaces. Those belong to the Minecraft/runtime input adapter.
+The core layer now selects the nearest surface through `SpatialScene`, routes only when that nearest surface is registered as a UI surface, and treats an unregistered nearer surface as an occluder. The Minecraft adapter still has to create the world-space ray from actual player input and selected camera state.
 
 ## Event routing
 
