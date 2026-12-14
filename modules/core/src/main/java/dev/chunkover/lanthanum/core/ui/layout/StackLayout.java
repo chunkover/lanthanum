@@ -9,9 +9,10 @@ import java.util.Objects;
 /**
  * Deterministic horizontal or vertical stack layout.
  *
- * Main-axis sizes use each child's preferred size. Cross-axis alignment may
- * stretch children to the available content extent. Overflow is not clipped;
- * clipping belongs to the rendering/input layer.
+ * Child bounds are expressed in the container's local coordinate system,
+ * starting at (0, 0), regardless of the container's position in its parent.
+ * Main-axis sizes use preferred child sizes. Cross-axis alignment may stretch
+ * children to the available content extent. Overflow is not clipped.
  */
 public record StackLayout(
     StackDirection direction,
@@ -31,10 +32,10 @@ public record StackLayout(
     @Override
     public void arrange(UiElement container) {
         Bounds2 bounds = container.bounds();
-        double left = bounds.minX() + padding.left();
-        double top = bounds.minY() + padding.top();
-        double right = bounds.maxX() - padding.right();
-        double bottom = bounds.maxY() - padding.bottom();
+        double left = padding.left();
+        double top = padding.top();
+        double right = bounds.width() - padding.right();
+        double bottom = bounds.height() - padding.bottom();
 
         List<UiElement> children = container.children().stream()
             .filter(UiElement::isVisible)
