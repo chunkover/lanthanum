@@ -29,7 +29,7 @@ The 26.4.1 hotfix is still in release-candidate testing on the date of this deci
 - NeoForge: `26.4.0.16-beta`
 - Architectury Loom: `1.17-SNAPSHOT`, `loom-no-remap`
 - Architectury Plugin: `3.5-SNAPSHOT`
-- Architectury API: `23.0.+`
+- Architectury API: `23.1.+`
 - Gradle: `9.7.1`
 
 The exact dependency matrix is recorded in `docs/compatibility.md` and Gradle properties. Versions must be pinned and upgraded deliberately.
