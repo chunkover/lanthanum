@@ -93,12 +93,12 @@ class SpatialUiRouterTest {
         SpatialNode firstSurface = new SpatialNode()
             .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
             .setLocalTransform(new Transform3(
-                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+                new Vec3(0, 0, 4), Quaternion.IDENTITY, Vec3.ONE
             ));
         SpatialNode secondSurface = new SpatialNode()
             .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
             .setLocalTransform(new Transform3(
-                new Vec3(0, 0, 4), Quaternion.IDENTITY, Vec3.ONE
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
             ));
         scene.root().addChild(firstSurface).addChild(secondSurface);
 
@@ -116,8 +116,8 @@ class SpatialUiRouterTest {
             router.register(secondSurface, secondRoot, 100, 100);
             Ray3 ray = new Ray3(new Vec3(0, 0, 6), new Vec3(0, 0, -1));
             router.move(scene, 0, ray);
-            // Move the nearer surface in front of the ray's first intersection.
-            secondSurface.setVisible(false);
+            // Hide the previously active surface so the pointer moves to the next one.
+            firstSurface.setVisible(false);
             router.move(scene, 0, ray);
         }
 
