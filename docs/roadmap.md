@@ -8,16 +8,19 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Document surface and native spatial rendering paths.
 - [x] Document input, lifecycle, networking, compatibility, and testing.
 - [x] Establish a pure Java core module.
-- [ ] Add core geometry and scene graph implementation.
-- [ ] Add deterministic unit tests and run CI.
+- [x] Implement initial vector, quaternion, transform, ray, and bounds primitives.
+- [x] Implement scene ownership, hierarchical transforms, and flat-surface hit testing.
+- [x] Add deterministic unit tests for the initial core behaviors.
+- [ ] Run tests in a reproducible CI environment.
 
 ## Phase 1 — Core correctness
 
-- [ ] Complete vector/quaternion/transform operations.
-- [ ] Complete scene ownership and hierarchical transform behavior.
-- [ ] Complete flat-surface ray hit testing.
-- [ ] Add tests for nested transforms, invalid inputs, and lifecycle.
-- [ ] Publish a small internal API review before freezing package names.
+- [x] Complete initial vector/quaternion/transform operations.
+- [x] Complete scene ownership and hierarchical transform behavior.
+- [x] Complete flat-surface ray hit testing.
+- [x] Add tests for invalid inputs, visibility, lifecycle, and nearest-hit selection.
+- [ ] Expand tests for nested rotated/scaled transforms and reparenting.
+- [ ] Publish an internal API review before freezing package names.
 
 ## Phase 2 — UI framework prototype
 
