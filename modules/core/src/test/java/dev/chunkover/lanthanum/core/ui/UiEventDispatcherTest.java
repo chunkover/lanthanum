@@ -21,18 +21,12 @@ class UiEventDispatcherTest {
         panel.addChild(button);
         List<String> order = new ArrayList<>();
 
-        root.addEventListener(UiEventType.CLICK, true,
-            event -> order.add("root-capture"));
-        panel.addEventListener(UiEventType.CLICK, true,
-            event -> order.add("panel-capture"));
-        button.addEventListener(UiEventType.CLICK, true,
-            event -> order.add("target-capture"));
-        button.addEventListener(UiEventType.CLICK, false,
-            event -> order.add("target-bubble"));
-        panel.addEventListener(UiEventType.CLICK, false,
-            event -> order.add("panel-bubble"));
-        root.addEventListener(UiEventType.CLICK, false,
-            event -> order.add("root-bubble"));
+        root.addEventListener(UiEventType.CLICK, true, event -> order.add("root-capture"));
+        panel.addEventListener(UiEventType.CLICK, true, event -> order.add("panel-capture"));
+        button.addEventListener(UiEventType.CLICK, true, event -> order.add("target-capture"));
+        button.addEventListener(UiEventType.CLICK, false, event -> order.add("target-bubble"));
+        panel.addEventListener(UiEventType.CLICK, false, event -> order.add("panel-bubble"));
+        root.addEventListener(UiEventType.CLICK, false, event -> order.add("root-bubble"));
 
         UiEvent event = new UiEvent(UiEventType.CLICK);
         new UiEventDispatcher().dispatch(button, event);
@@ -58,8 +52,7 @@ class UiEventDispatcherTest {
             order.add("child");
             event.stopPropagation();
         });
-        root.addEventListener(UiEventType.CLICK, false,
-            event -> order.add("root"));
+        root.addEventListener(UiEventType.CLICK, false, event -> order.add("root"));
 
         new UiEventDispatcher().dispatch(child, new UiEvent(UiEventType.CLICK));
         assertEquals(List.of("child"), order);
@@ -77,6 +70,21 @@ class UiEventDispatcherTest {
 
         new UiEventDispatcher().dispatch(element, new UiEvent(UiEventType.CLICK));
         assertTrue(order.isEmpty());
+        element.close();
+    }
+
+    @Test
+    void immediateStopDuringTargetCaptureAlsoStopsTargetBubble() throws Exception {
+        UiElement element = new UiElement();
+        List<String> order = new ArrayList<>();
+        element.addEventListener(UiEventType.CLICK, true, event -> {
+            order.add("capture");
+            event.stopImmediatePropagation();
+        });
+        element.addEventListener(UiEventType.CLICK, false, event -> order.add("bubble"));
+
+        new UiEventDispatcher().dispatch(element, new UiEvent(UiEventType.CLICK));
+        assertEquals(List.of("capture"), order);
         element.close();
     }
 
