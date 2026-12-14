@@ -27,16 +27,16 @@ dependencies {
     add("neoForge", "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     add("modImplementation", "dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
 
-    commonBundle(project(path = ":common", configuration = "namedElements")) {
+    add("commonBundle", project(path = ":common", configuration = "namedElements")) {
         isTransitive = false
     }
-    commonBundle(project(":lanthanum-core")) {
+    add("commonBundle", project(":lanthanum-core")) {
         isTransitive = false
     }
-    shadowCommon(project(path = ":common", configuration = "transformProductionNeoForge")) {
+    add("shadowCommon", project(path = ":common", configuration = "transformProductionNeoForge")) {
         isTransitive = false
     }
-    shadowCommon(project(":lanthanum-core")) {
+    add("shadowCommon", project(":lanthanum-core")) {
         isTransitive = false
     }
 }
