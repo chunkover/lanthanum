@@ -1,7 +1,6 @@
 package dev.chunkover.lanthanum.core.ui;
 
 import dev.chunkover.lanthanum.core.geometry.Bounds2;
-import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.scene.RayHit;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
