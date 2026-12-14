@@ -14,19 +14,33 @@ For curved or custom surfaces, the surface implementation supplies:
 - front/back-face behavior;
 - optional normal and depth information.
 
+## UI-tree hit testing (implemented core primitive)
+
+Once a surface hit has been converted to a logical 2D point, `UiHitTester` can resolve that point against a retained `UiElement` tree.
+
+- Child bounds are local to their parent.
+- Nested hit tests subtract each child's local offset before descending.
+- Later siblings are treated as visually topmost.
+- Hidden or disabled ancestors block descendant hits.
+- Overflow is currently allowed; clipping and clip-aware hit testing are not implemented.
+
+This primitive does not yet create a world-space ray, select among multiple spatial surfaces, synthesize hover events, or dispatch pointer events. Those belong to the Minecraft/runtime input adapter.
+
 ## Event routing
 
-After hit testing:
-1. resolve the topmost eligible target using scene ordering and depth policy;
-2. update hover/enter/exit state;
-3. dispatch pointer events through capture, target, and bubble phases;
-4. apply pointer capture for drag interactions;
-5. update focus only according to explicit focus rules;
-6. cancel active interactions when the scene closes, target is disposed, or source disconnects.
+The planned complete route is:
+1. resolve the topmost eligible spatial surface using scene ordering and depth policy;
+2. map the surface hit to logical 2D coordinates;
+3. resolve the topmost eligible UI element with `UiHitTester`;
+4. update hover/enter/exit state;
+5. dispatch pointer events through capture, target, and bubble phases;
+6. apply pointer capture for drag interactions;
+7. update focus only according to explicit focus rules;
+8. cancel active interactions when the scene closes, target is disposed, or source disconnects.
 
 ## Keyboard and text input
 
-Keyboard focus belongs to a scene/component manager. Text input is distinct from key presses to support platform text composition and input methods. The Minecraft adapter is responsible for integrating with the selected version's keyboard/text input lifecycle.
+The core `FocusManager` currently provides focus ownership, depth-first traversal with wrapping, focus gained/lost events, and dispatch of key events to the focused element. Text input is distinct from key presses to support platform text composition and input methods. The Minecraft adapter is responsible for integrating with the selected version's keyboard/text input lifecycle.
 
 ## Multiple pointers
 
@@ -38,4 +52,4 @@ A UI event is not proof of permission to perform a gameplay action. The client m
 
 ## Testing
 
-Input tests use deterministic rays and synthetic pointer events. Required cases include transformed panels, overlapping surfaces, back-face rejection, pointer capture, cancellation, focus transitions, and disposed targets.
+Core input tests use deterministic local coordinates and synthetic UI trees. Spatial integration tests must later cover transformed panels, overlapping surfaces, back-face rejection, pointer capture, cancellation, focus transitions, and disposed targets.
