@@ -33,11 +33,12 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Immutable pointer payload and logical button records.
 - [x] Focus manager, traversal, and keyboard-event dispatch.
 - [x] Hover, pointer down/up, click synthesis, scroll, cancellation, and independent pointer IDs.
-- [ ] Pointer capture and scene-lifecycle cancellation.
+- [x] Pointer capture for active presses, with move/up routing and cancellation notifications.
+- [ ] Automatic scene/window lifecycle cancellation integration.
 - [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
 - [x] 2D pointer routing from logical surface coordinates into the UI tree.
 - [x] World-space ray-to-surface mapping and nearest-surface routing in the platform-independent core.
-- [x] Initial panel, text, and button components with backend-neutral visuals.
+- [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Immutable render command extraction and custom visual extension point.
 - [ ] Deterministic UI testkit and full frame snapshot integration.
 
