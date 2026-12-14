@@ -46,7 +46,7 @@ class StackLayoutTest {
     }
 
     @Test
-    void laysOutNestedContainersFromParentToChild() {
+    void nestedLayoutUsesContainerLocalCoordinates() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 100));
         UiElement column = new UiElement().setPreferredSize(new Size2(80, 80));
         UiElement leaf = new UiElement().setPreferredSize(new Size2(30, 20));
@@ -54,14 +54,15 @@ class StackLayoutTest {
         column.addChild(leaf);
 
         root.setLayout(new StackLayout(
-            StackDirection.HORIZONTAL, 0, Insets.ZERO, CrossAxisAlignment.START
+            StackDirection.HORIZONTAL, 0,
+            new Insets(10, 10, 10, 10), CrossAxisAlignment.START
         ));
         column.setLayout(new StackLayout(
             StackDirection.VERTICAL, 0, Insets.ZERO, CrossAxisAlignment.START
         ));
         root.layoutTree();
 
-        assertEquals(new Bounds2(0, 0, 80, 80), column.bounds());
+        assertEquals(new Bounds2(10, 10, 90, 90), column.bounds());
         assertEquals(new Bounds2(0, 0, 30, 20), leaf.bounds());
         root.close();
     }
@@ -69,8 +70,7 @@ class StackLayoutTest {
     @Test
     void rejectsPaddingThatConsumesContainer() {
         UiElement panel = new UiElement().setBounds(new Bounds2(0, 0, 10, 10));
-        UiElement child = new UiElement();
-        panel.addChild(child);
+        panel.addChild(new UiElement());
         StackLayout layout = new StackLayout(
             StackDirection.VERTICAL, 0,
             new Insets(6, 0, 6, 0),
