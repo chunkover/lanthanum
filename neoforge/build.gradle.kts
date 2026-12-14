@@ -11,10 +11,10 @@ architectury {
 
 val commonBundle = configurations.maybeCreate("commonBundle")
 val shadowCommon = configurations.maybeCreate("shadowCommon")
-val neoForge = configurations.maybeCreate("neoForge")
+val neoForgeDependencyConfiguration = configurations.create("neoForge")
 
 configurations {
-    compileClasspath.get().extendsFrom(commonBundle, neoForge)
+    compileClasspath.get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
     runtimeClasspath.get().extendsFrom(commonBundle, neoForge)
     named("developmentNeoForge").get().extendsFrom(commonBundle, neoForge)
 }
@@ -25,7 +25,7 @@ repositories {
 
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
-    add(neoForge.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
+    add(neoForgeDependencyConfiguration.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
 
     add("commonBundle", project(":common")) {
