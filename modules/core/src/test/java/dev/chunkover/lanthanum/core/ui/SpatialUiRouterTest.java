@@ -7,12 +7,14 @@ import dev.chunkover.lanthanum.core.math.Transform3;
 import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.scene.SpatialScene;
+import dev.chunkover.lanthanum.core.scene.SurfaceIntersection;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
+import java.util.Optional;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -94,6 +96,57 @@ class SpatialUiRouterTest {
         }
 
         assertEquals(List.of(UiEventType.POINTER_MOVE), events);
+        root.close();
+        scene.close();
+    }
+
+    @Test
+    void routesCustomCurvedSurfaceCoordinatesWithoutFlatBounds() {
+        SpatialScene scene = new SpatialScene();
+        double radius = 2.0;
+        double halfAngle = Math.PI / 4.0;
+        SpatialNode curved = new SpatialNode().setSurfaceGeometry(localRay -> {
+            double dx = localRay.direction().x();
+            double dz = localRay.direction().z();
+            double a = dx * dx + dz * dz;
+            double b = 2.0 * (
+                localRay.origin().x() * dx + localRay.origin().z() * dz
+            );
+            double c = localRay.origin().x() * localRay.origin().x()
+                + localRay.origin().z() * localRay.origin().z() - radius * radius;
+            double discriminant = b * b - 4.0 * a * c;
+            if (a <= 1.0e-12 || discriminant < 0.0) return Optional.empty();
+
+            double distance = (-b - Math.sqrt(discriminant)) / (2.0 * a);
+            if (distance < 0.0) return Optional.empty();
+            Vec3 point = localRay.pointAt(distance);
+            if (point.z() <= 0.0 || point.y() < -1.0 || point.y() > 1.0) {
+                return Optional.empty();
+            }
+            double angle = Math.atan2(point.x(), point.z());
+            if (Math.abs(angle) > halfAngle) return Optional.empty();
+            double u = (angle + halfAngle) / (2.0 * halfAngle);
+            double v = (point.y() + 1.0) / 2.0;
+            return Optional.of(new SurfaceIntersection(point, u, v));
+        });
+        scene.root().addChild(curved);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(45, 45, 55, 55));
+        root.addChild(button);
+        List<UiEventType> events = new ArrayList<>();
+        button.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add(event.type()));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(curved, root, 100, 100);
+            Ray3 centerRay = new Ray3(new Vec3(0, 0, 5), new Vec3(0, 0, -1));
+            assertTrue(router.move(scene, 0, centerRay).isPresent());
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_MOVE), events);
+        assertTrue(curved.surfaceBounds().isEmpty());
         root.close();
         scene.close();
     }
