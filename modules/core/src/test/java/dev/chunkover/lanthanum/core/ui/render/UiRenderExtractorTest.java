@@ -4,6 +4,7 @@ import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.ui.UiElement;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
 import dev.chunkover.lanthanum.core.ui.widget.UiPanel;
+import dev.chunkover.lanthanum.core.ui.widget.UiImage;
 import dev.chunkover.lanthanum.core.ui.widget.UiText;
 import dev.chunkover.lanthanum.core.ui.layout.Size2;
 import dev.chunkover.lanthanum.core.ui.event.UiEvent;
@@ -88,6 +89,21 @@ class UiRenderExtractorTest {
         panel.setBorder(ColorRgba.TRANSPARENT, 0);
         assertEquals(1, extractor.extract(panel).size());
         panel.close();
+    }
+
+    @Test
+    void imageComponentEmitsResourceReference() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiImage image = new UiImage("lanthanum:textures/example.png", new Size2(32, 32));
+        image.setBounds(new Bounds2(5, 5, 37, 37));
+        root.addChild(image);
+
+        UiRenderList list = extractor.extract(root);
+        assertEquals(1, list.size());
+        ImageCommand command = assertInstanceOf(ImageCommand.class, list.commands().get(0));
+        assertEquals("lanthanum:textures/example.png", command.resourceId());
+        assertEquals(new Bounds2(5, 5, 37, 37), command.bounds());
+        root.close();
     }
 
     @Test
