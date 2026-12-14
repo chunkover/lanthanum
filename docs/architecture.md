@@ -35,7 +35,7 @@ The exact module boundaries may be adjusted after a vertical-slice prototype. Do
 
 ### Current repository layout
 
-At this prototype stage, the pure Java code is housed in the single `lanthanum-core` Gradle module. The logical UI, scene, and render-command boundaries are expressed through Java packages and interfaces, not yet separate published artifacts. The module table above is a target decomposition, not a claim that all modules already exist.
+The repository currently has four Gradle modules: `lanthanum-core` (pure Java 21 core, including scene/UI/render-command packages), `common` (Minecraft 26.4 common bootstrap on Java 25), `fabric` (Fabric entrypoint and build adapter), and `neoforge` (NeoForge entrypoint and build adapter). The loader modules currently only call the common initializer; renderer, camera/input, resource, and lifecycle adapters are not implemented. The finer-grained `lanthanum-ui`, `lanthanum-runtime`, and `lanthanum-render-api` rows above remain logical decomposition targets, not separate artifacts.
 
 ## Dependency direction
 
