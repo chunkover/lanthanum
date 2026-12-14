@@ -23,7 +23,7 @@ Architectury is the preferred coordination layer if it reduces duplicated common
 - NeoForge (parallel loader adapter, initially experimental because the published 26.4 dependency is a beta);
 - common platform-independent code;
 - Architectury Loom `loom-no-remap` for 26.4+ (Minecraft is no longer obfuscated);
-- Architectury API 23.0.+ is included as the shared cross-loader API dependency.
+- Architectury API 23.1.+ is included as the shared cross-loader API dependency.
 
 Forge support is not currently committed. Add it only after evaluating demand and maintenance cost. Architectury does not erase renderer differences; rendering adapters remain loader/version-specific where necessary.
 
@@ -48,7 +48,7 @@ The first target is pinned as follows:
 | NeoForge | 26.4.0.16-beta |
 | Architectury Loom | 1.17-SNAPSHOT, `loom-no-remap` |
 | Architectury Plugin | 3.5-SNAPSHOT |
-| Architectury API | 23.0.+ |
+| Architectury API | 23.1.+ |
 | Gradle | 9.7.1 |
 
 The pure `lanthanum-core` module remains Java 21. The build matrix must keep core tests and Minecraft module compilation distinct so the core's compatibility baseline is not accidentally raised.
