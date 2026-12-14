@@ -63,6 +63,42 @@ class SpatialUiRouterTest {
     }
 
     @Test
+    void mapsRotatedAndNonUniformlyScaledSurfaceHits() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(3, 0, 0),
+                Quaternion.axisAngle(new Vec3(0, 1, 0), Math.PI / 2),
+                new Vec3(2, 1, 1)
+            ));
+        scene.root().addChild(surface);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(70, 40, 80, 60));
+        root.addChild(button);
+        List<UiEventType> events = new ArrayList<>();
+        button.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+            PointerEventData data = (PointerEventData) event.payload();
+            assertEquals(75.0, data.x(), 1.0e-8);
+            assertEquals(50.0, data.y(), 1.0e-8);
+            events.add(event.type());
+        });
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(surface, root, 100, 100);
+            assertTrue(router.move(scene, 0, new Ray3(
+                new Vec3(5, 0, -1), new Vec3(-1, 0, 0)
+            )).isPresent());
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_MOVE), events);
+        root.close();
+        scene.close();
+    }
+
+    @Test
     void nearestUnregisteredSurfaceOccludesRegisteredSurfaceBehindIt() {
         SpatialScene scene = new SpatialScene();
         SpatialNode background = new SpatialNode()
