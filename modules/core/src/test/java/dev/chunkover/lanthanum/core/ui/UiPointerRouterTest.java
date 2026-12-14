@@ -101,6 +101,7 @@ class UiPointerRouterTest {
         try (UiPointerRouter router = new UiPointerRouter()) {
             router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
             router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
         }
 
         assertEquals(List.of(UiEventType.POINTER_DOWN, UiEventType.POINTER_CANCEL,
