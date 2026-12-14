@@ -47,10 +47,10 @@ public final class UiPanel extends UiElement {
         return this;
     }
 
-    private void emit(long elementId, Bounds2 bounds, List<UiRenderCommand> output) {
-        output.add(new FillRectCommand(elementId, bounds, background, cornerRadius));
+    private void emit(long elementId, Bounds2 bounds, java.util.function.Consumer<UiRenderCommand> output) {
+        output.accept(new FillRectCommand(elementId, bounds, background, cornerRadius));
         if (borderThickness > 0.0 && borderColor.alpha() > 0.0) {
-            output.add(new StrokeRectCommand(
+            output.accept(new StrokeRectCommand(
                 elementId, bounds, borderColor, borderThickness, cornerRadius
             ));
         }
