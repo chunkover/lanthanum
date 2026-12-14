@@ -16,7 +16,8 @@ import java.util.Optional;
  *
  * This is a core-level 2D router. A platform adapter must first convert its
  * input (for example, a world-space camera ray) into root-local UI coordinates.
- * Pointer capture is intentionally not implemented yet.
+ * Pointer capture routes move/up events to an explicitly captured element while
+ * hover and click eligibility continue to follow actual hit testing.
  */
 public final class UiPointerRouter implements AutoCloseable {
     private final UiHitTester hitTester;
