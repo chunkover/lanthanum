@@ -7,6 +7,7 @@ public enum UiEventType {
     POINTER_MOVE,
     POINTER_DOWN,
     POINTER_UP,
+    POINTER_CANCEL,
     CLICK,
     SCROLL,
     DRAG_START,
