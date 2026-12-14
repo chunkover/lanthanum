@@ -12,11 +12,11 @@ The project is being developed in layers:
 4. **Rendering Backends** — textured surfaces and native 3D geometry, implemented through supported Minecraft rendering abstractions.
 5. **Loader Integrations** — platform adapters for Fabric and NeoForge, coordinated through Architectury where it provides real value.
 
-The repository currently contains a platform-independent spatial/UI core with unit tests. Minecraft version and loader targets will be selected after validating the rendering integration against a concrete supported release. This avoids prematurely coupling the public API to a moving renderer.
+The initial loader baseline is Minecraft Java 26.4 with Fabric and NeoForge. The repository now has common and loader bootstrap modules, while the core remains platform-independent. The Minecraft rendering and input adapters are still under development.
 
 ## Status
 
-Early development. The core now includes scene geometry, UI layout/events/focus/pointer routing, basic widgets, and render-command extraction. The public API is not stable and no Minecraft runtime integration is available yet.
+Early development. The core includes extensible surface geometry, scene/runtime placement, UI layout/events/focus/pointer/drag routing, basic widgets, and backend-neutral render-command extraction. Fabric and NeoForge bootstrap modules are being brought online; no in-world Minecraft renderer has been completed yet. The public API is not stable.
 
 See [docs/](docs/README.md) for the design, architecture, API contracts, implementation status, and roadmap.
 
@@ -32,10 +32,14 @@ See [docs/](docs/README.md) for the design, architecture, API contracts, impleme
 
 ## Building the core
 
-Requirements: JDK 21 and Gradle 8.10 or newer.
+Requirements for the full multi-loader build: JDK 25 and Gradle 9.7.1. The pure core source targets Java 21; the toolchain resolver may install that compiler when needed.
 
 ```sh
+# Core unit tests
 gradle --no-daemon :lanthanum-core:test
+
+# All core, common, Fabric, and NeoForge modules
+gradle --no-daemon build
 ```
 
 The core module has no Minecraft or loader dependency. That is intentional: geometry, UI behavior, hit testing, and render-command extraction can be tested independently of Minecraft's version-specific renderer.
