@@ -22,6 +22,8 @@ The current `UiElement` is deliberately renderer-neutral. It owns no GPU resourc
 - `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, per-element hit-test participation, and ancestor visibility/enabled checks.
 - `UiPointerRouter`: hover transitions, pointer movement, press/release/click synthesis, scrolling, cancellation, and independent pointer IDs.
 - `SpatialUiRouter`: nearest world-space scene hit to registered UI surface mapping, logical-coordinate conversion, and pointer routing across surfaces.
+- `UiRenderExtractor`: immutable, backend-neutral render-command extraction from a retained tree.
+- `UiPanel`, `UiText`, `UiImage`, and `UiButton`: initial visual widgets; buttons are focusable and synthesize their callback from click events.
 - `UiPanel`, `UiText`, and `UiButton`: initial built-in visual components.
 - `UiRenderExtractor`: parent-first extraction of immutable backend-neutral draw commands.
 - `UiVisual` and `UiRenderCommand`: custom visual extension points; built-in commands cover fills, borders, text, and images.
@@ -69,7 +71,6 @@ Still planned:
 - concrete immutable keyboard and text payload types;
 - pointer capture and cancellation on scene lifecycle changes;
 - default actions and event cancellation semantics for widgets;
-- input routing from world-space ray hits to UI elements.
 
 ## Focus and keyboard traversal
 
