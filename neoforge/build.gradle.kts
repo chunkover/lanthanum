@@ -11,7 +11,7 @@ architectury {
 
 val commonBundle = configurations.create("commonBundle")
 val shadowCommon = configurations.create("shadowCommon")
-val neoForge = configurations.maybeCreate("neoForge")
+val neoForge = configurations.create("neoForge")
 
 configurations {
     compileClasspath.get().extendsFrom(commonBundle, neoForge)
