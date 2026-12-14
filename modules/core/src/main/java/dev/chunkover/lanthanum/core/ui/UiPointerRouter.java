@@ -50,6 +50,9 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
+        if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
+            dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, data);
+        }
         state.pressedTarget = target.orElse(null);
         state.pressedButton = data.button();
         target.ifPresent(element -> dispatch(element, UiEventType.POINTER_DOWN, data));
