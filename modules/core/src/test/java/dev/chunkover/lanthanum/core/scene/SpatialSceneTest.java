@@ -69,6 +69,21 @@ class SpatialSceneTest {
     }
 
     @Test
+    void rejectsCustomSurfaceIntersectionThatIsNotOnTheRay() {
+        SpatialScene scene = new SpatialScene();
+        scene.root().addChild(new SpatialNode().setSurfaceGeometry(ray ->
+            java.util.Optional.of(new SurfaceIntersection(
+                new Vec3(10, 0, 0), 0.5, 0.5
+            ))
+        ));
+
+        assertThrows(IllegalStateException.class, () -> scene.hitTest(
+            new Ray3(Vec3.ZERO, new Vec3(0, 0, -1))
+        ));
+        scene.close();
+    }
+
+    @Test
     void preventsCyclesAndDisposesChildren() {
         SpatialNode parent = new SpatialNode();
         SpatialNode child = new SpatialNode();
