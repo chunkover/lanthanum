@@ -27,29 +27,44 @@ This snippet describes the intended high-level integration, not a currently impl
 The following classes exist in the internal `core` module, but are not yet a stable public API. They demonstrate the retained UI, event, layout, render extraction, and spatial input model:
 
 ```java
-UiElement root = new UiElement()
-    .setBounds(new Bounds2(0, 0, 320, 180))
-    .setHitTestEnabled(false);
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.ui.UiElement;
+import dev.chunkover.lanthanum.core.ui.layout.Size2;
+import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
+import dev.chunkover.lanthanum.core.ui.render.UiRenderExtractor;
+import dev.chunkover.lanthanum.core.ui.render.UiRenderList;
+import dev.chunkover.lanthanum.core.ui.widget.UiButton;
+import dev.chunkover.lanthanum.core.ui.widget.UiPanel;
+import dev.chunkover.lanthanum.core.ui.widget.UiText;
 
-UiPanel panel = new UiPanel(
-    new Size2(320, 180), new ColorRgba(0.08, 0.10, 0.14, 0.92), 12
-);
-panel.setBounds(new Bounds2(0, 0, 320, 180));
+public final class ExampleUi {
+    public static UiRenderList createFrameCommands() {
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 320, 180))
+            .setHitTestEnabled(false);
 
-UiText heading = new UiText(
-    "Lanthanum", new Size2(240, 32), 20, ColorRgba.WHITE
-);
-heading.setBounds(new Bounds2(16, 16, 256, 48));
+        UiPanel panel = new UiPanel(
+            new Size2(320, 180), new ColorRgba(0.08, 0.10, 0.14, 0.92), 12
+        );
+        panel.setBounds(new Bounds2(0, 0, 320, 180));
 
-UiButton button = new UiButton("Continue", new Size2(120, 36))
-    .setOnClick(() -> requestActionFromYourMod());
-button.setBounds(new Bounds2(16, 120, 136, 156));
+        UiText heading = new UiText(
+            "Lanthanum", new Size2(240, 32), 20, ColorRgba.WHITE
+        );
+        heading.setBounds(new Bounds2(16, 16, 256, 48));
 
-root.addChild(panel).addChild(heading).addChild(button);
-UiRenderList frameCommands = new UiRenderExtractor().extract(root);
+        UiButton button = new UiButton("Continue", new Size2(120, 36))
+            .setOnClick(() -> { /* enqueue this mod's action */ });
+        button.setBounds(new Bounds2(16, 120, 136, 156));
 
-// A platform renderer consumes frameCommands during its valid render phase.
-// It resolves image/font resources and owns all GPU objects.
+        root.addChild(panel);
+        panel.addChild(heading).addChild(button);
+
+        UiRenderList commands = new UiRenderExtractor().extract(root);
+        root.close();
+        return commands;
+    }
+}
 ```
 
 The core also provides `SpatialUiRouter` to map a scene ray hit to a registered UI root. Registration requires root bounds to begin at (0, 0) and match the logical width/height. `SpatialNode.setSurfaceBounds` installs a flat local-Z=0 surface; `setSurfaceGeometry` accepts a custom `SurfaceGeometry` that returns a local hit point and normalized UV coordinates. The renderer's surface parameterization must use the same UV convention.
