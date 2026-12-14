@@ -13,8 +13,8 @@ repositories {
     maven("https://maven.fabricmc.net/")
 }
 
-val commonBundle = configurations.create("commonBundle")
-val shadowCommon = configurations.create("shadowCommon")
+val commonBundle = configurations.maybeCreate("commonBundle")
+val shadowCommon = configurations.maybeCreate("shadowCommon")
 
 configurations {
     compileClasspath.get().extendsFrom(commonBundle)
