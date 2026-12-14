@@ -57,6 +57,15 @@ public final class SpatialUiRouter implements AutoCloseable {
             || logicalWidth <= 0.0 || logicalHeight <= 0.0) {
             throw new IllegalArgumentException("Logical surface dimensions must be finite and positive");
         }
+        Bounds2 rootBounds = root.bounds();
+        if (Math.abs(rootBounds.minX()) > 1.0e-9
+            || Math.abs(rootBounds.minY()) > 1.0e-9
+            || Math.abs(rootBounds.width() - logicalWidth) > 1.0e-9
+            || Math.abs(rootBounds.height() - logicalHeight) > 1.0e-9) {
+            throw new IllegalArgumentException(
+                "UI root bounds must start at (0, 0) and match the logical surface dimensions"
+            );
+        }
         surfaces.put(node, new Surface(root, logicalWidth, logicalHeight));
         return this;
     }
