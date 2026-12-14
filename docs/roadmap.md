@@ -30,11 +30,13 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Recursive parent-before-child layout traversal.
 - [x] Typed event envelope and capture/target/bubble dispatcher.
 - [x] Event propagation controls and listener subscription handles.
-- [ ] Concrete pointer/key/text payload records.
+- [x] Immutable pointer payload and logical button records.
 - [x] Focus manager, traversal, and keyboard-event dispatch.
-- [ ] Pointer capture and cancellation.
+- [x] Hover, pointer down/up, click synthesis, scroll, cancellation, and independent pointer IDs.
+- [ ] Pointer capture and scene-lifecycle cancellation.
 - [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
-- [ ] Pointer routing from spatial ray hits into the UI tree.
+- [x] 2D pointer routing from logical surface coordinates into the UI tree.
+- [ ] World-space ray-to-surface and multi-surface routing.
 - [ ] Minimal panel, text, and button components.
 - [ ] Deterministic UI testkit and snapshot-friendly render data.
 
