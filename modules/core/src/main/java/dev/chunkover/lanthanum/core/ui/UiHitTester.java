@@ -49,6 +49,8 @@ public final class UiHitTester {
             ? bounds.contains(localX, localY)
             : localX >= 0.0 && localY >= 0.0
                 && localX <= bounds.width() && localY <= bounds.height();
-        return contains ? Optional.of(element) : Optional.empty();
+        return contains && element.isHitTestEnabled()
+            ? Optional.of(element)
+            : Optional.empty();
     }
 }
