@@ -3,16 +3,16 @@
 ## Test layers
 
 ### Core unit tests
-Test vector and quaternion math, transform composition, ray-plane intersection, bounds, scene ownership, reparenting, and hit testing. These tests run without Minecraft.
+Test vector and quaternion math, transform composition, flat and custom surface intersection, UV mapping, scene ownership, reparenting, placement strategies, runtime availability, and spatial hit testing. These tests run without Minecraft.
 
 ### UI tests
-Use a deterministic fake text measurer, fake clock, and synthetic input. Verify layout, event propagation, focus, capture, cancellation, and state invalidation.
+Use synthetic UI trees and logical pointer coordinates. Verify stack layout, immutable render-command extraction, custom visuals, focus traversal, event propagation, pointer capture, drag thresholds, cancellation, and spatial-to-UI routing.
 
 ### Runtime tests
 Use a fake platform adapter to test scene lifecycle, placement, snapshot extraction, resource invalidation, and capability fallback.
 
 ### Minecraft integration tests
-Launch a client for each supported loader/version. Verify entrypoint, resource loading, render hook registration, input conversion, reload, world transitions, and shutdown.
+The 26.4 Fabric and NeoForge bootstrap modules are being established. Once the renderer adapter exists, launch a client for each loader and verify entrypoint, resource loading, render hook registration, camera-ray conversion, reload, world transitions, and shutdown.
 
 ### Interoperability tests
 Test named combinations with popular render/shader/optimization mods. Report exact versions and tested features; do not make broad compatibility claims from one successful launch.
