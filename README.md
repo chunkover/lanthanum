@@ -35,7 +35,7 @@ See [docs/](docs/README.md) for the design, architecture, API contracts, impleme
 Requirements: JDK 21 and Gradle 8.10 or newer.
 
 ```sh
-gradle test
+gradle --no-daemon :lanthanum-core:test
 ```
 
 The initial core module has no Minecraft or loader dependency. That is intentional: it allows its geometry and scene behavior to be tested independently.
