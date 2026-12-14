@@ -246,6 +246,29 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void releaseBeyondThresholdWithoutMoveStillSuppressesClick() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.DRAG_START, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.DRAG_END, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.CLICK, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(9, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(9, 20, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(UiEventType.DRAG_START, UiEventType.DRAG_END), events);
+        root.close();
+    }
+
+    @Test
     void tracksPointersIndependently() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
