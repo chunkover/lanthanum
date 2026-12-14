@@ -37,7 +37,7 @@ Not yet supported: intrinsic text/image measurement, flexible main-axis distribu
 
 ## Event and pointer semantics
 
-Events propagate through capture, target, and bubble phases. Listener subscriptions can be closed independently. Pointer click is synthesized only when press and release resolve to the same element with the same logical button.
+Events propagate through capture, target, and bubble phases. Listener subscriptions can be closed independently. Pointer click is synthesized only when press and release resolve to the same element with the same logical button and movement has not crossed the configured drag threshold. The default drag threshold is four logical UI units; callers can configure it when constructing the router. Crossing the threshold emits `DRAG_START`, subsequent movement emits `DRAG_MOVE`, and release emits `DRAG_END`.
 
 Pointer capture can be assigned while a pointer has an active press. Subsequent move and up events are delivered to the captured element, even when the pointer leaves its hit bounds. Hover and click eligibility still follow actual hit testing. Capture is released explicitly, on pointer release, cancellation, or router shutdown. Capture targets must remain visible, enabled, and inside the active root.
 
