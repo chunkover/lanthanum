@@ -6,13 +6,9 @@ The core input abstraction is a pointer ray in world space plus source metadata.
 
 ## Surface hit testing
 
-For a flat panel, the scene graph transforms the ray into local coordinates and intersects local Z = 0. `SpatialUiRouter` maps the hit point through the registered surface bounds into logical UI coordinates. Local +Y maps to the top of the UI (logical Y=0). Rendering and hit testing must share the same surface transform and dimensions.
+For a flat panel, `FlatSurfaceGeometry` intersects local Z = 0. For a curved or custom panel, a mod supplies `SurfaceGeometry.intersect`, which returns the local hit point and normalized UV coordinates. `SpatialUiRouter` maps those UVs into logical UI coordinates; v=1 maps to the top (logical Y=0). Rendering and hit testing must share the same surface parameterization.
 
-For curved or custom surfaces, the surface implementation supplies:
-- ray intersection;
-- hit point and surface coordinates;
-- front/back-face behavior;
-- optional normal and depth information.
+For curved or custom surfaces, `SurfaceGeometry` supplies ray intersection and UV mapping. It may also expose `pointAt(u, v)` so a renderer can sample the parameterized surface when building its mesh.
 
 ## UI-tree hit testing (implemented core primitive)
 
