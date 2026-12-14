@@ -54,4 +54,4 @@ A UI event is not proof of permission to perform a gameplay action. The client m
 
 ## Testing
 
-Core input tests use deterministic local coordinates and synthetic UI trees. Spatial integration tests must later cover transformed panels, overlapping surfaces, back-face rejection, pointer capture, cancellation, focus transitions, and disposed targets.
+Core input tests use deterministic local coordinates and synthetic UI trees. They cover pointer capture, cancellation, focus transitions, nested coordinate mapping, and transformed/overlapping spatial surfaces. Minecraft integration tests must later cover the actual camera/input ray and renderer alignment.
