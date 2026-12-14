@@ -1,0 +1,178 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.UiEvent;
+import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Routes logical pointer samples to a retained UI tree.
+ *
+ * This is a core-level 2D router. A platform adapter must first convert its
+ * input (for example, a world-space camera ray) into root-local UI coordinates.
+ * Pointer capture is intentionally not implemented yet.
+ */
+public final class UiPointerRouter implements AutoCloseable {
+    private final UiHitTester hitTester;
+    private final UiEventDispatcher dispatcher;
+    private final Map<Integer, PointerState> pointers = new HashMap<>();
+    private boolean closed;
+
+    public UiPointerRouter() {
+        this(new UiHitTester(), new UiEventDispatcher());
+    }
+
+    public UiPointerRouter(UiHitTester hitTester, UiEventDispatcher dispatcher) {
+        this.hitTester = Objects.requireNonNull(hitTester, "hitTester");
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+    }
+
+    public Optional<UiElement> move(UiElement root, PointerEventData data) {
+        ensureOpen();
+        PointerState state = stateFor(root, data.pointerId());
+        state.lastData = data;
+        Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
+        updateHover(state, target.orElse(null), data);
+        target.ifPresent(element -> dispatch(element, UiEventType.POINTER_MOVE, data));
+        return target;
+    }
+
+    public Optional<UiElement> press(UiElement root, PointerEventData data) {
+        ensureOpen();
+        requireButton(data);
+        PointerState state = stateFor(root, data.pointerId());
+        state.lastData = data;
+        Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
+        updateHover(state, target.orElse(null), data);
+        state.pressedTarget = target.orElse(null);
+        state.pressedButton = data.button();
+        target.ifPresent(element -> dispatch(element, UiEventType.POINTER_DOWN, data));
+        return target;
+    }
+
+    public Optional<UiElement> release(UiElement root, PointerEventData data) {
+        ensureOpen();
+        requireButton(data);
+        PointerState state = stateFor(root, data.pointerId());
+        state.lastData = data;
+        Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
+        updateHover(state, target.orElse(null), data);
+
+        target.ifPresent(element -> dispatch(element, UiEventType.POINTER_UP, data));
+        if (state.pressedTarget != null
+            && state.pressedTarget == target.orElse(null)
+            && state.pressedButton == data.button()
+            && !state.pressedTarget.isDisposed()) {
+            dispatch(state.pressedTarget, UiEventType.CLICK, data);
+        }
+        state.pressedTarget = null;
+        state.pressedButton = PointerButton.NONE;
+        return target;
+    }
+
+    public Optional<UiElement> scroll(UiElement root, PointerEventData data) {
+        ensureOpen();
+        if (data.scrollX() == 0.0 && data.scrollY() == 0.0) return Optional.empty();
+        PointerState state = stateFor(root, data.pointerId());
+        state.lastData = data;
+        Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
+        updateHover(state, target.orElse(null), data);
+        target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
+        return target;
+    }
+
+    /** Cancels pressed/hover state for one pointer, even if its root was disposed. */
+    public boolean cancel(int pointerId) {
+        ensureOpen();
+        PointerState state = pointers.remove(pointerId);
+        if (state == null) return false;
+        if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
+            dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
+        }
+        if (state.hovered != null && !state.hovered.isDisposed()) {
+            dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
+        }
+        return true;
+    }
+
+    public void cancelAll() {
+        ensureOpen();
+        for (Integer pointerId : pointers.keySet().toArray(Integer[]::new)) {
+            cancel(pointerId);
+        }
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        for (PointerState state : pointers.values()) {
+            if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
+                dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
+            }
+            if (state.hovered != null && !state.hovered.isDisposed()) {
+                dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
+            }
+        }
+        pointers.clear();
+        closed = true;
+    }
+
+    private PointerState stateFor(UiElement root, int pointerId) {
+        Objects.requireNonNull(root, "root");
+        PointerState state = pointers.get(pointerId);
+        if (state != null && state.root != root) {
+            cancel(pointerId);
+            state = null;
+        }
+        if (state == null) {
+            state = new PointerState(root);
+            pointers.put(pointerId, state);
+        }
+        return state;
+    }
+
+    private void updateHover(
+        PointerState state,
+        UiElement next,
+        PointerEventData data
+    ) {
+        if (state.hovered == next) return;
+        if (state.hovered != null && !state.hovered.isDisposed()) {
+            dispatch(state.hovered, UiEventType.POINTER_EXIT, data);
+        }
+        state.hovered = next;
+        if (next != null) dispatch(next, UiEventType.POINTER_ENTER, data);
+    }
+
+    private void dispatch(UiElement target, UiEventType type, PointerEventData data) {
+        dispatcher.dispatch(target, new UiEvent(type, data));
+    }
+
+    private static void requireButton(PointerEventData data) {
+        if (data.button() == PointerButton.NONE) {
+            throw new IllegalArgumentException("A button event requires a non-NONE button");
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("UiPointerRouter has been closed");
+    }
+
+    private static final class PointerState {
+        private final UiElement root;
+        private UiElement hovered;
+        private UiElement pressedTarget;
+        private PointerButton pressedButton = PointerButton.NONE;
+        private PointerEventData lastData = PointerEventData.position(0, 0, 0);
+
+        private PointerState(UiElement root) {
+            this.root = root;
+        }
+    }
+}
