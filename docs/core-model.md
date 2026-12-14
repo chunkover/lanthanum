@@ -63,7 +63,7 @@ For each interactive node with a surface geometry:
 4. compute world distance from the ray origin;
 5. compare against descendant/other hits and return the nearest valid surface.
 
-The geometry implementation controls front-face policy and UV mapping. A custom surface must keep its intersection UVs consistent with its visual parameterization; otherwise rendered and interactive positions will diverge.
+The geometry implementation controls front-face policy and UV mapping. The core verifies that a returned local hit point lies on the supplied forward ray. A custom surface must keep its intersection UVs consistent with its visual parameterization; otherwise rendered and interactive positions will diverge.
 
 ## Threading
 
