@@ -27,4 +27,4 @@ This directory is the normative design record for Lanthanum. It is written for m
 
 ## Current implementation boundary
 
-The first implementation milestone is a pure Java core: spatial math, scene nodes, hierarchical transforms, local bounds, and ray-based hit testing. It has no Minecraft, Fabric, NeoForge, Architectury, GPU, or client classes. This is a deliberate dependency boundary, not an omission.
+The current implementation is still a pure Java core, but it now includes spatial math, scene nodes, hierarchical transforms, pluggable surface geometry, a retained UI tree, layout, event/focus/pointer routing, basic widgets, and immutable backend-neutral UI draw commands. It has no Minecraft, Fabric, NeoForge, Architectury, GPU, or client classes. This is a deliberate dependency boundary; the next major milestone is a loader-specific Minecraft vertical slice.
