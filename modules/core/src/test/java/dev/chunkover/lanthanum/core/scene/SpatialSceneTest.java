@@ -27,6 +27,8 @@ class SpatialSceneTest {
         assertSame(panel, hit.node());
         assertEquals(new Vec3(0, 0, 2), hit.worldPoint());
         assertEquals(2.0, hit.distance(), 1.0e-9);
+        assertEquals(0.5, hit.u(), 1.0e-9);
+        assertEquals(0.5, hit.v(), 1.0e-9);
         scene.close();
     }
 
