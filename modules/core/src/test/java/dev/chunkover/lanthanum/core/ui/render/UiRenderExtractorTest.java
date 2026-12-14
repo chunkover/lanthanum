@@ -48,7 +48,7 @@ class UiRenderExtractorTest {
         UiText text = new UiText("visible", new Size2(80, 20), 12, ColorRgba.WHITE);
         text.setBounds(new Bounds2(0, 0, 80, 20));
         UiElement hidden = new UiElement().setVisible(false);
-        hidden.setVisual((id, bounds, output) -> output.add(
+        hidden.setVisual((id, bounds, output) -> output.accept(
             new FillRectCommand(id, bounds, ColorRgba.BLACK, 0)
         ));
         root.addChild(text).addChild(hidden);
@@ -57,6 +57,15 @@ class UiRenderExtractorTest {
         assertEquals(1, renderList.size());
         assertInstanceOf(TextCommand.class, renderList.commands().get(0));
         root.close();
+    }
+
+    @Test
+    void renderListCommandsAreImmutable() {
+        UiPanel panel = new UiPanel(new Size2(20, 20), ColorRgba.BLACK, 0);
+        UiRenderList list = extractor.extract(panel);
+        assertThrows(UnsupportedOperationException.class,
+            () -> list.commands().clear());
+        panel.close();
     }
 
     @Test
