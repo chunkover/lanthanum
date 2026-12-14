@@ -1,6 +1,6 @@
 package dev.chunkover.lanthanum.core.ui.render;
 
-/** Linear, normalized RGBA color value. */
+/** Normalized RGBA color value; transfer-function conversion belongs to the renderer. */
 public record ColorRgba(double red, double green, double blue, double alpha) {
     public static final ColorRgba WHITE = new ColorRgba(1, 1, 1, 1);
     public static final ColorRgba BLACK = new ColorRgba(0, 0, 0, 1);
