@@ -96,6 +96,45 @@ class SpatialSceneTest {
     }
 
     @Test
+    void composesNestedRotatedAndScaledNodeTransforms() {
+        SpatialNode parent = new SpatialNode().setLocalTransform(new Transform3(
+            new Vec3(10, 0, 0),
+            Quaternion.axisAngle(new Vec3(0, 1, 0), Math.PI / 2),
+            new Vec3(2, 2, 2)
+        ));
+        SpatialNode child = new SpatialNode().setLocalTransform(new Transform3(
+            new Vec3(1, 0, 0), Quaternion.IDENTITY, Vec3.ONE
+        ));
+        parent.addChild(child);
+
+        Vec3 worldPoint = child.worldTransform().transformPoint(new Vec3(0, 0, 1));
+        assertEquals(new Vec3(12, 0, -2), worldPoint);
+        parent.dispose();
+    }
+
+    @Test
+    void reparentingDetachesFromPreviousParent() {
+        SpatialNode firstParent = new SpatialNode().setLocalTransform(new Transform3(
+            new Vec3(1, 0, 0), Quaternion.IDENTITY, Vec3.ONE
+        ));
+        SpatialNode secondParent = new SpatialNode().setLocalTransform(new Transform3(
+            new Vec3(10, 0, 0), Quaternion.IDENTITY, Vec3.ONE
+        ));
+        SpatialNode child = new SpatialNode().setLocalTransform(new Transform3(
+            new Vec3(2, 0, 0), Quaternion.IDENTITY, Vec3.ONE
+        ));
+        firstParent.addChild(child);
+        assertEquals(new Vec3(3, 0, 0), child.worldTransform().translation());
+
+        secondParent.addChild(child);
+        assertTrue(firstParent.children().isEmpty());
+        assertSame(secondParent, child.parent().orElseThrow());
+        assertEquals(new Vec3(12, 0, 0), child.worldTransform().translation());
+        firstParent.dispose();
+        secondParent.dispose();
+    }
+
+    @Test
     void rejectsMutationAfterSceneClose() {
         SpatialScene scene = new SpatialScene();
         SpatialNode root = scene.root();
