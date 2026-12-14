@@ -15,11 +15,11 @@ public final class UiEventDispatcher {
         target.ensureAliveForDispatch();
 
         List<UiElement> ancestors = new ArrayList<>();
-        UiElement parent = target.parent().orElse(null);
+        UiElement parent = target.parent();
         while (parent != null) {
             parent.ensureAliveForDispatch();
             ancestors.add(parent);
-            parent = parent.parent().orElse(null);
+            parent = parent.parent();
         }
         Collections.reverse(ancestors);
 
