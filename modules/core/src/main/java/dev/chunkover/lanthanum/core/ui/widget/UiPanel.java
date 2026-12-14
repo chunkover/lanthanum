@@ -8,7 +8,6 @@ import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
 
-import java.util.List;
 import java.util.Objects;
 
 /** Basic rectangular panel visual with optional border. */
