@@ -6,55 +6,64 @@ The core uses a right-handed Cartesian coordinate system:
 
 - +X: local right;
 - +Y: local up;
-- +Z: local forward, toward the viewer for a default front-facing panel;
+- +Z: local forward, toward the viewer for a default front-facing flat panel;
 - distances are expressed in abstract world units; Minecraft adapters define the conversion to blocks/meters;
 - angles are represented in radians.
 
-A panel's default interaction plane is local Z = 0. Its front face is the side toward local +Z. Back-face interaction is disabled unless a component explicitly opts in.
+A default flat panel lies on local Z = 0 and faces local +Z. Its front-side ray travels toward local -Z. Custom surface geometries own their own front/back-face policy.
 
 ## Math primitives
 
 The initial core exposes immutable values:
 
-- Vec3: 3D vector operations;
-- Quaternion: rotation without Euler-angle storage;
-- Transform3: translation, rotation, and non-zero scale;
-- Ray3: origin and normalized direction;
-- Bounds2: local rectangular UI bounds;
-- RayHit: distance, point, and local coordinates.
+- `Vec3`: 3D vector operations;
+- `Quaternion`: rotation without Euler-angle storage;
+- `Transform3`: translation, rotation, and positive component scale;
+- `Ray3`: origin and normalized direction;
+- `Bounds2`: local rectangular UI bounds;
+- `RayHit`: world/local hit points, world distance, and normalized surface UV.
 
-All public values validate finite inputs. A zero-length ray direction and zero scale are invalid. Negative scale may be supported as a mirror transform only after its winding and hit-test semantics are explicitly tested; the initial API should reject it unless implemented deliberately.
+All public values validate finite inputs. A zero-length ray direction and zero scale are invalid. Negative scale may be supported as a mirror transform only after its winding and hit-test semantics are explicitly tested; the initial API rejects it.
 
 ## Transform composition
 
-Each node has a local transform relative to its parent. World transform is composed from root to leaf. Transform composition must preserve the documented order: parent world transform multiplied by child local transform. Because non-uniform scale combined with rotated descendants can introduce shear, the initial implementation uses translation + quaternion rotation + component scale and documents the approximation/limitations. If exact affine composition becomes necessary, introduce a matrix-backed transform as a compatible extension.
+Each node has a local transform relative to its parent. World transform is composed from root to leaf. Transform composition preserves the documented order: parent world transform combined with child local transform. Because non-uniform scale combined with rotated descendants can introduce shear, the initial implementation uses translation + quaternion rotation + component scale and documents the approximation/limitations. If exact affine composition becomes necessary, introduce a matrix-backed transform as a compatible extension.
 
 ## Scene graph
 
-A SpatialScene owns one or more root SpatialNode objects. Nodes form a tree and have:
+A `SpatialScene` owns a root `SpatialNode`. Nodes form a tree and have:
 
-- stable identity within the scene;
-- optional parent;
-- ordered children;
+- stable runtime identity;
+- optional parent and ordered children;
 - local transform;
 - visibility and interaction-enabled flags;
-- optional local bounds;
-- optional custom metadata owned by higher layers.
+- optional `SurfaceGeometry`;
+- optional flat `surfaceBounds` convenience value.
 
-A node may have one parent at a time. Adding an ancestor as a child is forbidden. Reparenting must detach from the old parent atomically. Disposing a node detaches it and makes future mutations fail clearly.
+A node may have one parent at a time. Adding an ancestor as a child is forbidden. Reparenting detaches from the old parent. Disposing a node detaches it and makes future mutations fail clearly.
+
+## Surface geometry
+
+`SurfaceGeometry` is the local-space ray-intersection extension point. It receives a normalized local ray and returns an optional `SurfaceIntersection` containing:
+
+- the local-space hit point;
+- normalized `u` and `v` coordinates in [0, 1].
+
+The returned UV coordinates must match the visual surface parameterization. The core's `SpatialUiRouter` maps them to logical UI coordinates, with `v=1` at the top of the UI and `v=0` at the bottom.
+
+`FlatSurfaceGeometry` is the built-in rectangle on local Z = 0. Calling `SpatialNode.setSurfaceBounds` installs this geometry automatically and preserves the convenient bounds accessor. Custom curved or mesh-backed surfaces use `setSurfaceGeometry` instead. A custom geometry may optionally implement `pointAt(u, v)` so a future renderer can sample its surface to build a mesh; the default returns empty when no mesh mapping is exposed.
 
 ## Hit testing
 
-For surface nodes:
+For each interactive node with a surface geometry:
 
 1. transform the world ray into node-local coordinates;
-2. intersect it with local plane Z = 0;
-3. reject intersections behind the ray origin;
-4. apply front-face policy;
-5. test the local point against the node's bounds;
-6. transform the hit point back to world space and compute world distance.
+2. ask the surface geometry for an intersection;
+3. convert the local hit point back into world space;
+4. compute world distance from the ray origin;
+5. compare against descendant/other hits and return the nearest valid surface.
 
-Nested child nodes are tested in scene order, with an explicit policy for overlapping nodes. The first core milestone returns the nearest valid hit; later UI routing can refine priority, capture, and modal behavior.
+The geometry implementation controls front-face policy and UV mapping. A custom surface must keep its intersection UVs consistent with its visual parameterization; otherwise rendered and interactive positions will diverge.
 
 ## Threading
 
@@ -62,4 +71,4 @@ Core values are immutable and safe to pass between threads. Scene graph mutation
 
 ## Implemented boundary
 
-The first implementation includes vector math, quaternion rotation, transform conversion, ray-plane intersection, rectangular bounds, scene ownership, hierarchical transforms, and surface hit testing. It intentionally does not yet implement arbitrary mesh intersection, layout, rendering, or Minecraft world conversion.
+The platform-independent core now includes vector/quaternion/transform math, generic surface-intersection dispatch, flat rectangular surfaces, normalized UV mapping, scene ownership, hierarchical transforms, retained UI layout/events/focus/pointer routing, and backend-neutral UI draw-command extraction. It still does not create Minecraft camera rays, issue GPU calls, or load Minecraft resources.
