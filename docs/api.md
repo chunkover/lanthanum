@@ -20,7 +20,38 @@ A typical future integration should look conceptually like this (illustrative on
         // Send a validated request through the owning mod's game integration.
     });
 
-This snippet describes the intended shape, not a currently implemented API.
+This snippet describes the intended high-level integration, not a currently implemented facade API. The platform-independent core does already provide lower-level prototype classes described below.
+
+## Implemented core prototype
+
+The following classes exist in the internal `core` module, but are not yet a stable public API. They demonstrate the retained UI, event, layout, render extraction, and spatial input model:
+
+```java
+UiElement root = new UiElement()
+    .setBounds(new Bounds2(0, 0, 320, 180))
+    .setHitTestEnabled(false);
+
+UiPanel panel = new UiPanel(
+    new Size2(320, 180), new ColorRgba(0.08, 0.10, 0.14, 0.92), 12
+);
+UiText heading = new UiText(
+    "Lanthanum", new Size2(240, 32), 20, ColorRgba.WHITE
+);
+UiButton button = new UiButton("Continue", new Size2(120, 36))
+    .setOnClick(() -> requestActionFromYourMod());
+
+root.addChild(panel);
+panel.addChild(heading).addChild(button);
+root.layoutTree();
+UiRenderList frameCommands = new UiRenderExtractor().extract(root);
+
+// A platform renderer consumes frameCommands during its valid render phase.
+// It resolves image/font resources and owns all GPU objects.
+```
+
+The core also provides `SpatialUiRouter` to map a scene ray hit to a registered UI root. Registration requires root bounds to begin at (0, 0) and match the logical width/height. `SpatialNode.setSurfaceBounds` installs a flat local-Z=0 surface; `setSurfaceGeometry` accepts a custom `SurfaceGeometry` that returns a local hit point and normalized UV coordinates. The renderer's surface parameterization must use the same UV convention.
+
+The example intentionally omits Minecraft setup because the loader-specific runtime and rendering adapter are not implemented yet. A click callback must not assume server authority; gameplay-changing requests still require server validation.
 
 ## Public API categories
 
