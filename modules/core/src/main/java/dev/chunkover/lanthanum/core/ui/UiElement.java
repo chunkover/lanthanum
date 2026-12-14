@@ -4,6 +4,8 @@ import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.ui.event.UiEvent;
 import dev.chunkover.lanthanum.core.ui.event.UiEventListener;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+import dev.chunkover.lanthanum.core.ui.layout.Layout;
+import dev.chunkover.lanthanum.core.ui.layout.Size2;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -25,6 +27,8 @@ public class UiElement implements AutoCloseable {
         new EnumMap<>(UiEventType.class);
     private UiElement parent;
     private Bounds2 bounds = new Bounds2(0, 0, 1, 1);
+    private Size2 preferredSize = new Size2(1, 1);
+    private Layout layout;
     private boolean visible = true;
     private boolean enabled = true;
     private boolean focusable;
@@ -47,6 +51,42 @@ public class UiElement implements AutoCloseable {
         ensureAlive();
         this.bounds = Objects.requireNonNull(bounds, "bounds");
         return this;
+    }
+
+    public Size2 preferredSize() {
+        ensureAlive();
+        return preferredSize;
+    }
+
+    public UiElement setPreferredSize(Size2 preferredSize) {
+        ensureAlive();
+        this.preferredSize = Objects.requireNonNull(preferredSize, "preferredSize");
+        return this;
+    }
+
+    public UiElement setLayout(Layout layout) {
+        ensureAlive();
+        this.layout = layout;
+        return this;
+    }
+
+    public Layout layout() {
+        ensureAlive();
+        return layout;
+    }
+
+    public UiElement arrangeChildren() {
+        ensureAlive();
+        if (layout != null) layout.arrange(this);
+        return this;
+    }
+
+    public void layoutTree() {
+        ensureAlive();
+        arrangeChildren();
+        for (UiElement child : List.copyOf(children)) {
+            if (child.isVisible()) child.layoutTree();
+        }
     }
 
     public boolean isVisible() { return !disposed && visible; }
@@ -97,7 +137,6 @@ public class UiElement implements AutoCloseable {
         return false;
     }
 
-    /** Registers a listener and returns a handle that unregisters it on close. */
     public AutoCloseable addEventListener(
         UiEventType type,
         boolean capture,
