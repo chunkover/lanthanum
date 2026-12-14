@@ -19,10 +19,11 @@ The current `UiElement` is deliberately renderer-neutral. It owns no GPU resourc
 - `UiEvent`: typed event envelope with target/current-target, phase, payload, propagation control, and default-prevention state.
 - `UiEventDispatcher`: capture, target, and bubble propagation.
 - `FocusManager`: focus ownership, deterministic depth-first traversal, focus gained/lost events, and keyboard-event dispatch to the focused element.
-- `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, and ancestor visibility/enabled checks.
+- `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, per-element hit-test participation, and ancestor visibility/enabled checks.
+- `UiPointerRouter`: hover transitions, pointer movement, press/release/click synthesis, scrolling, cancellation, and independent pointer IDs.
 - Listener registrations return an `AutoCloseable` subscription handle.
 
-The current event payload is an opaque platform-neutral object. Concrete pointer/key payload records and a stable event-data API are still future work.
+Pointer events use immutable `PointerEventData` and logical `PointerButton` values. Keyboard/text payloads are still future work.
 
 ## Layout
 
@@ -61,9 +62,8 @@ Handlers can stop propagation, stop remaining listeners on the current target, o
 
 Still planned:
 
-- concrete immutable pointer, keyboard, and text payload types;
-- pointer capture and cancellation;
-- hover enter/exit synthesis;
+- concrete immutable keyboard and text payload types;
+- pointer capture and cancellation on scene lifecycle changes;
 - default actions and event cancellation semantics for widgets;
 - input routing from world-space ray hits to UI elements.
 
@@ -71,7 +71,7 @@ Still planned:
 
 The current focus manager owns focus for one retained subtree, but does not own the subtree's lifecycle. Focus eligibility requires the target to be focusable and every ancestor to be visible and enabled. Traversal is depth-first in child insertion order and wraps at both ends. Focus changes dispatch `FOCUS_LOST` and `FOCUS_GAINED`; key events can be dispatched through the focused element and bubble through its ancestors.
 
-Pointer capture, spatial pointer selection, and platform keyboard integration are separate future systems.
+Pointer capture, world-space surface selection, and platform keyboard integration are separate future systems.
 
 ## Built-in components
 
