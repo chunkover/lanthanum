@@ -51,7 +51,7 @@ A node may have one parent at a time. Adding an ancestor as a child is forbidden
 
 The returned UV coordinates must match the visual surface parameterization. The core's `SpatialUiRouter` maps them to logical UI coordinates, with `v=1` at the top of the UI and `v=0` at the bottom.
 
-`FlatSurfaceGeometry` is the built-in rectangle on local Z = 0. Calling `SpatialNode.setSurfaceBounds` installs this geometry automatically and preserves the convenient bounds accessor. Custom curved or mesh-backed surfaces use `setSurfaceGeometry` instead. A custom geometry may optionally implement `pointAt(u, v)` so a future renderer can sample its surface to build a mesh; the default returns empty when no mesh mapping is exposed.
+`FlatSurfaceGeometry` is the built-in rectangle on local Z = 0. Calling `SpatialNode.setSurfaceBounds` installs this geometry automatically and preserves the convenient bounds accessor. Custom curved or mesh-backed surfaces use `setSurfaceGeometry` instead. A custom geometry may optionally implement `pointAt(u, v)` to return a local-space point for normalized UV samples so a renderer can sample its surface to build a mesh; the default returns empty when no mesh mapping is exposed.
 
 ## Hit testing
 
