@@ -36,6 +36,7 @@ public final class SpatialNode {
     }
 
     public List<SpatialNode> children() {
+        ensureAlive();
         return List.copyOf(children);
     }
 
