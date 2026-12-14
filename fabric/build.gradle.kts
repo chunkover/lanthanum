@@ -28,7 +28,7 @@ dependencies {
     implementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
     implementation("dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
 
-    add("commonBundle", project(path = ":common", configuration = "namedElements")) {
+    add("commonBundle", project(":common")) {
         isTransitive = false
     }
     add("commonBundle", project(":lanthanum-core")) {
