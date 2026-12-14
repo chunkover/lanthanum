@@ -24,7 +24,7 @@ Once a surface hit has been converted to a logical 2D point, `UiHitTester` can r
 - Hidden or disabled ancestors block descendant hits.
 - Overflow is currently allowed; clipping and clip-aware hit testing are not implemented.
 
-`UiPointerRouter` now consumes these root-local coordinates and dispatches pointer enter/exit/move/down/up/cancel, click, and scroll events through the event dispatcher. It tracks pointer IDs independently and only synthesizes click when press and release resolve to the same element. Pointer capture is not implemented.
+`UiPointerRouter` now consumes these root-local coordinates and dispatches pointer enter/exit/move/down/up/cancel, click, and scroll events through the event dispatcher. It tracks pointer IDs independently and only synthesizes click when press and release resolve to the same element. Pointer capture can be assigned during an active press: move/up events are delivered to the captured element while hover and click eligibility still follow actual hit testing. Capture ends on explicit release, pointer release, cancellation, or router shutdown.
 
 The core layer now selects the nearest surface through `SpatialScene`, routes only when that nearest surface is registered as a UI surface, and treats an unregistered nearer surface as an occluder. The Minecraft adapter still has to create the world-space ray from actual player input and selected camera state.
 
@@ -36,7 +36,7 @@ The planned complete route is:
 3. resolve the topmost eligible UI element with `UiHitTester`;
 4. update hover/enter/exit state;
 5. dispatch pointer events through capture, target, and bubble phases;
-6. apply pointer capture for drag interactions;
+6. optionally capture the pointer for drag interactions;
 7. update focus only according to explicit focus rules;
 8. cancel active interactions when the scene closes, target is disposed, or source disconnects.
 
