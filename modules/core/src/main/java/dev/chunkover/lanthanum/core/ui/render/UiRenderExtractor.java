@@ -33,7 +33,7 @@ public final class UiRenderExtractor {
     ) {
         UiVisual visual = element.visual();
         if (visual != null) {
-            visual.emit(element.id(), absoluteBounds, output);
+            visual.emit(element.id(), absoluteBounds, output::add);
         }
 
         for (UiElement child : element.children()) {
