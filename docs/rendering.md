@@ -8,7 +8,7 @@ Minecraft's renderer has changed substantially across recent releases, including
 
 ## Backend-neutral model
 
-The render API describes intent rather than issuing graphics calls. A frame snapshot may contain:
+The core now has a small backend-neutral UI draw-command layer. `UiRenderExtractor` walks the retained tree parent-first and emits an immutable `UiRenderList`. `UiVisual` is the custom component escape hatch; the built-in command types currently represent filled rectangles, stroked rectangles, text, and images. These commands describe intent and do not issue graphics calls. A future frame snapshot may additionally contain:
 
 - surface batches with local dimensions and material references;
 - text/image draw items;
