@@ -34,6 +34,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Focus manager, traversal, and keyboard-event dispatch.
 - [x] Hover, pointer down/up, click synthesis, scroll, cancellation, and independent pointer IDs.
 - [x] Pointer capture for active presses, with move/up routing and cancellation notifications.
+- [x] Drag start/move/end synthesis with configurable threshold and click suppression.
 - [ ] Automatic scene/window lifecycle cancellation integration.
 - [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
 - [x] 2D pointer routing from logical surface coordinates into the UI tree.
