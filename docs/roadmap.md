@@ -46,7 +46,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 
 ## Phase 3 — Minecraft vertical slice
 
-- [ ] Select a concrete Minecraft release and Java/toolchain baseline.
+- [x] Select Minecraft Java 26.4 and pin the Java 25 game toolchain.
+- [x] Add Architectury common, Fabric, and NeoForge Gradle modules and loader entrypoints.
 - [ ] Validate Fabric and NeoForge renderer hooks independently.
 - [ ] Implement one world-anchored flat surface.
 - [ ] Render a panel with text and one interactive control.
