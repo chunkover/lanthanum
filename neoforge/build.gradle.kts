@@ -15,8 +15,8 @@ val neoForgeDependencyConfiguration = configurations.create("neoForge")
 
 configurations {
     compileClasspath.get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
-    runtimeClasspath.get().extendsFrom(commonBundle, neoForge)
-    named("developmentNeoForge").get().extendsFrom(commonBundle, neoForge)
+    runtimeClasspath.get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
+    named("developmentNeoForge").get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
 }
 
 repositories {
