@@ -1,0 +1,141 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.ui.event.UiEvent;
+import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Deterministic keyboard-focus owner for one retained UI subtree.
+ *
+ * Traversal is depth-first in child insertion order and wraps at either end.
+ * The manager does not own or dispose the root element.
+ */
+public final class FocusManager implements AutoCloseable {
+    private final UiElement root;
+    private final UiEventDispatcher dispatcher;
+    private UiElement focused;
+    private boolean closed;
+
+    public FocusManager(UiElement root) {
+        this(root, new UiEventDispatcher());
+    }
+
+    public FocusManager(UiElement root, UiEventDispatcher dispatcher) {
+        this.root = Objects.requireNonNull(root, "root");
+        this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        if (root.isDisposed()) {
+            throw new IllegalArgumentException("Focus root has been disposed");
+        }
+    }
+
+    public Optional<UiElement> focused() {
+        ensureOpen();
+        if (focused != null && !isEligible(focused)) clearFocus();
+        return Optional.ofNullable(focused);
+    }
+
+    public boolean requestFocus(UiElement element) {
+        ensureOpen();
+        Objects.requireNonNull(element, "element");
+        if (!isWithinRoot(element) || !isEligible(element)) return false;
+        if (focused == element) return true;
+
+        UiElement previous = focused;
+        focused = element;
+        dispatchFocusEvent(previous, UiEventType.FOCUS_LOST);
+        dispatchFocusEvent(element, UiEventType.FOCUS_GAINED);
+        return true;
+    }
+
+    public boolean clearFocus() {
+        ensureOpen();
+        if (focused == null) return false;
+        UiElement previous = focused;
+        focused = null;
+        dispatchFocusEvent(previous, UiEventType.FOCUS_LOST);
+        return true;
+    }
+
+    /** Moves focus in depth-first order, wrapping at either end. */
+    public boolean moveFocus(boolean forward) {
+        ensureOpen();
+        if (root.isDisposed()) {
+            clearFocus();
+            return false;
+        }
+
+        List<UiElement> candidates = new ArrayList<>();
+        collectFocusable(root, candidates);
+        if (candidates.isEmpty()) {
+            clearFocus();
+            return false;
+        }
+
+        int currentIndex = candidates.indexOf(focused);
+        int nextIndex;
+        if (currentIndex < 0) {
+            nextIndex = forward ? 0 : candidates.size() - 1;
+        } else {
+            int delta = forward ? 1 : -1;
+            nextIndex = Math.floorMod(currentIndex + delta, candidates.size());
+        }
+        return requestFocus(candidates.get(nextIndex));
+    }
+
+    public boolean dispatchToFocused(UiEvent event) {
+        ensureOpen();
+        Objects.requireNonNull(event, "event");
+        UiElement target = focused().orElse(null);
+        if (target == null) return false;
+        dispatcher.dispatch(target, event);
+        return true;
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        if (focused != null) clearFocus();
+        closed = true;
+    }
+
+    private void collectFocusable(UiElement element, List<UiElement> output) {
+        if (!element.isVisible() || !element.isEnabled()) return;
+        if (element.isFocusable() && element.isEffectivelyVisibleAndEnabled()) {
+            output.add(element);
+        }
+        for (UiElement child : element.children()) {
+            collectFocusable(child, output);
+        }
+    }
+
+    private boolean isEligible(UiElement element) {
+        return !element.isDisposed()
+            && element.isFocusable()
+            && element.isEffectivelyVisibleAndEnabled();
+    }
+
+    private boolean isWithinRoot(UiElement element) {
+        UiElement current = element;
+        while (current != null) {
+            if (current == root) return true;
+            current = current.parent();
+        }
+        return false;
+    }
+
+    private void dispatchFocusEvent(UiElement element, UiEventType type) {
+        if (element != null && !element.isDisposed()) {
+            dispatcher.dispatch(element, new UiEvent(type));
+        }
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("FocusManager has been closed");
+        if (root.isDisposed()) throw new IllegalStateException("Focus root has been disposed");
+    }
+}
