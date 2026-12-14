@@ -9,6 +9,10 @@ architectury {
     fabric()
 }
 
+repositories {
+    maven("https://maven.fabricmc.net/")
+}
+
 val commonBundle by configurations.creating
 val shadowCommon by configurations.creating
 
