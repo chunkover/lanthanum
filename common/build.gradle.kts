@@ -10,6 +10,7 @@ architectury {
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     implementation(project(":lanthanum-core"))
+    implementation("dev.architectury:architectury:${rootProject.property("architectury_api_version")}")
 }
 
 java {
