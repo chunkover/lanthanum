@@ -10,7 +10,8 @@ class UiHitTesterTest {
 
     @Test
     void resolvesNestedChildCoordinates() {
-        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 100));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 100))
+            .setHitTestEnabled(false);
         UiElement panel = new UiElement().setBounds(new Bounds2(10, 10, 110, 90));
         UiElement button = new UiElement().setBounds(new Bounds2(5, 5, 45, 25));
         root.addChild(panel);
@@ -35,7 +36,8 @@ class UiHitTesterTest {
 
     @Test
     void invisibleOrDisabledAncestorBlocksDescendantHits() {
-        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
         UiElement panel = new UiElement()
             .setBounds(new Bounds2(10, 10, 90, 90))
             .setEnabled(false);
