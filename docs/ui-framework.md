@@ -18,6 +18,7 @@ The current `UiElement` is deliberately renderer-neutral. It owns no GPU resourc
 - `UiElement`: retained tree, visibility/enabled/focusable state, preferred size, layout assignment, and recursive layout traversal.
 - `UiEvent`: typed event envelope with target/current-target, phase, payload, propagation control, and default-prevention state.
 - `UiEventDispatcher`: capture, target, and bubble propagation.
+- `FocusManager`: focus ownership, deterministic depth-first traversal, focus gained/lost events, and keyboard-event dispatch to the focused element.
 - Listener registrations return an `AutoCloseable` subscription handle.
 
 The current event payload is an opaque platform-neutral object. Concrete pointer/key payload records and a stable event-data API are still future work.
@@ -32,6 +33,8 @@ The first layout implementation is deterministic and intentionally small:
 - spacing and container padding;
 - cross-axis start, center, end, and stretch alignment;
 - recursive parent-before-child layout traversal.
+
+A child's bounds are expressed in its parent's local coordinate system. A layout policy arranges its children in the container's own local coordinate space, whose origin is (0, 0); the container's position in its parent must not leak into its children's coordinates.
 
 The stack layout does not currently measure intrinsic text/image sizes, distribute remaining main-axis space, clip overflow, or implement percentage/flex constraints. Those features require explicit measurement contracts and will be added only after the first layout behavior is validated.
 
@@ -60,9 +63,14 @@ Still planned:
 - concrete immutable pointer, keyboard, and text payload types;
 - pointer capture and cancellation;
 - hover enter/exit synthesis;
-- focus manager and traversal order;
 - default actions and event cancellation semantics for widgets;
 - input routing from world-space ray hits to UI elements.
+
+## Focus and keyboard traversal
+
+The current focus manager owns focus for one retained subtree, but does not own the subtree's lifecycle. Focus eligibility requires the target to be focusable and every ancestor to be visible and enabled. Traversal is depth-first in child insertion order and wraps at both ends. Focus changes dispatch `FOCUS_LOST` and `FOCUS_GAINED`; key events can be dispatched through the focused element and bubble through its ancestors.
+
+Pointer capture, spatial pointer selection, and platform keyboard integration are separate future systems.
 
 ## Built-in components
 
@@ -85,6 +93,6 @@ Custom code must not bypass render lifecycle constraints or mutate the scene fro
 
 Theme tokens will cover typography, spacing, corner radii, colors, borders, elevation, and motion. A theme is a default style system, not a global restriction. Components may override tokens locally. Material effects such as blur/glass are renderer capabilities and may degrade to a translucent fallback.
 
-## Focus and accessibility
+## Accessibility
 
-Focus is explicit and independent of hover. Keyboard navigation uses a documented traversal order. Components expose semantic role, label, value, and enabled state. Accessibility integration with platform screen readers is a later milestone; semantic metadata should be designed in from the start.
+Components will expose semantic role, label, value, and enabled state. Platform screen-reader integration is a later milestone; semantic metadata should be designed in from the start.
