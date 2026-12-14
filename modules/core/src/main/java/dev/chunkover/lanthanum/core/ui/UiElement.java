@@ -6,6 +6,7 @@ import dev.chunkover.lanthanum.core.ui.event.UiEventListener;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import dev.chunkover.lanthanum.core.ui.layout.Layout;
 import dev.chunkover.lanthanum.core.ui.layout.Size2;
+import dev.chunkover.lanthanum.core.ui.render.UiVisual;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -29,6 +30,7 @@ public class UiElement implements AutoCloseable {
     private Bounds2 bounds = new Bounds2(0, 0, 1, 1);
     private Size2 preferredSize = new Size2(1, 1);
     private Layout layout;
+    private UiVisual visual;
     private boolean visible = true;
     private boolean enabled = true;
     private boolean focusable;
@@ -74,6 +76,17 @@ public class UiElement implements AutoCloseable {
     public Layout layout() {
         ensureAlive();
         return layout;
+    }
+
+    public UiElement setVisual(UiVisual visual) {
+        ensureAlive();
+        this.visual = visual;
+        return this;
+    }
+
+    public UiVisual visual() {
+        ensureAlive();
+        return visual;
     }
 
     public UiElement arrangeChildren() {
