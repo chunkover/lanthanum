@@ -159,6 +159,7 @@ public final class SpatialNode {
             Optional<SurfaceIntersection> intersection = surfaceGeometry.intersect(localRay);
             if (intersection.isPresent()) {
                 SurfaceIntersection surfaceHit = intersection.get();
+                validateIntersection(localRay, surfaceHit);
                 Vec3 worldPoint = world.transformPoint(surfaceHit.localPoint());
                 double worldDistance = worldRay.origin().distanceTo(worldPoint);
                 nearest = new RayHit(
@@ -180,6 +181,19 @@ public final class SpatialNode {
             }
         }
         return Optional.ofNullable(nearest);
+    }
+
+    private static void validateIntersection(Ray3 ray, SurfaceIntersection hit) {
+        Vec3 offset = hit.localPoint().subtract(ray.origin());
+        double distance = offset.dot(ray.direction());
+        if (distance < -1.0e-9) {
+            throw new IllegalStateException("SurfaceGeometry returned an intersection behind the ray origin");
+        }
+        Vec3 projected = ray.pointAt(Math.max(0.0, distance));
+        double tolerance = 1.0e-7 * Math.max(1.0, hit.localPoint().length());
+        if (projected.distanceTo(hit.localPoint()) > tolerance) {
+            throw new IllegalStateException("SurfaceGeometry returned a point outside the supplied ray");
+        }
     }
 
     public void dispose() {
