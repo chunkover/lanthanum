@@ -1,0 +1,80 @@
+plugins {
+    id("dev.architectury.loom-no-remap")
+    id("architectury-plugin")
+    id("com.gradleup.shadow")
+}
+
+architectury {
+    platformSetupLoomIde()
+    fabric()
+}
+
+val commonBundle by configurations.creating
+val shadowCommon by configurations.creating
+
+configurations {
+    compileClasspath.get().extendsFrom(commonBundle)
+    runtimeClasspath.get().extendsFrom(commonBundle)
+    named("developmentFabric").get().extendsFrom(commonBundle)
+}
+
+dependencies {
+    minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
+    modImplementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
+    modImplementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
+
+    commonBundle(project(path = ":common", configuration = "namedElements")) {
+        isTransitive = false
+    }
+    commonBundle(project(":lanthanum-core")) {
+        isTransitive = false
+    }
+    shadowCommon(project(path = ":common", configuration = "transformProductionFabric")) {
+        isTransitive = false
+    }
+    shadowCommon(project(":lanthanum-core")) {
+        isTransitive = false
+    }
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+    withSourcesJar()
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(25)
+}
+
+tasks.processResources {
+    val properties = mapOf(
+        "version" to project.version,
+        "mod_id" to rootProject.property("mod_id"),
+        "mod_name" to rootProject.property("mod_name"),
+        "mod_description" to rootProject.property("mod_description"),
+        "mod_license" to rootProject.property("mod_license"),
+        "minecraft_version" to rootProject.property("minecraft_version"),
+        "fabric_loader_version" to rootProject.property("fabric_loader_version")
+    )
+    inputs.properties(properties)
+    filesMatching("fabric.mod.json") {
+        expand(properties)
+    }
+}
+
+tasks.shadowJar {
+    configurations = listOf(shadowCommon)
+    archiveClassifier.set("")
+    exclude("architectury.common.json")
+}
+
+tasks.jar {
+    archiveClassifier.set("dev")
+}
+
+tasks.build {
+    dependsOn(tasks.shadowJar)
+}
