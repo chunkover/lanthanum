@@ -22,6 +22,7 @@ dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     modImplementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
+    modImplementation("dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
 
     commonBundle(project(path = ":common", configuration = "namedElements")) {
         isTransitive = false
