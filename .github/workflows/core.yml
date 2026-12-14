@@ -25,4 +25,4 @@ jobs:
         with:
           gradle-version: '8.10'
       - name: Run core tests
-        run: gradle --no-daemon test
+        run: gradle --no-daemon :lanthanum-core:test
