@@ -31,7 +31,9 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Typed event envelope and capture/target/bubble dispatcher.
 - [x] Event propagation controls and listener subscription handles.
 - [ ] Concrete pointer/key/text payload records.
-- [ ] Focus manager, traversal, and pointer capture.
+- [x] Focus manager, traversal, and keyboard-event dispatch.
+- [ ] Pointer capture and cancellation.
+- [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
 - [ ] Pointer routing from spatial ray hits into the UI tree.
 - [ ] Minimal panel, text, and button components.
 - [ ] Deterministic UI testkit and snapshot-friendly render data.
