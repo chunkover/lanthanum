@@ -44,8 +44,8 @@ public final class UiImage extends UiElement {
         return this;
     }
 
-    private void emit(long elementId, Bounds2 bounds, List<UiRenderCommand> output) {
-        output.add(new ImageCommand(elementId, bounds, resourceId, tint));
+    private void emit(long elementId, Bounds2 bounds, java.util.function.Consumer<UiRenderCommand> output) {
+        output.accept(new ImageCommand(elementId, bounds, resourceId, tint));
     }
 
     private static String requireResourceId(String resourceId) {
