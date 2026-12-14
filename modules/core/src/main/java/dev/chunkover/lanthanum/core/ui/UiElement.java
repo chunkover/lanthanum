@@ -171,7 +171,8 @@ public class UiElement implements AutoCloseable {
         disposed = true;
     }
 
-    void invokeListeners(UiEvent event, boolean capture) {
+    /** Internal dispatch hook used by UiEventDispatcher. */
+    public void invokeListeners(UiEvent event, boolean capture) {
         ensureAlive();
         List<ListenerRegistration> registrations = listeners.get(event.type());
         if (registrations == null) return;
@@ -181,7 +182,8 @@ public class UiElement implements AutoCloseable {
         }
     }
 
-    void ensureAliveForDispatch() {
+    /** Internal lifecycle check used by UiEventDispatcher. */
+    public void ensureAliveForDispatch() {
         ensureAlive();
     }
 
