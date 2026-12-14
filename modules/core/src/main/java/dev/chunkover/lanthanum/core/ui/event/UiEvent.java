@@ -22,9 +22,7 @@ public final class UiEvent {
     }
 
     public UiEvent(UiEventType type, Object payload) {
-        if (type == null) {
-            throw new IllegalArgumentException("Event type must not be null");
-        }
+        if (type == null) throw new IllegalArgumentException("Event type must not be null");
         this.type = type;
         this.payload = payload;
     }
@@ -55,7 +53,6 @@ public final class UiEvent {
         defaultPrevented = true;
     }
 
-    /** Resets per-dispatch state so the same event object cannot be reused accidentally. */
     void beginDispatch(UiElement eventTarget) {
         if (dispatching || target != null) {
             throw new IllegalStateException("A UiEvent can only be dispatched once");
@@ -64,10 +61,12 @@ public final class UiEvent {
         dispatching = true;
     }
 
-    void setCurrentTarget(UiElement currentTarget, UiEventPhase phase) {
-        this.currentTarget = currentTarget;
-        this.phase = phase;
-        immediatePropagationStopped = false;
+    void setCurrentTarget(UiElement nextTarget, UiEventPhase nextPhase) {
+        if (currentTarget != nextTarget) {
+            immediatePropagationStopped = false;
+        }
+        currentTarget = nextTarget;
+        phase = nextPhase;
     }
 
     void endDispatch() {
