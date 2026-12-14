@@ -34,8 +34,13 @@ class PlacementStrategyTest {
         Transform3 resolved = new CameraRelativePlacement(offset)
             .resolve(PlacementContext.camera(camera)).orElseThrow();
 
-        assertEquals(new Vec3(12, 0, 0), resolved.translation());
-        assertEquals(camera.rotation(), resolved.rotation());
+        assertEquals(12.0, resolved.translation().x(), 1.0e-9);
+        assertEquals(0.0, resolved.translation().y(), 1.0e-9);
+        assertEquals(0.0, resolved.translation().z(), 1.0e-9);
+        assertEquals(camera.rotation().x(), resolved.rotation().x(), 1.0e-9);
+        assertEquals(camera.rotation().y(), resolved.rotation().y(), 1.0e-9);
+        assertEquals(camera.rotation().z(), resolved.rotation().z(), 1.0e-9);
+        assertEquals(camera.rotation().w(), resolved.rotation().w(), 1.0e-9);
     }
 
     @Test
