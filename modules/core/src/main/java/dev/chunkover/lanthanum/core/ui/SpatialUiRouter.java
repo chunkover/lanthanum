@@ -1,0 +1,169 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.math.Ray3;
+import dev.chunkover.lanthanum.core.scene.RayHit;
+import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.scene.SpatialScene;
+import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Bridges world-space scene ray hits to logical UI pointer events.
+ *
+ * The nearest spatial surface occludes surfaces behind it, whether or not the
+ * nearer surface has a UI registration. Surface local +Y maps to logical UI
+ * top (Y=0); local -Y maps to logical UI bottom.
+ */
+public final class SpatialUiRouter implements AutoCloseable {
+    private final Map<SpatialNode, Surface> surfaces = new HashMap<>();
+    private final Map<Integer, SpatialNode> activeSurfaces = new HashMap<>();
+    private final UiPointerRouter pointerRouter;
+    private boolean closed;
+
+    public SpatialUiRouter() {
+        this(new UiPointerRouter());
+    }
+
+    public SpatialUiRouter(UiPointerRouter pointerRouter) {
+        this.pointerRouter = Objects.requireNonNull(pointerRouter, "pointerRouter");
+    }
+
+    public SpatialUiRouter register(
+        SpatialNode node,
+        UiElement root,
+        double logicalWidth,
+        double logicalHeight
+    ) {
+        ensureOpen();
+        Objects.requireNonNull(node, "node");
+        Objects.requireNonNull(root, "root");
+        if (node.surfaceBounds().isEmpty()) {
+            throw new IllegalArgumentException("Spatial node must have surface bounds");
+        }
+        if (!node.isInteractive()) {
+            throw new IllegalArgumentException("Spatial node must be interactive for pointer routing");
+        }
+        if (root.isDisposed()) {
+            throw new IllegalArgumentException("UI root has been disposed");
+        }
+        if (!Double.isFinite(logicalWidth) || !Double.isFinite(logicalHeight)
+            || logicalWidth <= 0.0 || logicalHeight <= 0.0) {
+            throw new IllegalArgumentException("Logical surface dimensions must be finite and positive");
+        }
+        surfaces.put(node, new Surface(root, logicalWidth, logicalHeight));
+        return this;
+    }
+
+    public boolean unregister(SpatialNode node) {
+        ensureOpen();
+        if (surfaces.remove(node) == null) return false;
+        for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
+            if (entry.getValue() == node) cancel(entry.getKey());
+        }
+        return true;
+    }
+
+    public Optional<RayHit> move(SpatialScene scene, int pointerId, Ray3 ray) {
+        Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
+        if (resolved == null) return Optional.empty();
+        pointerRouter.move(
+            resolved.surface.root,
+            PointerEventData.position(pointerId, resolved.x, resolved.y)
+        );
+        return Optional.of(resolved.hit);
+    }
+
+    public Optional<RayHit> press(
+        SpatialScene scene, int pointerId, Ray3 ray, PointerButton button
+    ) {
+        Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
+        if (resolved == null) return Optional.empty();
+        pointerRouter.press(
+            resolved.surface.root,
+            PointerEventData.button(pointerId, resolved.x, resolved.y, button)
+        );
+        return Optional.of(resolved.hit);
+    }
+
+    public Optional<RayHit> release(
+        SpatialScene scene, int pointerId, Ray3 ray, PointerButton button
+    ) {
+        Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
+        if (resolved == null) return Optional.empty();
+        pointerRouter.release(
+            resolved.surface.root,
+            PointerEventData.button(pointerId, resolved.x, resolved.y, button)
+        );
+        return Optional.of(resolved.hit);
+    }
+
+    public Optional<RayHit> scroll(
+        SpatialScene scene, int pointerId, Ray3 ray, double scrollX, double scrollY
+    ) {
+        Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
+        if (resolved == null) return Optional.empty();
+        pointerRouter.scroll(
+            resolved.surface.root,
+            PointerEventData.scroll(pointerId, resolved.x, resolved.y, scrollX, scrollY)
+        );
+        return Optional.of(resolved.hit);
+    }
+
+    public boolean cancel(int pointerId) {
+        ensureOpen();
+        activeSurfaces.remove(pointerId);
+        return pointerRouter.cancel(pointerId);
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        closed = true;
+        pointerRouter.close();
+        activeSurfaces.clear();
+        surfaces.clear();
+    }
+
+    private Optional<Resolved> resolve(SpatialScene scene, int pointerId, Ray3 ray) {
+        ensureOpen();
+        Objects.requireNonNull(scene, "scene");
+        Objects.requireNonNull(ray, "ray");
+        Optional<RayHit> hit = scene.hitTest(ray);
+        if (hit.isEmpty()) {
+            cancel(pointerId);
+            return Optional.empty();
+        }
+
+        SpatialNode node = hit.get().node();
+        Surface surface = surfaces.get(node);
+        if (surface == null || surface.root.isDisposed()) {
+            cancel(pointerId);
+            return Optional.empty();
+        }
+
+        SpatialNode previous = activeSurfaces.get(pointerId);
+        if (previous != null && previous != node) pointerRouter.cancel(pointerId);
+        activeSurfaces.put(pointerId, node);
+
+        Bounds2 bounds = node.surfaceBounds().orElseThrow();
+        double u = (hit.get().localPoint().x() - bounds.minX()) / bounds.width();
+        double v = (hit.get().localPoint().y() - bounds.minY()) / bounds.height();
+        double x = u * surface.logicalWidth;
+        double y = (1.0 - v) * surface.logicalHeight;
+        return Optional.of(new Resolved(hit.get(), surface, x, y));
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("SpatialUiRouter has been closed");
+    }
+
+    private record Surface(UiElement root, double logicalWidth, double logicalHeight) {}
+    private record Resolved(RayHit hit, Surface surface, double x, double y) {}
+}
