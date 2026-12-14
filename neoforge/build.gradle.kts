@@ -1,0 +1,83 @@
+plugins {
+    id("dev.architectury.loom-no-remap")
+    id("architectury-plugin")
+    id("com.gradleup.shadow")
+}
+
+architectury {
+    platformSetupLoomIde()
+    neoForge()
+}
+
+val commonBundle by configurations.creating
+val shadowCommon by configurations.creating
+
+configurations {
+    compileClasspath.get().extendsFrom(commonBundle)
+    runtimeClasspath.get().extendsFrom(commonBundle)
+    named("developmentNeoForge").get().extendsFrom(commonBundle)
+}
+
+repositories {
+    maven("https://maven.neoforged.net/releases/")
+}
+
+dependencies {
+    minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
+    add("neoForge", "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
+
+    commonBundle(project(path = ":common", configuration = "namedElements")) {
+        isTransitive = false
+    }
+    commonBundle(project(":lanthanum-core")) {
+        isTransitive = false
+    }
+    shadowCommon(project(path = ":common", configuration = "transformProductionNeoForge")) {
+        isTransitive = false
+    }
+    shadowCommon(project(":lanthanum-core")) {
+        isTransitive = false
+    }
+}
+
+java {
+    toolchain {
+        languageVersion.set(JavaLanguageVersion.of(25))
+    }
+    withSourcesJar()
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.encoding = "UTF-8"
+    options.release.set(25)
+}
+
+tasks.processResources {
+    val properties = mapOf(
+        "version" to project.version,
+        "mod_id" to rootProject.property("mod_id"),
+        "mod_name" to rootProject.property("mod_name"),
+        "mod_description" to rootProject.property("mod_description"),
+        "mod_license" to rootProject.property("mod_license"),
+        "minecraft_version" to rootProject.property("minecraft_version"),
+        "neoforge_version" to rootProject.property("neoforge_version")
+    )
+    inputs.properties(properties)
+    filesMatching("META-INF/neoforge.mods.toml") {
+        expand(properties)
+    }
+}
+
+tasks.shadowJar {
+    configurations = listOf(shadowCommon)
+    archiveClassifier.set("")
+    exclude("fabric.mod.json", "architectury.common.json")
+}
+
+tasks.jar {
+    archiveClassifier.set("dev")
+}
+
+tasks.build {
+    dependsOn(tasks.shadowJar)
+}
