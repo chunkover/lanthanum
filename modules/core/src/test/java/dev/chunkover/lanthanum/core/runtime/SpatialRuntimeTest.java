@@ -81,7 +81,8 @@ class SpatialRuntimeTest {
 
         assertTrue(first.isDisposed());
         assertTrue(second.isDisposed());
-        assertTrue(runtime.instances().isEmpty());
+        assertTrue(runtime.isClosed());
+        assertThrows(IllegalStateException.class, runtime::instances);
         assertThrows(IllegalStateException.class,
             () -> runtime.createInstance(new WorldPlacement(Transform3.IDENTITY)));
     }
