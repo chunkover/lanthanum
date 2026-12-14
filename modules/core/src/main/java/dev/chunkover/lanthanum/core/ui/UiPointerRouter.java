@@ -55,7 +55,7 @@ public final class UiPointerRouter implements AutoCloseable {
         updateHover(state, target.orElse(null), data);
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
-        updateDrag(state, data);
+        updateDrag(state, data, true);
         return target;
     }
 
@@ -90,6 +90,7 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
+        updateDrag(state, data, false);
 
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_UP, data);
@@ -199,7 +200,7 @@ public final class UiPointerRouter implements AutoCloseable {
         return state;
     }
 
-    private void updateDrag(PointerState state, PointerEventData data) {
+    private void updateDrag(PointerState state, PointerEventData data, boolean emitMove) {
         if (state.pressedTarget == null || state.pressedTarget.isDisposed()
             || !state.pressedTarget.isEffectivelyVisibleAndEnabled()) return;
         double dx = data.x() - state.pressX;
@@ -209,7 +210,7 @@ public final class UiPointerRouter implements AutoCloseable {
             UiElement dragTarget = validCapture(state) ? state.capturedTarget : state.pressedTarget;
             dispatch(dragTarget, UiEventType.DRAG_START, data);
         }
-        if (state.dragging) {
+        if (state.dragging && emitMove) {
             UiElement dragTarget = validCapture(state) ? state.capturedTarget : state.pressedTarget;
             dispatch(dragTarget, UiEventType.DRAG_MOVE, data);
         }
