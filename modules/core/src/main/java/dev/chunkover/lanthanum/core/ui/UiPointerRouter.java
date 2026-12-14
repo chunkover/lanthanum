@@ -98,7 +98,8 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(target, "target");
         PointerState state = pointers.get(pointerId);
-        if (state == null || !isDescendantOrSelf(state.root, target)
+        if (state == null || state.pressedTarget == null
+            || !isDescendantOrSelf(state.root, target)
             || !target.isEffectivelyVisibleAndEnabled()) return false;
         state.capturedTarget = target;
         return true;
@@ -120,6 +121,10 @@ public final class UiPointerRouter implements AutoCloseable {
         if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
             dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
         }
+        if (state.capturedTarget != null && state.capturedTarget != state.pressedTarget
+            && !state.capturedTarget.isDisposed()) {
+            dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, state.lastData);
+        }
         if (state.hovered != null && !state.hovered.isDisposed()) {
             dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
         }
@@ -140,6 +145,10 @@ public final class UiPointerRouter implements AutoCloseable {
         for (PointerState state : pointers.values()) {
             if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
                 dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
+            }
+            if (state.capturedTarget != null && state.capturedTarget != state.pressedTarget
+                && !state.capturedTarget.isDisposed()) {
+                dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, state.lastData);
             }
             if (state.hovered != null && !state.hovered.isDisposed()) {
                 dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
