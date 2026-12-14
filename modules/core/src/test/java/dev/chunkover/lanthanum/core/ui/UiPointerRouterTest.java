@@ -196,6 +196,56 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void dragLifecycleUsesThresholdAndSuppressesClick() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        for (UiEventType type : List.of(
+            UiEventType.DRAG_START, UiEventType.DRAG_MOVE,
+            UiEventType.DRAG_END, UiEventType.CLICK
+        )) {
+            target.addEventListener(type, false, event -> events.add(event.type()));
+        }
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(4, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(4, 12, 10));
+            router.move(root, PointerEventData.position(4, 15, 10));
+            router.move(root, PointerEventData.position(4, 16, 10));
+            router.release(root, PointerEventData.button(4, 16, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(
+            UiEventType.DRAG_START,
+            UiEventType.DRAG_MOVE,
+            UiEventType.DRAG_MOVE,
+            UiEventType.DRAG_END
+        ), events);
+        root.close();
+    }
+
+    @Test
+    void movementBelowDragThresholdStillProducesClick() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        int[] clicks = {0};
+        target.addEventListener(UiEventType.CLICK, false, event -> clicks[0]++);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(5, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(5, 12, 10));
+            router.release(root, PointerEventData.button(5, 12, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(1, clicks[0]);
+        root.close();
+    }
+
+    @Test
     void tracksPointersIndependently() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
