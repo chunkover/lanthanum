@@ -21,6 +21,7 @@ The current `UiElement` is deliberately renderer-neutral. It owns no GPU resourc
 - `FocusManager`: focus ownership, deterministic depth-first traversal, focus gained/lost events, and keyboard-event dispatch to the focused element.
 - `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, per-element hit-test participation, and ancestor visibility/enabled checks.
 - `UiPointerRouter`: hover transitions, pointer movement, press/release/click synthesis, scrolling, cancellation, and independent pointer IDs.
+- `SpatialUiRouter`: nearest world-space scene hit to registered UI surface mapping, logical-coordinate conversion, and pointer routing across surfaces.
 - Listener registrations return an `AutoCloseable` subscription handle.
 
 Pointer events use immutable `PointerEventData` and logical `PointerButton` values. Keyboard/text payloads are still future work.
