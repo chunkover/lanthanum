@@ -1,6 +1,5 @@
 package dev.chunkover.lanthanum.core.ui;
 
-import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.scene.RayHit;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
@@ -44,8 +43,8 @@ public final class SpatialUiRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(node, "node");
         Objects.requireNonNull(root, "root");
-        if (node.surfaceBounds().isEmpty()) {
-            throw new IllegalArgumentException("Spatial node must have surface bounds");
+        if (node.surfaceGeometry().isEmpty()) {
+            throw new IllegalArgumentException("Spatial node must have surface geometry");
         }
         if (!node.isInteractive()) {
             throw new IllegalArgumentException("Spatial node must be interactive for pointer routing");
@@ -161,11 +160,8 @@ public final class SpatialUiRouter implements AutoCloseable {
         if (previous != null && previous != node) pointerRouter.cancel(pointerId);
         activeSurfaces.put(pointerId, node);
 
-        Bounds2 bounds = node.surfaceBounds().orElseThrow();
-        double u = (hit.get().localPoint().x() - bounds.minX()) / bounds.width();
-        double v = (hit.get().localPoint().y() - bounds.minY()) / bounds.height();
-        double x = u * surface.logicalWidth;
-        double y = (1.0 - v) * surface.logicalHeight;
+        double x = hit.get().u() * surface.logicalWidth;
+        double y = (1.0 - hit.get().v()) * surface.logicalHeight;
         return Optional.of(new Resolved(hit.get(), surface, x, y));
     }
 
