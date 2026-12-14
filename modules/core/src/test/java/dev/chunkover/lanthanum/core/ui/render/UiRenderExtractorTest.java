@@ -72,6 +72,25 @@ class UiRenderExtractorTest {
     }
 
     @Test
+    void panelEmitsBorderAfterItsBackground() {
+        UiPanel panel = new UiPanel(new Size2(80, 40), ColorRgba.BLACK, 6);
+        ColorRgba border = new ColorRgba(0.8, 0.7, 0.6, 1);
+        panel.setBounds(new Bounds2(0, 0, 80, 40));
+        panel.setBorder(border, 2.5);
+
+        UiRenderList list = extractor.extract(panel);
+        assertEquals(2, list.size());
+        assertInstanceOf(FillRectCommand.class, list.commands().get(0));
+        StrokeRectCommand stroke = assertInstanceOf(StrokeRectCommand.class,
+            list.commands().get(1));
+        assertEquals(border, stroke.color());
+        assertEquals(2.5, stroke.thickness());
+        panel.setBorder(ColorRgba.TRANSPARENT, 0);
+        assertEquals(1, extractor.extract(panel).size());
+        panel.close();
+    }
+
+    @Test
     void widgetStyleChangesAreReflectedInSubsequentExtraction() {
         UiPanel panel = new UiPanel(
             new Size2(100, 40), ColorRgba.BLACK, 0
