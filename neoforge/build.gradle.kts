@@ -61,7 +61,8 @@ tasks.processResources {
         "mod_description" to rootProject.property("mod_description"),
         "mod_license" to rootProject.property("mod_license"),
         "minecraft_version" to rootProject.property("minecraft_version"),
-        "neoforge_version" to rootProject.property("neoforge_version")
+        "neoforge_version" to rootProject.property("neoforge_version"),
+        "architectury_api_version" to rootProject.property("architectury_api_version")
     )
     inputs.properties(properties)
     filesMatching("META-INF/neoforge.mods.toml") {
