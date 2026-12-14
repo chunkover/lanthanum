@@ -2,34 +2,39 @@
 
 This roadmap is ordered by dependency and risk. It is not a promise of release dates.
 
-## Phase 0 — Foundation (started)
+## Phase 0 — Foundation
 
 - [x] Define project vision, goals, non-goals, and architectural boundaries.
 - [x] Document surface and native spatial rendering paths.
 - [x] Document input, lifecycle, networking, compatibility, and testing.
 - [x] Establish a pure Java core module.
-- [x] Implement initial vector, quaternion, transform, ray, and bounds primitives.
+- [x] Implement vector, quaternion, transform, ray, and bounds primitives.
 - [x] Implement scene ownership, hierarchical transforms, and flat-surface hit testing.
-- [x] Add deterministic unit tests for the initial core behaviors.
-- [ ] Run tests in a reproducible CI environment.
+- [x] Add deterministic unit tests for core geometry and scene behavior.
+- [ ] Obtain a green reproducible CI run for the complete core suite.
 
 ## Phase 1 — Core correctness
 
-- [x] Complete initial vector/quaternion/transform operations.
-- [x] Complete scene ownership and hierarchical transform behavior.
-- [x] Complete flat-surface ray hit testing.
-- [x] Add tests for invalid inputs, visibility, lifecycle, and nearest-hit selection.
-- [ ] Expand tests for nested rotated/scaled transforms and reparenting.
-- [ ] Publish an internal API review before freezing package names.
+- [x] Implement initial vector/quaternion/transform operations.
+- [x] Implement scene ownership and hierarchical transform behavior.
+- [x] Implement flat-surface ray hit testing and nearest-hit selection.
+- [x] Cover invalid inputs, visibility, and disposal in tests.
+- [ ] Expand tests for nested rotated/non-uniformly scaled transforms and reparenting.
+- [ ] Review transform composition semantics before stabilizing public packages.
 
-## Phase 2 — UI framework prototype
+## Phase 2 — UI framework prototype (in progress)
 
-- [ ] Component tree and lifecycle.
-- [ ] Layout measurement and arrangement.
-- [ ] Typed events with capture/target/bubble.
-- [ ] Focus and pointer capture.
+- [x] Retained UI element tree and lifecycle.
+- [x] Parent/child ownership and cycle prevention.
+- [x] Preferred sizes and deterministic horizontal/vertical stack layout.
+- [x] Recursive parent-before-child layout traversal.
+- [x] Typed event envelope and capture/target/bubble dispatcher.
+- [x] Event propagation controls and listener subscription handles.
+- [ ] Concrete pointer/key/text payload records.
+- [ ] Focus manager, traversal, and pointer capture.
+- [ ] Pointer routing from spatial ray hits into the UI tree.
 - [ ] Minimal panel, text, and button components.
-- [ ] Deterministic UI testkit.
+- [ ] Deterministic UI testkit and snapshot-friendly render data.
 
 ## Phase 3 — Minecraft vertical slice
 
@@ -43,7 +48,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 
 ## Phase 4 — Developer-facing API
 
-- [ ] Stable scene creation and placement API.
+- [ ] Stable scene creation and attachment API.
 - [ ] Custom component and renderer SPI.
 - [ ] Surface/material capabilities and fallbacks.
 - [ ] API documentation and example mod.
