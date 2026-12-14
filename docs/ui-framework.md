@@ -2,108 +2,69 @@
 
 ## Component model
 
-The UI layer is a retained component tree. A component has:
+Lanthanum uses a retained, renderer-neutral UI tree. Each `UiElement` owns its logical identity, parent/child relationships, local bounds, preferred size, visibility/enabled/focusable state, event subscriptions, optional layout policy, and optional visual emitter. It owns no GPU resources and has no Minecraft/Fabric/NeoForge dependencies.
 
-- stable runtime identity and explicit disposal;
-- parent/child relationships with cycle prevention and safe reparenting;
-- local bounds and preferred logical size;
-- visibility, enabled state, and focusability flags;
-- typed event listener registrations;
-- an optional layout policy.
+Tree operations prevent cycles, support reparenting, and dispose descendants recursively. Consumers must not retain disposed elements. The current core is synchronous; callers must serialize tree mutation and event dispatch on one owning UI/client thread.
 
-The current `UiElement` is deliberately renderer-neutral. It owns no GPU resources and does not reference Minecraft, Fabric, or NeoForge classes. Rendering adapters consume its state later.
+## Implemented core systems
 
-### Current implementation
-
-- `UiElement`: retained tree, visibility/enabled/focusable state, preferred size, layout assignment, and recursive layout traversal.
-- `UiEvent`: typed event envelope with target/current-target, phase, payload, propagation control, and default-prevention state.
-- `UiEventDispatcher`: capture, target, and bubble propagation.
-- `FocusManager`: focus ownership, deterministic depth-first traversal, focus gained/lost events, and keyboard-event dispatch to the focused element.
-- `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, per-element hit-test participation, and ancestor visibility/enabled checks.
-- `UiPointerRouter`: hover transitions, pointer movement, press/release/click synthesis, scrolling, cancellation, and independent pointer IDs.
+- `UiElement`: retained tree, lifecycle, layout and visual attachment.
+- `StackLayout`: horizontal/vertical arrangement using preferred sizes, spacing, padding, and cross-axis alignment.
+- `UiEvent` / `UiEventDispatcher`: capture, target, and bubble propagation; stop-propagation, immediate-stop, and prevent-default controls.
+- `FocusManager`: focus ownership, depth-first traversal with wrapping, focus gained/lost, and key-event dispatch.
+- `UiHitTester`: nested local-coordinate hit testing, reverse-sibling z-order, per-element hit-test participation, and effective visibility/enabled checks.
+- `UiPointerRouter`: independent pointer IDs, hover transitions, move/down/up, click synthesis, scroll, cancellation, and pointer capture.
 - `SpatialUiRouter`: nearest world-space scene hit to registered UI surface mapping, logical-coordinate conversion, and pointer routing across surfaces.
-- `UiRenderExtractor`: immutable, backend-neutral render-command extraction from a retained tree.
-- `UiPanel`, `UiText`, `UiImage`, and `UiButton`: initial visual widgets; buttons are focusable and synthesize their callback from click events.
-- `UiPanel`, `UiText`, and `UiButton`: initial built-in visual components.
-- `UiRenderExtractor`: parent-first extraction of immutable backend-neutral draw commands.
-- `UiVisual` and `UiRenderCommand`: custom visual extension points; built-in commands cover fills, borders, text, and images.
+- `UiRenderExtractor`: parent-first extraction of immutable backend-neutral render commands.
+- `UiVisual` / `UiRenderCommand`: custom visual extension points.
 - Listener registrations return an `AutoCloseable` subscription handle.
 
-Pointer events use immutable `PointerEventData` and logical `PointerButton` values. Keyboard/text payloads are still future work.
+Pointer events use immutable `PointerEventData` and logical `PointerButton` values. Keyboard and text input still use the generic event payload and need concrete immutable payload types.
 
 ## Layout
 
-The first layout implementation is deterministic and intentionally small:
-
-- absolute positioning by setting explicit element bounds;
-- horizontal and vertical stack layout;
+The first layout implementation supports:
+- explicit absolute bounds;
+- horizontal and vertical stack layouts;
 - preferred child sizes;
 - spacing and container padding;
 - cross-axis start, center, end, and stretch alignment;
 - recursive parent-before-child layout traversal.
 
-A child's bounds are expressed in its parent's local coordinate system. A layout policy arranges its children in the container's own local coordinate space, whose origin is (0, 0); the container's position in its parent must not leak into its children's coordinates.
+A child's bounds are expressed in its parent's local coordinate system. Layout arranges children in the container's own local coordinate space, whose origin is (0, 0). Parent position must not be added to child-local bounds by the layout policy.
 
-The stack layout does not currently measure intrinsic text/image sizes, distribute remaining main-axis space, clip overflow, or implement percentage/flex constraints. Those features require explicit measurement contracts and will be added only after the first layout behavior is validated.
+Not yet supported: intrinsic text/image measurement, flexible main-axis distribution, percentage constraints, clipping, and virtualized lists. These require explicit measure and invalidation contracts.
 
-Layout runs before render extraction. A future runtime should snapshot the resulting layout state for a frame so render submission never mutates the component tree.
+## Event and pointer semantics
 
-## State and thread ownership
+Events propagate through capture, target, and bubble phases. Listener subscriptions can be closed independently. Pointer click is synthesized only when press and release resolve to the same element with the same logical button.
 
-Mutations are currently ordinary synchronous Java calls. The core module does not yet provide a scheduler or thread-affinity enforcement. Until the runtime adds one, the owner of a UI tree must serialize mutation and event dispatch on a single UI/client thread.
+Pointer capture can be assigned while a pointer has an active press. Subsequent move and up events are delivered to the captured element, even when the pointer leaves its hit bounds. Hover and click eligibility still follow actual hit testing. Capture is released explicitly, on pointer release, cancellation, or router shutdown. Capture targets must remain visible, enabled, and inside the active root.
 
-State changes must not trigger immediate GPU operations. They should invalidate layout/render data, which a later frame update consumes.
+The core does not yet synthesize drag lifecycle events automatically. Scene/window lifecycle owners must call router cancellation when their surfaces are removed or their input source disconnects.
 
-## Event model
+## Render extraction
 
-Implemented event categories include pointer enter/exit/move/down/up, click, scroll, drag lifecycle, key down/up, text input, focus gained/lost, and custom events.
+The core emits an immutable ordered `UiRenderList` containing backend-neutral commands for filled rectangles, stroked rectangles, text, and images. Extraction is parent-first and preserves child insertion order. Child bounds are converted from parent-local coordinates into root-local logical coordinates; the root's minimum is normalized to (0, 0), and its width/height define the logical canvas.
 
-Propagation supports:
+The core does not rasterize glyphs, resolve texture identifiers, allocate render targets, or issue GPU calls. Platform adapters own those operations. A custom `UiVisual` can emit immutable commands but must not perform platform rendering during extraction.
 
-1. capture from root toward the target;
-2. target capture listeners, then target non-capture listeners;
-3. bubble from target parent toward root.
+## Built-in widgets
 
-Handlers can stop propagation, stop remaining listeners on the current target, or prevent the default semantic action. Listener subscriptions can be closed independently.
+Implemented:
+- `UiPanel`: fill, corner radius, and optional border.
+- `UiText`: text content, font size, color, and alignment.
+- `UiImage`: resource identifier and tint; actual texture resolution is delegated to the platform renderer.
+- `UiButton`: focusable click target with callback and basic fill/text visuals.
 
-Still planned:
-
-- concrete immutable keyboard and text payload types;
-- pointer capture and cancellation on scene lifecycle changes;
-- default actions and event cancellation semantics for widgets;
-
-## Focus and keyboard traversal
-
-The current focus manager owns focus for one retained subtree, but does not own the subtree's lifecycle. Focus eligibility requires the target to be focusable and every ancestor to be visible and enabled. Traversal is depth-first in child insertion order and wraps at both ends. Focus changes dispatch `FOCUS_LOST` and `FOCUS_GAINED`; key events can be dispatched through the focused element and bubble through its ancestors.
-
-Pointer capture, world-space surface selection, and platform keyboard integration are separate future systems.
-
-## Built-in components
-
-Implemented primitives currently include:
-- `UiPanel`: a fill rectangle with configurable color and corner radius;
-- `UiText`: text content, font size, color, and alignment;
-- `UiButton`: a focusable click target with a callback and basic fill/text visuals.
-
-Planned additional primitives include image, toggle, slider, text field, scroll view, tooltip, progress indicator, and list/repeater. Built-ins are conveniences, not mandatory base classes for custom content.
+Planned: toggle, slider, text field, scroll view, tooltip, progress indicator, and list/repeater. Built-ins are optional conveniences, not mandatory base classes for custom content.
 
 ## Custom component escape hatches
 
-A mod must be able to:
+A mod can implement a custom component, provide custom layout, custom hit-test geometry, and emit custom render primitives/material references. Custom components can handle raw pointer events when standard widget behavior is insufficient. Custom code must not bypass render lifecycle constraints or mutate the scene from a render submission callback.
 
-- implement a custom component;
-- contribute custom layout measurement and arrangement;
-- provide custom hit-test geometry;
-- emit custom render primitives/material references;
-- register semantic actions and accessibility descriptions;
-- handle raw pointer events when standard widget behavior is insufficient.
+## Styling, materials, and accessibility
 
-Custom code must not bypass render lifecycle constraints or mutate the scene from a render submission callback.
+Theme tokens are planned for typography, spacing, radii, colors, borders, elevation, and motion. Components may override tokens locally. Blur/glass are renderer capabilities and must have documented fallbacks.
 
-## Styling and themes
-
-Theme tokens will cover typography, spacing, corner radii, colors, borders, elevation, and motion. A theme is a default style system, not a global restriction. Components may override tokens locally. Material effects such as blur/glass are renderer capabilities and may degrade to a translucent fallback.
-
-## Accessibility
-
-Components will expose semantic role, label, value, and enabled state. Platform screen-reader integration is a later milestone; semantic metadata should be designed in from the start.
+Semantic role, label, value, and enabled-state metadata are planned. Platform screen-reader integration is a later milestone; the metadata model should be designed before the public API stabilizes.
