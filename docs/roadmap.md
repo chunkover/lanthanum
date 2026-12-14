@@ -39,6 +39,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] 2D retained-tree hit testing with nested coordinates and sibling z-order.
 - [x] 2D pointer routing from logical surface coordinates into the UI tree.
 - [x] World-space ray-to-surface mapping and nearest-surface routing in the platform-independent core.
+- [x] Pluggable surface geometry contract with flat geometry and normalized UV hit results.
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Immutable render command extraction and custom visual extension point.
 - [ ] Deterministic UI testkit and full frame snapshot integration.
@@ -64,7 +65,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 ## Phase 5 — Spatial features
 
 - [ ] Entity-anchored and camera-facing placement.
-- [ ] Curved surface mapping.
+- [x] Custom curved surface hit mapping through the `SurfaceGeometry` extension point.
+- [ ] Built-in curved-surface renderer and matching visual UV parameterization.
 - [ ] Native 3D primitives and hit volumes.
 - [ ] Multi-window manager and modal policy.
 - [ ] Animation and theme system.
