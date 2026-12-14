@@ -64,11 +64,6 @@ public final class FocusManager implements AutoCloseable {
     /** Moves focus in depth-first order, wrapping at either end. */
     public boolean moveFocus(boolean forward) {
         ensureOpen();
-        if (root.isDisposed()) {
-            clearFocus();
-            return false;
-        }
-
         List<UiElement> candidates = new ArrayList<>();
         collectFocusable(root, candidates);
         if (candidates.isEmpty()) {
@@ -99,7 +94,11 @@ public final class FocusManager implements AutoCloseable {
     @Override
     public void close() {
         if (closed) return;
-        if (focused != null) clearFocus();
+        UiElement previous = focused;
+        focused = null;
+        if (previous != null && !previous.isDisposed()) {
+            dispatcher.dispatch(previous, new UiEvent(UiEventType.FOCUS_LOST));
+        }
         closed = true;
     }
 
