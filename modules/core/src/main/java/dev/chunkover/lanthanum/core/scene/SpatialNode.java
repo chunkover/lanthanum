@@ -23,6 +23,7 @@ public final class SpatialNode {
     private SpatialNode parent;
     private Transform3 localTransform = Transform3.IDENTITY;
     private Bounds2 surfaceBounds;
+    private SurfaceGeometry surfaceGeometry;
     private boolean visible = true;
     private boolean interactive = true;
     private boolean disposed;
@@ -59,11 +60,32 @@ public final class SpatialNode {
     public SpatialNode setSurfaceBounds(Bounds2 bounds) {
         ensureAlive();
         surfaceBounds = Objects.requireNonNull(bounds, "bounds");
+        surfaceGeometry = new FlatSurfaceGeometry(bounds);
         return this;
     }
 
     public SpatialNode clearSurfaceBounds() {
         ensureAlive();
+        surfaceBounds = null;
+        surfaceGeometry = null;
+        return this;
+    }
+
+    public Optional<SurfaceGeometry> surfaceGeometry() {
+        ensureAlive();
+        return Optional.ofNullable(surfaceGeometry);
+    }
+
+    public SpatialNode setSurfaceGeometry(SurfaceGeometry geometry) {
+        ensureAlive();
+        surfaceGeometry = Objects.requireNonNull(geometry, "geometry");
+        surfaceBounds = null;
+        return this;
+    }
+
+    public SpatialNode clearSurfaceGeometry() {
+        ensureAlive();
+        surfaceGeometry = null;
         surfaceBounds = null;
         return this;
     }
@@ -131,21 +153,22 @@ public final class SpatialNode {
         }
 
         RayHit nearest = null;
-        if (interactive && surfaceBounds != null) {
+        if (interactive && surfaceGeometry != null) {
             Transform3 world = worldTransform();
             Ray3 localRay = worldRay.inverseTransformedBy(world);
-
-            // The front face points toward local +Z, so a front-side ray travels in -Z.
-            if (localRay.direction().z() < -1.0e-12) {
-                double localDistance = -localRay.origin().z() / localRay.direction().z();
-                if (localDistance >= 0.0) {
-                    Vec3 localPoint = localRay.pointAt(localDistance);
-                    if (surfaceBounds.contains(localPoint.x(), localPoint.y())) {
-                        Vec3 worldPoint = world.transformPoint(localPoint);
-                        double worldDistance = worldRay.origin().distanceTo(worldPoint);
-                        nearest = new RayHit(this, worldDistance, worldPoint, localPoint);
-                    }
-                }
+            Optional<SurfaceIntersection> intersection = surfaceGeometry.intersect(localRay);
+            if (intersection.isPresent()) {
+                SurfaceIntersection surfaceHit = intersection.get();
+                Vec3 worldPoint = world.transformPoint(surfaceHit.localPoint());
+                double worldDistance = worldRay.origin().distanceTo(worldPoint);
+                nearest = new RayHit(
+                    this,
+                    worldDistance,
+                    worldPoint,
+                    surfaceHit.localPoint(),
+                    surfaceHit.u(),
+                    surfaceHit.v()
+                );
             }
         }
 
