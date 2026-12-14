@@ -28,16 +28,16 @@ dependencies {
     add("modImplementation", "net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
     add("modImplementation", "dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
 
-    commonBundle(project(path = ":common", configuration = "namedElements")) {
+    add("commonBundle", project(path = ":common", configuration = "namedElements")) {
         isTransitive = false
     }
-    commonBundle(project(":lanthanum-core")) {
+    add("commonBundle", project(":lanthanum-core")) {
         isTransitive = false
     }
-    shadowCommon(project(path = ":common", configuration = "transformProductionFabric")) {
+    add("shadowCommon", project(path = ":common", configuration = "transformProductionFabric")) {
         isTransitive = false
     }
-    shadowCommon(project(":lanthanum-core")) {
+    add("shadowCommon", project(":lanthanum-core")) {
         isTransitive = false
     }
 }
