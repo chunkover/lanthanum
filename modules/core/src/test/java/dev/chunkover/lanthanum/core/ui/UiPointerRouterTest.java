@@ -149,6 +149,29 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void supersedingPressCancelsAndReleasesPreviousCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(first).addChild(captured);
+        List<String> events = new ArrayList<>();
+        first.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("first"));
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("captured"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(8, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(8, captured));
+            router.press(root, PointerEventData.button(8, 10, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of("first", "captured"), events);
+        root.close();
+    }
+
+    @Test
     void cancelNotifiesDistinctCapturedTarget() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
