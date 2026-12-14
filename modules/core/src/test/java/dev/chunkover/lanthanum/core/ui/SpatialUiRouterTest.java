@@ -46,6 +46,7 @@ class SpatialUiRouterTest {
         });
 
         try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(surface, root, 200, 100);
             Ray3 ray = new Ray3(
                 new Vec3(-0.5, 0.5, 4), new Vec3(0, 0, -1)
             );
