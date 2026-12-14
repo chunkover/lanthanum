@@ -40,6 +40,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] 2D pointer routing from logical surface coordinates into the UI tree.
 - [x] World-space ray-to-surface mapping and nearest-surface routing in the platform-independent core.
 - [x] Pluggable surface geometry contract with flat geometry and normalized UV hit results.
+- [x] Placement strategies and a runtime owner for scene instances.
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Immutable render command extraction and custom visual extension point.
 - [ ] Deterministic UI testkit and full frame snapshot integration.
@@ -49,7 +50,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Select Minecraft Java 26.4 and pin the Java 25 game toolchain.
 - [x] Add Architectury common, Fabric, and NeoForge Gradle modules and loader entrypoints.
 - [ ] Validate Fabric and NeoForge renderer hooks independently.
-- [ ] Implement one world-anchored flat surface.
+- [ ] Implement one world-anchored flat surface through the Minecraft renderer adapter.
 - [ ] Render a panel with text and one interactive control.
 - [ ] Convert camera pointer ray to local UI coordinates.
 - [ ] Verify render/input alignment under translation, rotation, and scale.
