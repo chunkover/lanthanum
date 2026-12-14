@@ -32,6 +32,7 @@ public class UiElement implements AutoCloseable {
     private boolean visible = true;
     private boolean enabled = true;
     private boolean focusable;
+    private boolean hitTestEnabled = true;
     private boolean disposed;
 
     public long id() { return id; }
@@ -110,6 +111,14 @@ public class UiElement implements AutoCloseable {
     public UiElement setFocusable(boolean focusable) {
         ensureAlive();
         this.focusable = focusable;
+        return this;
+    }
+
+    public boolean isHitTestEnabled() { return !disposed && hitTestEnabled; }
+
+    public UiElement setHitTestEnabled(boolean hitTestEnabled) {
+        ensureAlive();
+        this.hitTestEnabled = hitTestEnabled;
         return this;
     }
 
