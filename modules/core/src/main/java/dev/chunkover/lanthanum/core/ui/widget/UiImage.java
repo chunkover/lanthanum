@@ -7,7 +7,6 @@ import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
 import dev.chunkover.lanthanum.core.ui.render.ImageCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
 
-import java.util.List;
 import java.util.Objects;
 
 /**
