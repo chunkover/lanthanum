@@ -24,7 +24,9 @@ Once a surface hit has been converted to a logical 2D point, `UiHitTester` can r
 - Hidden or disabled ancestors block descendant hits.
 - Overflow is currently allowed; clipping and clip-aware hit testing are not implemented.
 
-This primitive does not yet create a world-space ray, select among multiple spatial surfaces, synthesize hover events, or dispatch pointer events. Those belong to the Minecraft/runtime input adapter.
+`UiPointerRouter` now consumes these root-local coordinates and dispatches pointer enter/exit/move/down/up/cancel, click, and scroll events through the event dispatcher. It tracks pointer IDs independently and only synthesizes click when press and release resolve to the same element. Pointer capture is not implemented.
+
+This core layer does not create a world-space ray or select among multiple spatial surfaces. Those belong to the Minecraft/runtime input adapter.
 
 ## Event routing
 
