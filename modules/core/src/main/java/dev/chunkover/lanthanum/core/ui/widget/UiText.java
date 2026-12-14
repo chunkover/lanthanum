@@ -8,7 +8,6 @@ import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
 import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
 
-import java.util.List;
 import java.util.Objects;
 
 /** Text component whose glyph rasterization is delegated to a renderer backend. */
