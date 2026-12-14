@@ -13,8 +13,8 @@ repositories {
     maven("https://maven.fabricmc.net/")
 }
 
-val commonBundle by configurations.creating
-val shadowCommon by configurations.creating
+val commonBundle = configurations.create("commonBundle")
+val shadowCommon = configurations.create("shadowCommon")
 
 configurations {
     compileClasspath.get().extendsFrom(commonBundle)
@@ -24,9 +24,9 @@ configurations {
 
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
-    modImplementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
-    modImplementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
-    modImplementation("dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
+    add("modImplementation", "net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
+    add("modImplementation", "net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
+    add("modImplementation", "dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
 
     commonBundle(project(path = ":common", configuration = "namedElements")) {
         isTransitive = false
