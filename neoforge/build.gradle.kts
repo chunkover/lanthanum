@@ -28,7 +28,7 @@ dependencies {
     add(neoForge.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
 
-    add("commonBundle", project(path = ":common", configuration = "namedElements")) {
+    add("commonBundle", project(":common")) {
         isTransitive = false
     }
     add("commonBundle", project(":lanthanum-core")) {
