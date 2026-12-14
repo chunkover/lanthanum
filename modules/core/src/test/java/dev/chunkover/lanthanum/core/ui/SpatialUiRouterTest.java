@@ -1,0 +1,129 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.math.Quaternion;
+import dev.chunkover.lanthanum.core.math.Ray3;
+import dev.chunkover.lanthanum.core.math.Transform3;
+import dev.chunkover.lanthanum.core.math.Vec3;
+import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.scene.SpatialScene;
+import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SpatialUiRouterTest {
+    @Test
+    void mapsWorldRayHitIntoLogicalUiCoordinatesAndDispatchesClick() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(40, 15, 60, 35));
+        root.addChild(button);
+        List<UiEventType> events = new ArrayList<>();
+        button.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add(event.type()));
+        button.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add(event.type()));
+        button.addEventListener(UiEventType.CLICK, false,
+            event -> events.add(event.type()));
+        button.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+            PointerEventData data = (PointerEventData) event.payload();
+            assertEquals(50.0, data.x(), 1.0e-9);
+            assertEquals(25.0, data.y(), 1.0e-9);
+        });
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            Ray3 ray = new Ray3(
+                new Vec3(-0.5, 0.5, 4), new Vec3(0, 0, -1)
+            );
+            assertTrue(router.move(scene, 0, ray).isPresent());
+            assertTrue(router.press(scene, 0, ray, PointerButton.PRIMARY).isPresent());
+            assertTrue(router.release(scene, 0, ray, PointerButton.PRIMARY).isPresent());
+        }
+
+        assertEquals(List.of(
+            UiEventType.POINTER_DOWN, UiEventType.POINTER_UP, UiEventType.CLICK
+        ), events);
+        root.close();
+        scene.close();
+    }
+
+    @Test
+    void nearestUnregisteredSurfaceOccludesRegisteredSurfaceBehindIt() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode background = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        SpatialNode foreground = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 3), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(background).addChild(foreground);
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(background, root, 100, 100);
+            assertTrue(router.move(scene, 0, new Ray3(
+                new Vec3(0, 0, 5), new Vec3(0, 0, -1)
+            )).isEmpty());
+        }
+        root.close();
+        scene.close();
+    }
+
+    @Test
+    void changingSurfaceCancelsPreviousPointerTarget() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode firstSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        SpatialNode secondSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 4), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(firstSurface).addChild(secondSurface);
+
+        UiElement firstRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement firstButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        firstRoot.addChild(firstButton);
+        List<UiEventType> events = new ArrayList<>();
+        firstButton.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> events.add(event.type()));
+        UiElement secondRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(firstSurface, firstRoot, 100, 100);
+            router.register(secondSurface, secondRoot, 100, 100);
+            Ray3 ray = new Ray3(new Vec3(0, 0, 6), new Vec3(0, 0, -1));
+            router.move(scene, 0, ray);
+            // Move the nearer surface in front of the ray's first intersection.
+            secondSurface.setVisible(false);
+            router.move(scene, 0, ray);
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_EXIT), events);
+        firstRoot.close();
+        secondRoot.close();
+        scene.close();
+    }
+}
