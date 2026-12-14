@@ -14,14 +14,17 @@ Transitions must be idempotent where appropriate. Closing a scene must cancel po
 
 ## Placement policies
 
-Planned policies:
-- world anchored at a fixed transform;
-- entity anchored with a local offset;
-- camera/player facing;
-- screen-space overlay presented through a spatial-style API;
-- custom placement strategy supplied by a mod.
+The platform-independent core now provides placement strategy primitives:
 
-Placement policy is separate from scene content. A panel can be moved between placement policies without rebuilding its component tree.
+- `WorldPlacement`: fixed world transform;
+- `EntityAnchoredPlacement`: entity pose plus a local offset;
+- `CameraRelativePlacement`: camera pose plus an offset expressed in the camera basis;
+- `PlacementStrategy`: custom resolver supplied by a mod;
+- `PlacementContext`: immutable camera/entity pose snapshot supplied by a platform adapter.
+
+A strategy returns an optional transform. Empty means the required anchor is unavailable (for example, the entity is not currently loaded). The runtime must decide whether to hide, suspend, or detach that scene; the last valid transform must not be mistaken for a current anchor.
+
+Placement policy is separate from scene content. A panel can be moved between placement policies without rebuilding its component tree. Camera-relative placement is not itself a guarantee of a particular camera-facing orientation: the adapter defines the camera basis and the mod supplies the local offset/rotation.
 
 ## Window manager
 
