@@ -39,7 +39,8 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
-        target.ifPresent(element -> dispatch(element, UiEventType.POINTER_MOVE, data));
+        UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
+        if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
         return target;
     }
 
@@ -67,7 +68,8 @@ public final class UiPointerRouter implements AutoCloseable {
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
 
-        target.ifPresent(element -> dispatch(element, UiEventType.POINTER_UP, data));
+        UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
+        if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_UP, data);
         if (state.pressedTarget != null
             && state.pressedTarget == target.orElse(null)
             && state.pressedButton == data.button()
@@ -76,6 +78,7 @@ public final class UiPointerRouter implements AutoCloseable {
         }
         state.pressedTarget = null;
         state.pressedButton = PointerButton.NONE;
+        state.capturedTarget = null;
         return target;
     }
 
@@ -88,6 +91,25 @@ public final class UiPointerRouter implements AutoCloseable {
         updateHover(state, target.orElse(null), data);
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
         return target;
+    }
+
+    /** Captures subsequent move/up events to an element in this pointer's active root. */
+    public boolean capturePointer(int pointerId, UiElement target) {
+        ensureOpen();
+        Objects.requireNonNull(target, "target");
+        PointerState state = pointers.get(pointerId);
+        if (state == null || !isDescendantOrSelf(state.root, target)
+            || !target.isEffectivelyVisibleAndEnabled()) return false;
+        state.capturedTarget = target;
+        return true;
+    }
+
+    public boolean releasePointerCapture(int pointerId) {
+        ensureOpen();
+        PointerState state = pointers.get(pointerId);
+        if (state == null || state.capturedTarget == null) return false;
+        state.capturedTarget = null;
+        return true;
     }
 
     /** Cancels pressed/hover state for one pointer, even if its root was disposed. */
@@ -140,6 +162,26 @@ public final class UiPointerRouter implements AutoCloseable {
         return state;
     }
 
+    private static boolean isDescendantOrSelf(UiElement root, UiElement target) {
+        UiElement current = target;
+        while (current != null) {
+            if (current == root) return true;
+            current = current.parent();
+        }
+        return false;
+    }
+
+    private static boolean validCapture(PointerState state) {
+        if (state.capturedTarget == null) return false;
+        if (state.capturedTarget.isDisposed()
+            || !state.capturedTarget.isEffectivelyVisibleAndEnabled()
+            || !isDescendantOrSelf(state.root, state.capturedTarget)) {
+            state.capturedTarget = null;
+            return false;
+        }
+        return true;
+    }
+
     private void updateHover(
         PointerState state,
         UiElement next,
@@ -171,6 +213,7 @@ public final class UiPointerRouter implements AutoCloseable {
         private final UiElement root;
         private UiElement hovered;
         private UiElement pressedTarget;
+        private UiElement capturedTarget;
         private PointerButton pressedButton = PointerButton.NONE;
         private PointerEventData lastData = PointerEventData.position(0, 0, 0);
 
