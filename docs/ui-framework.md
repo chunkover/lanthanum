@@ -4,57 +4,76 @@
 
 The UI layer is a retained component tree. A component has:
 
-- identity and lifecycle;
-- parent/child relationships;
-- layout constraints and measured size;
-- local visual bounds;
-- visibility and enabled state;
-- focusability and accessibility metadata;
-- event handlers or an overridable behavior object;
-- optional renderer contribution.
+- stable runtime identity and explicit disposal;
+- parent/child relationships with cycle prevention and safe reparenting;
+- local bounds and preferred logical size;
+- visibility, enabled state, and focusability flags;
+- typed event listener registrations;
+- an optional layout policy.
 
-Components do not own GPU resources directly. They describe visual state and produce backend-neutral render data.
+The current `UiElement` is deliberately renderer-neutral. It owns no GPU resources and does not reference Minecraft, Fabric, or NeoForge classes. Rendering adapters consume its state later.
+
+### Current implementation
+
+- `UiElement`: retained tree, visibility/enabled/focusable state, preferred size, layout assignment, and recursive layout traversal.
+- `UiEvent`: typed event envelope with target/current-target, phase, payload, propagation control, and default-prevention state.
+- `UiEventDispatcher`: capture, target, and bubble propagation.
+- Listener registrations return an `AutoCloseable` subscription handle.
+
+The current event payload is an opaque platform-neutral object. Concrete pointer/key payload records and a stable event-data API are still future work.
 
 ## Layout
 
-The initial layout system should support:
+The first layout implementation is deterministic and intentionally small:
 
-- absolute positioning for precision;
-- horizontal and vertical stacks;
-- padding, margin, alignment, and spacing;
-- intrinsic measurement for text and images;
-- min/max constraints;
-- clipping and scroll containers.
+- absolute positioning by setting explicit element bounds;
+- horizontal and vertical stack layout;
+- preferred child sizes;
+- spacing and container padding;
+- cross-axis start, center, end, and stretch alignment;
+- recursive parent-before-child layout traversal.
 
-Layout runs before render extraction. Layout results are immutable for a frame. Percentage sizing and complex constraint solvers are deferred until basic measurement behavior is proven.
+The stack layout does not currently measure intrinsic text/image sizes, distribute remaining main-axis space, clip overflow, or implement percentage/flex constraints. Those features require explicit measurement contracts and will be added only after the first layout behavior is validated.
 
-## State
+Layout runs before render extraction. A future runtime should snapshot the resulting layout state for a frame so render submission never mutates the component tree.
 
-State changes are applied on the UI thread. Components should expose explicit setters or observable state handles rather than rely on hidden global state. State updates schedule layout/render invalidation; they must not force an immediate GPU operation.
+## State and thread ownership
+
+Mutations are currently ordinary synchronous Java calls. The core module does not yet provide a scheduler or thread-affinity enforcement. Until the runtime adds one, the owner of a UI tree must serialize mutation and event dispatch on a single UI/client thread.
+
+State changes must not trigger immediate GPU operations. They should invalidate layout/render data, which a later frame update consumes.
 
 ## Event model
 
-Events are typed and carry stable context:
+Implemented event categories include pointer enter/exit/move/down/up, click, scroll, drag lifecycle, key down/up, text input, focus gained/lost, and custom events.
 
-- pointer enter/exit/move/down/up/cancel;
-- click and double-click (if the platform can provide reliable timing);
-- scroll;
-- drag start/move/end;
-- focus gained/lost;
-- key down/up and text input;
-- component lifecycle and custom semantic events.
+Propagation supports:
 
-Event propagation should support capture, target, and bubble phases. Pointer capture allows a drag to continue after the pointer leaves the original component. Cancellation must be delivered when a scene closes or the input source disappears.
+1. capture from root toward the target;
+2. target capture listeners, then target non-capture listeners;
+3. bubble from target parent toward root.
+
+Handlers can stop propagation, stop remaining listeners on the current target, or prevent the default semantic action. Listener subscriptions can be closed independently.
+
+Still planned:
+
+- concrete immutable pointer, keyboard, and text payload types;
+- pointer capture and cancellation;
+- hover enter/exit synthesis;
+- focus manager and traversal order;
+- default actions and event cancellation semantics for widgets;
+- input routing from world-space ray hits to UI elements.
 
 ## Built-in components
 
-Planned primitives include panel, text, image, button, toggle, slider, text field, scroll view, tooltip, progress indicator, and list/repeater. These are optional conveniences, not mandatory base classes for custom content.
+Planned primitives include panel, text, image, button, toggle, slider, text field, scroll view, tooltip, progress indicator, and list/repeater. These are optional conveniences, not mandatory base classes for custom content. None of these visual widgets is implemented yet.
 
 ## Custom component escape hatches
 
-A mod can:
+A mod must be able to:
+
 - implement a custom component;
-- contribute custom layout measurement;
+- contribute custom layout measurement and arrangement;
 - provide custom hit-test geometry;
 - emit custom render primitives/material references;
 - register semantic actions and accessibility descriptions;
@@ -64,7 +83,7 @@ Custom code must not bypass render lifecycle constraints or mutate the scene fro
 
 ## Styling and themes
 
-Theme tokens cover typography, spacing, corner radii, colors, borders, elevation, and motion. A theme is a default style system, not a global restriction. Components may override tokens locally. Material effects such as blur/glass are renderer capabilities and may degrade to a translucent fallback.
+Theme tokens will cover typography, spacing, corner radii, colors, borders, elevation, and motion. A theme is a default style system, not a global restriction. Components may override tokens locally. Material effects such as blur/glass are renderer capabilities and may degrade to a translucent fallback.
 
 ## Focus and accessibility
 
