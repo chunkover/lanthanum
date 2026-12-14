@@ -55,7 +55,7 @@ class UiPointerRouterTest {
 
         try (UiPointerRouter router = new UiPointerRouter()) {
             router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
-            router.release(root, PointerEventData.button(0, 20, 20, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(0, 12, 12, PointerButton.PRIMARY));
             router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
             router.release(root, PointerEventData.button(0, 60, 10, PointerButton.PRIMARY));
         }
