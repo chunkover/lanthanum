@@ -35,13 +35,14 @@ public record StackLayout(
         double top = bounds.minY() + padding.top();
         double right = bounds.maxX() - padding.right();
         double bottom = bounds.maxY() - padding.bottom();
-        if (right < left || bottom < top) {
-            throw new IllegalStateException("Stack padding exceeds the container bounds");
-        }
 
         List<UiElement> children = container.children().stream()
             .filter(UiElement::isVisible)
             .toList();
+        if (!children.isEmpty() && (right <= left || bottom <= top)) {
+            throw new IllegalStateException("Stack padding leaves no positive content area");
+        }
+
         double cursor = direction == StackDirection.HORIZONTAL ? left : top;
         for (UiElement child : children) {
             Size2 preferred = child.preferredSize();
