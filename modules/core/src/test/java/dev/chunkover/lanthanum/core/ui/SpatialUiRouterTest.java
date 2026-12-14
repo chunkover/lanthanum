@@ -126,4 +126,18 @@ class SpatialUiRouterTest {
         secondRoot.close();
         scene.close();
     }
+    @Test
+    void rejectsLogicalSizeThatDoesNotMatchUiRootBounds() {
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            assertThrows(IllegalArgumentException.class,
+                () -> router.register(surface, root, 200, 100));
+        }
+        root.close();
+        surface.dispose();
+    }
+
 }
