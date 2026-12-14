@@ -14,7 +14,9 @@ Transitions must be idempotent where appropriate. Closing a scene must cancel po
 
 ## Placement policies
 
-The platform-independent core now provides placement strategy primitives:
+The platform-independent core now provides a `SpatialRuntime` owner and `SpatialInstance` records. A runtime creates, updates, removes, and disposes its instances. Each instance pairs one `SpatialScene` with a placement strategy and exposes an `isAvailable` flag. When a required anchor is missing, the previous transform is retained only as stale data; render and input adapters must skip the unavailable instance until placement resolves again.
+
+The core also provides placement strategy primitives:
 
 - `WorldPlacement`: fixed world transform;
 - `EntityAnchoredPlacement`: entity pose plus a local offset;
