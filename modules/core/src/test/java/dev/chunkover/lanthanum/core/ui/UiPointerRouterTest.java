@@ -87,6 +87,28 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void aNewPressCancelsAnUnreleasedPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(0, 0, 50, 50));
+        root.addChild(button);
+        List<UiEventType> events = new ArrayList<>();
+        button.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add(event.type()));
+        button.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_DOWN, UiEventType.POINTER_CANCEL,
+            UiEventType.POINTER_DOWN), events);
+        root.close();
+    }
+
+    @Test
     void tracksPointersIndependently() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
