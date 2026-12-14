@@ -69,7 +69,7 @@ The exact hooks and object types are version-specific and must not leak into pub
 
 ## Coordinate mapping
 
-A surface backend maps local UI coordinates to surface coordinates and then through the node world transform. The exact same mapping definition is used by input hit testing. For curved surfaces, the surface parameterization defines both visual mapping and inverse hit mapping.
+A surface backend maps logical UI coordinates to normalized UV and then samples the same `SurfaceGeometry` parameterization used by input hit testing. Flat surfaces expose a direct local point mapping; custom surfaces may expose `pointAt(u, v)` for mesh generation. The same UV convention must be used by both rendering and ray intersection.
 
 ## Performance
 
