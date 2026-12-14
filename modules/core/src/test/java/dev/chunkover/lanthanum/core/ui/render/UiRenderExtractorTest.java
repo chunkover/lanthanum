@@ -1,0 +1,89 @@
+package dev.chunkover.lanthanum.core.ui.render;
+
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.ui.UiElement;
+import dev.chunkover.lanthanum.core.ui.widget.UiButton;
+import dev.chunkover.lanthanum.core.ui.widget.UiPanel;
+import dev.chunkover.lanthanum.core.ui.widget.UiText;
+import dev.chunkover.lanthanum.core.ui.layout.Size2;
+import dev.chunkover.lanthanum.core.ui.event.UiEvent;
+import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class UiRenderExtractorTest {
+    private final UiRenderExtractor extractor = new UiRenderExtractor();
+
+    @Test
+    void extractsParentFirstCommandsInAbsoluteRootCoordinates() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 100));
+        UiPanel panel = new UiPanel(
+            new Size2(180, 80), new ColorRgba(0.1, 0.1, 0.1, 0.8), 8
+        );
+        panel.setBounds(new Bounds2(10, 10, 190, 90));
+        UiButton button = new UiButton("Open", new Size2(60, 30));
+        button.setBounds(new Bounds2(20, 20, 80, 50));
+        root.addChild(panel);
+        panel.addChild(button);
+
+        UiRenderList renderList = extractor.extract(root);
+
+        assertEquals(3, renderList.size());
+        FillRectCommand panelFill = (FillRectCommand) renderList.commands().get(0);
+        FillRectCommand buttonFill = (FillRectCommand) renderList.commands().get(1);
+        TextCommand buttonText = (TextCommand) renderList.commands().get(2);
+        assertEquals(new Bounds2(10, 10, 190, 90), panelFill.bounds());
+        assertEquals(new Bounds2(30, 30, 90, 60), buttonFill.bounds());
+        assertEquals(buttonFill.bounds(), buttonText.bounds());
+        assertEquals("Open", buttonText.text());
+        root.close();
+    }
+
+    @Test
+    void skipsHiddenSubtreesAndAllowsCustomVisuals() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiText text = new UiText("visible", new Size2(80, 20), 12, ColorRgba.WHITE);
+        text.setBounds(new Bounds2(0, 0, 80, 20));
+        UiElement hidden = new UiElement().setVisible(false);
+        hidden.setVisual((id, bounds, output) -> output.add(
+            new FillRectCommand(id, bounds, ColorRgba.BLACK, 0)
+        ));
+        root.addChild(text).addChild(hidden);
+
+        UiRenderList renderList = extractor.extract(root);
+        assertEquals(1, renderList.size());
+        assertInstanceOf(TextCommand.class, renderList.commands().get(0));
+        root.close();
+    }
+
+    @Test
+    void buttonClickCallbackRunsThroughEventDispatcher() {
+        UiButton button = new UiButton("Activate", new Size2(100, 30));
+        int[] clicks = {0};
+        button.setOnClick(() -> clicks[0]++);
+
+        new UiEventDispatcher().dispatch(button, new UiEvent(UiEventType.CLICK));
+
+        assertEquals(1, clicks[0]);
+        assertTrue(button.isFocusable());
+        button.close();
+    }
+
+    @Test
+    void widgetStyleChangesAreReflectedInSubsequentExtraction() {
+        UiPanel panel = new UiPanel(
+            new Size2(100, 40), ColorRgba.BLACK, 0
+        );
+        panel.setBounds(new Bounds2(0, 0, 100, 40));
+
+        ColorRgba replacement = new ColorRgba(0.2, 0.3, 0.4, 1);
+        panel.setBackground(replacement);
+        FillRectCommand command = (FillRectCommand) extractor.extract(panel)
+            .commands().get(0);
+
+        assertEquals(replacement, command.color());
+        panel.close();
+    }
+}
