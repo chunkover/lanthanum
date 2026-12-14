@@ -62,7 +62,8 @@ tasks.processResources {
         "mod_description" to rootProject.property("mod_description"),
         "mod_license" to rootProject.property("mod_license"),
         "minecraft_version" to rootProject.property("minecraft_version"),
-        "fabric_loader_version" to rootProject.property("fabric_loader_version")
+        "fabric_loader_version" to rootProject.property("fabric_loader_version"),
+        "architectury_api_version" to rootProject.property("architectury_api_version")
     )
     inputs.properties(properties)
     filesMatching("fabric.mod.json") {
