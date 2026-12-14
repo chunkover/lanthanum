@@ -111,6 +111,7 @@ public final class UiPointerRouter implements AutoCloseable {
     @Override
     public void close() {
         if (closed) return;
+        closed = true;
         for (PointerState state : pointers.values()) {
             if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
                 dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
@@ -120,7 +121,6 @@ public final class UiPointerRouter implements AutoCloseable {
             }
         }
         pointers.clear();
-        closed = true;
     }
 
     private PointerState stateFor(UiElement root, int pointerId) {
