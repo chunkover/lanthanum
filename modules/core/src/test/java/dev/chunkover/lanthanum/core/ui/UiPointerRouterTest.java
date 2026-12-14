@@ -165,6 +165,7 @@ class UiPointerRouterTest {
             router.press(root, PointerEventData.button(8, 10, 10, PointerButton.PRIMARY));
             assertTrue(router.capturePointer(8, captured));
             router.press(root, PointerEventData.button(8, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(8, 10, 10, PointerButton.PRIMARY));
         }
 
         assertEquals(List.of("first", "captured"), events);
