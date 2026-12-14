@@ -25,7 +25,7 @@ repositories {
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     add("neoForge", "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
-    add("modImplementation", "dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
+    implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
 
     add("commonBundle", project(path = ":common", configuration = "namedElements")) {
         isTransitive = false
