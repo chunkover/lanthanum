@@ -22,6 +22,9 @@ The current `UiElement` is deliberately renderer-neutral. It owns no GPU resourc
 - `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, per-element hit-test participation, and ancestor visibility/enabled checks.
 - `UiPointerRouter`: hover transitions, pointer movement, press/release/click synthesis, scrolling, cancellation, and independent pointer IDs.
 - `SpatialUiRouter`: nearest world-space scene hit to registered UI surface mapping, logical-coordinate conversion, and pointer routing across surfaces.
+- `UiPanel`, `UiText`, and `UiButton`: initial built-in visual components.
+- `UiRenderExtractor`: parent-first extraction of immutable backend-neutral draw commands.
+- `UiVisual` and `UiRenderCommand`: custom visual extension points; built-in commands cover fills, borders, text, and images.
 - Listener registrations return an `AutoCloseable` subscription handle.
 
 Pointer events use immutable `PointerEventData` and logical `PointerButton` values. Keyboard/text payloads are still future work.
@@ -76,7 +79,12 @@ Pointer capture, world-space surface selection, and platform keyboard integratio
 
 ## Built-in components
 
-Planned primitives include panel, text, image, button, toggle, slider, text field, scroll view, tooltip, progress indicator, and list/repeater. These are optional conveniences, not mandatory base classes for custom content. None of these visual widgets is implemented yet.
+Implemented primitives currently include:
+- `UiPanel`: a fill rectangle with configurable color and corner radius;
+- `UiText`: text content, font size, color, and alignment;
+- `UiButton`: a focusable click target with a callback and basic fill/text visuals.
+
+Planned additional primitives include image, toggle, slider, text field, scroll view, tooltip, progress indicator, and list/repeater. Built-ins are conveniences, not mandatory base classes for custom content.
 
 ## Custom component escape hatches
 
