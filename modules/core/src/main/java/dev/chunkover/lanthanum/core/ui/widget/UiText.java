@@ -52,7 +52,7 @@ public final class UiText extends UiElement {
         return this;
     }
 
-    private void emit(long elementId, Bounds2 bounds, List<UiRenderCommand> output) {
-        output.add(new TextCommand(elementId, bounds, text, fontSize, color, alignment));
+    private void emit(long elementId, Bounds2 bounds, java.util.function.Consumer<UiRenderCommand> output) {
+        output.accept(new TextCommand(elementId, bounds, text, fontSize, color, alignment));
     }
 }
