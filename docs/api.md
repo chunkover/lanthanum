@@ -34,15 +34,18 @@ UiElement root = new UiElement()
 UiPanel panel = new UiPanel(
     new Size2(320, 180), new ColorRgba(0.08, 0.10, 0.14, 0.92), 12
 );
+panel.setBounds(new Bounds2(0, 0, 320, 180));
+
 UiText heading = new UiText(
     "Lanthanum", new Size2(240, 32), 20, ColorRgba.WHITE
 );
+heading.setBounds(new Bounds2(16, 16, 256, 48));
+
 UiButton button = new UiButton("Continue", new Size2(120, 36))
     .setOnClick(() -> requestActionFromYourMod());
+button.setBounds(new Bounds2(16, 120, 136, 156));
 
-root.addChild(panel);
-panel.addChild(heading).addChild(button);
-root.layoutTree();
+root.addChild(panel).addChild(heading).addChild(button);
 UiRenderList frameCommands = new UiRenderExtractor().extract(root);
 
 // A platform renderer consumes frameCommands during its valid render phase.
