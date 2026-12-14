@@ -19,6 +19,7 @@ The current `UiElement` is deliberately renderer-neutral. It owns no GPU resourc
 - `UiEvent`: typed event envelope with target/current-target, phase, payload, propagation control, and default-prevention state.
 - `UiEventDispatcher`: capture, target, and bubble propagation.
 - `FocusManager`: focus ownership, deterministic depth-first traversal, focus gained/lost events, and keyboard-event dispatch to the focused element.
+- `UiHitTester`: nested local-coordinate hit testing, topmost sibling selection, and ancestor visibility/enabled checks.
 - Listener registrations return an `AutoCloseable` subscription handle.
 
 The current event payload is an opaque platform-neutral object. Concrete pointer/key payload records and a stable event-data API are still future work.
