@@ -11,7 +11,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Implement vector, quaternion, transform, ray, and bounds primitives.
 - [x] Implement scene ownership, hierarchical transforms, and flat-surface hit testing.
 - [x] Add deterministic unit tests for core geometry and scene behavior.
-- [ ] Obtain a green reproducible CI run for the complete core suite.
+- [x] Obtain a green reproducible CI run for all modules and the complete core test suite.
 
 ## Phase 1 — Core correctness
 
