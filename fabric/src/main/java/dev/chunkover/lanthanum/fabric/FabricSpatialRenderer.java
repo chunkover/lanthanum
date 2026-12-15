@@ -11,8 +11,13 @@ import dev.chunkover.lanthanum.core.render.SpatialUiSnapshot;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
 import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
+import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
+import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.network.chat.Component;
 import org.joml.Quaternionf;
 
 import java.util.Optional;
@@ -63,6 +68,7 @@ final class FabricSpatialRenderer {
                     RenderTypes.debugQuads(),
                     (pose, vertices) -> emitSurface(surface, pose, vertices)
                 );
+                surface.ui().ifPresent(ui -> submitTextCommands(surface, ui, poseStack, collector));
             } finally {
                 poseStack.popPose();
             }
@@ -84,6 +90,78 @@ final class FabricSpatialRenderer {
         }
 
         surface.ui().ifPresent(ui -> emitUi(surface, ui, pose, output));
+    }
+
+
+    private static void submitTextCommands(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
+                                           PoseStack poseStack,
+                                           net.minecraft.client.renderer.SubmitNodeCollector collector) {
+        Font font = Minecraft.getInstance().font;
+        for (UiRenderCommand command : ui.renderList().commands()) {
+            if (!(command instanceof TextCommand text) || text.text().isEmpty()) continue;
+            Bounds2 bounds = text.bounds();
+            double u = bounds.minX() / ui.width();
+            double v = 1.0 - bounds.minY() / ui.height();
+            if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) continue;
+
+            Vec3 origin = surface.pointAt(u, v).orElse(null);
+            Vec3 left = surface.pointAt(0.0, v).orElse(null);
+            Vec3 right = surface.pointAt(1.0, v).orElse(null);
+            Vec3 bottom = surface.pointAt(u, 0.0).orElse(null);
+            Vec3 top = surface.pointAt(u, 1.0).orElse(null);
+            if (origin == null || left == null || right == null || bottom == null || top == null) continue;
+
+            double unitsPerLogicalX = left.distanceTo(right) / ui.width();
+            double unitsPerLogicalY = bottom.distanceTo(top) / ui.height();
+            double glyphScale = text.fontSize() / 9.0;
+            double scaleX = unitsPerLogicalX * glyphScale;
+            double scaleY = unitsPerLogicalY * glyphScale;
+            if (!(scaleX > 0.0) || !(scaleY > 0.0)
+                || !Double.isFinite(scaleX) || !Double.isFinite(scaleY)) continue;
+
+            float measuredWidth = font.width(text.text());
+            float logicalTextWidth = (float) (measuredWidth * glyphScale);
+            float logicalX = (float) bounds.minX();
+            if (text.alignment() == TextAlignment.CENTER) {
+                logicalX += (float) ((bounds.width() - logicalTextWidth) * 0.5);
+            } else if (text.alignment() == TextAlignment.END) {
+                logicalX += (float) (bounds.width() - logicalTextWidth);
+            }
+
+            double alignedU = logicalX / ui.width();
+            Vec3 alignedOrigin = surface.pointAt(alignedU, v).orElse(null);
+            if (alignedOrigin == null) continue;
+
+            poseStack.pushPose();
+            try {
+                poseStack.translate(
+                    alignedOrigin.x(), alignedOrigin.y(), alignedOrigin.z() + UI_DEPTH_BIAS * 2.0
+                );
+                poseStack.scale((float) scaleX, (float) -scaleY, 1.0f);
+                collector.submitText(
+                    poseStack,
+                    0.0f,
+                    0.0f,
+                    Component.literal(text.text()).getVisualOrderText(),
+                    false,
+                    Font.DisplayMode.NORMAL,
+                    0x00F000F0,
+                    toArgb(text.color()),
+                    0,
+                    0
+                );
+            } finally {
+                poseStack.popPose();
+            }
+        }
+    }
+
+    private static int toArgb(ColorRgba color) {
+        int alpha = Math.round((float) color.alpha() * 255.0f);
+        int red = Math.round((float) color.red() * 255.0f);
+        int green = Math.round((float) color.green() * 255.0f);
+        int blue = Math.round((float) color.blue() * 255.0f);
+        return (alpha << 24) | (red << 16) | (green << 8) | blue;
     }
 
     private static void emitUi(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
