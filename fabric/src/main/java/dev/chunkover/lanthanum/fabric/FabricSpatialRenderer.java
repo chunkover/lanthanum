@@ -195,7 +195,13 @@ final class FabricSpatialRenderer {
             Vec3 pc = surface.pointAt(c.x() / ui.width(), 1.0 - c.y() / ui.height())
                 .map(FabricSpatialRenderer::offset).orElse(null);
             if (pa == null || pb == null || pc == null) continue;
-            emitQuad(output, pose, pa, pb, pc, pc, geometry.color());
+            ColorRgba colorA = a.color() == null ? geometry.color() : a.color();
+            ColorRgba colorB = b.color() == null ? geometry.color() : b.color();
+            ColorRgba colorC = c.color() == null ? geometry.color() : c.color();
+            vertex(output, pose, pa, colorA);
+            vertex(output, pose, pb, colorB);
+            vertex(output, pose, pc, colorC);
+            vertex(output, pose, pc, colorC);
         }
     }
 
