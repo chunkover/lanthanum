@@ -39,6 +39,7 @@ import dev.chunkover.lanthanum.core.ui.render.UiPoint;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderExtractor;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderList;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
+import dev.chunkover.lanthanum.core.ui.widget.UiCallout;
 import dev.chunkover.lanthanum.core.ui.widget.UiPanel;
 import dev.chunkover.lanthanum.core.ui.widget.UiText;
 
@@ -89,6 +90,19 @@ The Fabric adapter exposes a shared client runtime through `LanthanumCommon.clie
 - Input/event subscriptions.
 - Capability discovery and diagnostics.
 - Optional synchronization helpers.
+
+## Built-in presentation callout
+
+`UiCallout` is a retained presentation component for an anchored annotation card. Build it with `UiCallout.builder(cardBounds, anchor)` and configure `title`, `description`, `connector`, `border`, and text styles before `build()`. The card and connector are emitted as backend-neutral commands; the connector is tessellated into a custom triangle mesh and terminates at the nearest point on the card edge. The anchor uses the containing surface's logical coordinate space. A callout does not perform automatic placement, collision avoidance, text wrapping, or clipping yet; callers choose card bounds explicitly. Example:
+
+```java
+UiCallout callout = UiCallout.builder(
+        new Bounds2(180, 32, 340, 112), new UiPoint(92, 148))
+    .title("Energy output")
+    .description("Stable at the current load")
+    .build();
+root.addChild(callout);
+```
 
 ## Extension points
 
