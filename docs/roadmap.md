@@ -44,6 +44,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Immutable render command extraction and custom visual extension point.
 - [x] Immutable spatial surface frame snapshots with configurable UV tessellation.
+- [x] Associate retained UI roots with spatial surfaces and capture immutable UI render commands.
 - [ ] Deterministic UI testkit and full UI frame snapshot integration.
 
 ## Phase 3 — Minecraft vertical slice
