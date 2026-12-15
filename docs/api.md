@@ -69,7 +69,7 @@ public final class ExampleUi {
 
 A `SpatialNode` may associate one retained UI root with its surface using `setUiRoot(uiRoot)`. This is a non-owning association: the scene node does not close or otherwise manage the UI tree. During `SpatialFrameExtractor.extract(runtime)`, the extractor copies its logical dimensions and immutable `UiRenderList` into the surface's `SpatialUiSnapshot`. UI coordinates map to normalized surface UVs. The core also provides `SpatialUiRouter` to map a scene ray hit to a registered UI root. Registration requires root bounds to begin at (0, 0) and match the logical width/height. `SpatialNode.setSurfaceBounds` installs a flat local-Z=0 surface; `setSurfaceGeometry` accepts a custom `SurfaceGeometry` that returns a local hit point and normalized UV coordinates. The renderer's surface parameterization must use the same UV convention.
 
-The example intentionally omits Minecraft setup because the loader-specific runtime and rendering adapter are not implemented yet. A click callback must not assume server authority; gameplay-changing requests still require server validation.
+The Fabric adapter now exposes a shared client runtime through `LanthanumCommon.clientRuntime()`. Call it on the client thread, create a `SpatialInstance` with a placement strategy, then configure its scene root with a surface and optional UI root. The Fabric submit phase consumes immutable snapshots from this runtime and currently renders surface meshes plus filled/stroked rectangles through a prototype debug-quad material; text, image resources, input, and production material support are still pending. A click callback must not assume server authority; gameplay-changing requests still require server validation.
 
 ## Public API categories
 
