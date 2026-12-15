@@ -84,7 +84,8 @@ public final class UiCallout extends UiElement {
 
     private void emitCallout(long elementId, Bounds2 bounds, Consumer<UiRenderCommand> output) {
         UiPoint edge = nearestEdgePoint(bounds, anchor);
-        if (Math.hypot(edge.x() - anchor.x(), edge.y() - anchor.y()) > 1.0e-6) {
+        if (!bounds.contains(anchor.x(), anchor.y())
+            && Math.hypot(edge.x() - anchor.x(), edge.y() - anchor.y()) > 1.0e-6) {
             output.accept(UiPathBuilder.strokePolyline(elementId,
                 List.of(anchor, edge), connectorThickness, connectorColor));
         }
