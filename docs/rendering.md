@@ -34,11 +34,11 @@ The exact callback and pipeline integration remains platform code. The Fabric an
 
 ## Current Fabric adapter status
 
-The Fabric client entrypoint now registers two lifecycle hooks:
+The Fabric client entrypoint registers two lifecycle hooks:
 - `LevelExtractionEvents.END_EXTRACTION` advances the extracted-frame sequence after vanilla render-state extraction;
-- `LevelRenderEvents.COLLECT_SUBMITS` observes the submit-collection phase and records the latest extracted frame sequence.
+- `LevelRenderEvents.COLLECT_SUBMITS` records the latest extracted sequence and submits a diagnostic quad through `LevelSubmitContext.submitNodeCollector().submitCustomGeometry(...)`.
 
-This is lifecycle wiring only. It does not yet submit a Lanthanum surface, allocate GPU resources, or draw a world-space panel. The next implementation step is a dedicated Fabric feature-renderer/submit-node adapter that consumes immutable Lanthanum frame data.
+The diagnostic is a small, opaque, camera-relative quad placed in front of the current view. It uses Minecraft's built-in `RenderTypes.debugQuads()` pipeline and the deferred submit path; it does not issue immediate GPU calls. This is the first visible geometry smoke test, not yet a Lanthanum scene: it is not world-anchored, does not consume `UiRenderList`, and has no input handling or user-facing API. The next step is to replace this hard-coded diagnostic with an immutable frame snapshot containing scene transforms and backend-neutral UI draw commands.
 
 ## Surface rendering
 
