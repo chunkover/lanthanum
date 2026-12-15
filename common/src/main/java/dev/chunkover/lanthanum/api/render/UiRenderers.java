@@ -51,11 +51,6 @@ public final class UiRenderers {
         return false;
     }
 
-    /** Clears registrations during controlled client teardown. */
-    public static synchronized void clear() {
-        RENDERERS.clear();
-    }
-
     @FunctionalInterface
     public interface Registration extends AutoCloseable {
         @Override
