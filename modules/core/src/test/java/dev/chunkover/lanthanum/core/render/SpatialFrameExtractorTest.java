@@ -138,4 +138,31 @@ class SpatialFrameExtractorTest {
         }
     }
 
-}
+
+    @Test
+    void snapshotMapsUvThroughCapturedCurvedTriangles() {
+        try (SpatialRuntime runtime = new SpatialRuntime()) {
+            var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+            runtime.update(PlacementContext.empty());
+            SurfaceGeometry curved = new SurfaceGeometry() {
+                @Override
+                public Optional<SurfaceIntersection> intersect(dev.chunkover.lanthanum.core.math.Ray3 ray) {
+                    return Optional.empty();
+                }
+
+                @Override
+                public Optional<Vec3> pointAt(double u, double v) {
+                    return Optional.of(new Vec3(u, v, u * v));
+                }
+            };
+            instance.scene().root().setSurfaceGeometry(curved);
+            SpatialSurfaceSnapshot surface = new SpatialFrameExtractor(8, 8)
+                .extract(runtime).surfaces().getFirst();
+
+            Vec3 mapped = surface.pointAt(0.25, 0.25).orElseThrow();
+            assertEquals(0.25, mapped.x(), 1.0e-9);
+            assertEquals(0.25, mapped.y(), 1.0e-9);
+            assertEquals(0.0625, mapped.z(), 1.0e-9);
+            assertTrue(surface.pointAt(-0.1, 0.5).isEmpty());
+        }
+    }
