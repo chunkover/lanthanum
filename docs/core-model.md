@@ -40,7 +40,7 @@ A `SpatialScene` owns a root `SpatialNode`. Nodes form a tree and have:
 - optional `SurfaceGeometry`;
 - optional flat `surfaceBounds` convenience value.
 
-A node may have one parent at a time. Adding an ancestor as a child is forbidden. Reparenting detaches from the old parent. Disposing a node detaches it and makes future mutations fail clearly.
+A node may have one parent at a time. Adding an ancestor as a child is forbidden. Reparenting detaches from the old parent. Disposing a node detaches it and makes future mutations fail clearly. A node may reference a retained `UiElement` root with `setUiRoot`; this is a non-owning association, so the caller must close the UI tree separately.
 
 ## Surface geometry
 
