@@ -8,9 +8,11 @@ Minecraft's renderer has changed substantially across recent releases, including
 
 ## Backend-neutral model
 
-The core has a backend-neutral UI draw-command layer. `UiRenderExtractor` walks the retained tree parent-first and emits an immutable `UiRenderList`. `UiVisual` is the custom component escape hatch. In addition to built-in rectangle, text, and image commands, custom visuals can emit `CustomGeometryCommand`: an immutable indexed triangle mesh in absolute logical UI coordinates with a uniform RGBA color. This is a real geometry escape hatch, not a fixed primitive catalog. Commands describe intent and never issue graphics calls.
+The core has a backend-neutral UI draw-command layer. `UiRenderExtractor` walks the retained tree parent-first and emits an immutable `UiRenderList`. `UiVisual` is the custom component escape hatch. In addition to built-in rectangle, text, and image commands, custom visuals can emit `CustomGeometryCommand`: an immutable indexed triangle mesh in absolute logical UI coordinates. Commands describe intent and never issue graphics calls.
 
-The first Fabric consumer maps custom mesh vertices through the surface UV mapping and submits their triangles through Minecraft's deferred custom-geometry collector. This initial path supports arbitrary 2D triangle silhouettes and tessellated illustrations on flat or curved UI surfaces. Vertices now carry normalized UV coordinates and optional per-vertex RGBA colors; the Fabric adapter interpolates the supplied vertex colors across each triangle. UV texture sampling, custom shader/material registration, depth layers, and native 3D custom renderers are subsequent extensions. A custom `UiVisual` can emit multiple commands to layer shapes and colors.
+`UiMeshBuilder` assembles arbitrary indexed triangles. `UiPathBuilder.strokePolyline` converts a logical polyline into a triangle mesh, including constant-width segment geometry and bounded miter joins. It is a convenience tessellator, not a restriction on the custom drawing model: a visual can still emit any valid indexed triangle mesh. Mesh vertices carry normalized UV coordinates and optional per-vertex RGBA colors. The current Fabric adapter uses per-vertex colors but does not yet sample textures from the UV attributes.
+
+The first Fabric consumer maps custom mesh positions through the surface UV mapping and submits triangles through Minecraft's deferred custom-geometry collector. This supports arbitrary 2D triangle silhouettes, line art, diagrams, connector paths, and tessellated illustrations on flat or curved UI surfaces. Custom shader/material registration, texture sampling, depth layers, and native 3D custom renderers remain future extensions. A custom `UiVisual` can emit multiple commands to layer shapes and colors.
 
 A platform frame snapshot may additionally contain:
 - surface batches with local dimensions and material references;
@@ -29,16 +31,16 @@ The Fabric 26.4 adapter must use the current level-render lifecycle rather than 
 1. Extract scene/UI state through `LevelExtractionEvents` and produce immutable, thread-safe frame data.
 2. Keep references to live world objects out of the extracted frame data.
 3. Consume the prepared data from an appropriate `LevelRenderEvents` render-pass callback.
-4. Use the Minecraft/RenderPearl GPU abstractions and pipeline contracts for the target version.
+4. Use the Minecraft GPU abstractions and pipeline contracts for the target version.
 5. Retire GPU resources according to the renderer's lifecycle; do not release resources while submitted work may still be in flight.
 
-The exact callback and pipeline integration remains platform code. The Fabric and NeoForge implementations must be validated independently. The Fabric adapter now consumes `SpatialFrameSnapshot` in `COLLECT_SUBMITS` and submits its surface meshes through Minecraft's deferred custom-geometry path. The implementation currently uses the debug-quad pipeline as a prototype material.
+The Fabric adapter consumes `SpatialFrameSnapshot` in `COLLECT_SUBMITS` and submits surface and UI geometry through the deferred custom-geometry path. The current prototype uses the debug-quad pipeline as a diagnostic material. Fabric and NeoForge implementations must be validated independently.
 
 ## Current Fabric adapter status
 
-The Fabric client entrypoint registers extraction and submit hooks. Extraction updates the shared client runtime and captures an immutable `SpatialFrameSnapshot`; the submit phase consumes only that snapshot and submits surface geometry plus filled/stroked UI rectangles through Minecraft's deferred custom-geometry collector. The prototype currently uses the built-in debug-quad pipeline and a diagnostic cyan surface tint.
+The Fabric client entrypoint registers extraction and submit hooks. Extraction updates the shared client runtime and captures an immutable `SpatialFrameSnapshot`; the submit phase consumes only that snapshot. Surface triangles, filled/stroked rectangles, and custom triangle meshes are submitted through Minecraft's deferred custom-geometry collector. The prototype uses a diagnostic cyan surface tint and debug-quad material.
 
-Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the captured triangle mesh. This makes them follow the same piecewise-linear approximation as curved surfaces instead of spanning the entire rectangle with one flat quad. The grid is currently a fixed prototype quality setting. Text commands are now submitted through Minecraft's deferred text collector with logical font sizing, ARGB color, and start/center/end alignment. Text is currently placed on a tangent-aligned planar approximation at its starting UV; glyph-by-glyph curvature, clipping, rich formatting, image commands, real material selection, input integration, and in-game validation remain outstanding.
+Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the captured triangle mesh. Text commands are submitted through Minecraft's deferred text collector with logical font sizing, ARGB color, and start/center/end alignment. Text is currently placed on a tangent-aligned planar approximation at its starting UV. Glyph-by-glyph curvature, clipping, rich formatting, image commands, real material selection, pointer input integration, and in-game validation remain outstanding.
 
 ## Surface rendering
 
