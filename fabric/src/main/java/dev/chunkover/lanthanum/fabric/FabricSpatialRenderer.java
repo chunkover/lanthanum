@@ -15,8 +15,7 @@ import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
 import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
-import dev.chunkover.lanthanum.api.render.UiRenderContext;
-import dev.chunkover.lanthanum.api.render.UiRenderers;
+import dev.chunkover.lanthanum.fabric.api.FabricUiRenderers;
 import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -25,7 +24,6 @@ import net.minecraft.network.chat.Component;
 import org.joml.Quaternionf;
 
 import java.util.Optional;
-import java.util.Map;
 /**
  * First Fabric consumer of the backend-neutral spatial frame snapshot.
  *
@@ -112,9 +110,7 @@ final class FabricSpatialRenderer {
                 || command instanceof TextCommand) {
                 continue;
             }
-            UiRenderers.dispatch(command, new UiRenderContext(surface, ui,
-                Map.of(PoseStack.class, poseStack,
-                    net.minecraft.client.renderer.SubmitNodeCollector.class, collector)));
+            FabricUiRenderers.submit(command, surface, ui, poseStack, collector);
         }
     }
 
