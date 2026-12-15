@@ -3,6 +3,7 @@ package dev.chunkover.lanthanum.core.render;
 import dev.chunkover.lanthanum.core.math.Transform3;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Immutable render-facing description of one visible spatial surface.
@@ -16,12 +17,14 @@ public record SpatialSurfaceSnapshot(
     Transform3 worldTransform,
     boolean interactive,
     List<SurfaceVertex> vertices,
-    List<Integer> triangleIndices
+    List<Integer> triangleIndices,
+    Optional<SpatialUiSnapshot> ui
 ) {
     public SpatialSurfaceSnapshot {
         if (worldTransform == null) throw new IllegalArgumentException("worldTransform must not be null");
         vertices = List.copyOf(vertices);
         triangleIndices = List.copyOf(triangleIndices);
+        ui = ui == null ? Optional.empty() : ui;
         if (vertices.isEmpty() || triangleIndices.isEmpty() || triangleIndices.size() % 3 != 0) {
             throw new IllegalArgumentException("A surface snapshot must contain indexed triangles");
         }
@@ -30,5 +33,15 @@ public record SpatialSurfaceSnapshot(
                 throw new IllegalArgumentException("Triangle index is outside the vertex list");
             }
         }
+    }
+
+    public SpatialSurfaceSnapshot(
+        long nodeId,
+        Transform3 worldTransform,
+        boolean interactive,
+        List<SurfaceVertex> vertices,
+        List<Integer> triangleIndices
+    ) {
+        this(nodeId, worldTransform, interactive, vertices, triangleIndices, Optional.empty());
     }
 }
