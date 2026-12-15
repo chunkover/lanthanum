@@ -98,18 +98,25 @@ A component defines measurement, semantics, state, and optional render contribut
 
 A custom visual can emit a `CustomGeometryCommand` containing `UiMeshVertex` values and triangle indices. `UiMeshBuilder` assembles indexed triangle lists. `UiPathBuilder.strokePolyline(...)` tessellates an arbitrary logical 2D polyline into an immutable triangle mesh with constant width, miter joins, and bounded miter length. `strokeQuadraticBezier(...)` and `strokeCubicBezier(...)` sample Bézier curves into the same path pipeline with an explicit, bounded segment count. The path uses butt end caps; rounded caps can be composed from additional geometry. Positions are absolute logical UI coordinates. Mesh vertices also carry normalized UV coordinates and optional RGBA color (falling back to the command color when absent). This supports custom silhouettes, line art, diagrams, connector segments, callout outlines, and tessellated curves without requiring a built-in widget for each shape.
 
-The Fabric adapter maps mesh positions onto the spatial surface and submits per-vertex colors. For command types beyond the built-in core commands, Fabric mods can register a `FabricUiCommandRenderer<C>` with `FabricUiRenderers.register(MyCommand.class, renderer)`. The callback receives the immutable command, captured `SpatialSurfaceSnapshot` and `SpatialUiSnapshot`, the current transformed `PoseStack`, and Minecraft's `SubmitNodeCollector`. It should submit through Minecraft's deferred collector and must not issue immediate GPU calls. Registrations return an `AutoCloseable` handle and duplicate registrations for the same command class are rejected. The first registered compatible handler receives the command.
+The loader-neutral renderer extension API lives in `dev.chunkover.lanthanum.api.render` in the shared `common` module. Both Fabric and NeoForge integrations use exactly the same public names: `UiCommandRenderer<C>`, `UiRenderContext`, `UiRenderers`, and `UiRenderers.Registration`. Mods must not create loader-specific variants of these API names.
 
-Example (illustrative; a mod defines its own immutable `UiRenderCommand` implementation and actual render submission):
+Register a custom immutable command with the shared registry:
 
 ```java
-FabricUiRenderers.register(MyArcCommand.class, (command, surface, ui, poseStack, collector) -> {
-    collector.submitCustomGeometry(poseStack, myRenderType(),
-        (pose, vertices) -> emitArc(command, pose, vertices));
-});
+UiRenderers.Registration registration = UiRenderers.register(
+    MyArcCommand.class,
+    (command, context) -> {
+        PoseStack poseStack = context.platformObject(PoseStack.class).orElseThrow();
+        SubmitNodeCollector collector = context.platformObject(SubmitNodeCollector.class).orElseThrow();
+        collector.submitCustomGeometry(poseStack, myRenderType(),
+            (pose, vertices) -> emitArc(command, pose, vertices));
+    }
+);
 ```
 
-This is a Fabric-specific extension point; a matching NeoForge adapter remains to be implemented. UV texture sampling, shader/material resource management, and native 3D renderer registration are not implemented yet. Custom visuals and custom commands must contain immutable extraction data and must not retain live Minecraft world, scene, or UI objects.
+`UiRenderContext` always exposes the immutable `SpatialSurfaceSnapshot` and `SpatialUiSnapshot`. `platformObject(Class<T>)` is an optional native escape hatch supplied by the active loader adapter; code that does not need native Minecraft types can remain loader-independent. Native objects are valid only during the renderer callback and must not be retained by deferred submissions. Registration handles can be closed to unregister; duplicate registrations for the same exact command class are rejected, and the first compatible registration wins.
+
+The common API and names are now shared by Fabric and NeoForge. Fabric dispatch is wired; NeoForge dispatch still needs its platform submit integration. UV texture sampling, shader/material resource management, and native 3D renderer registration are not implemented yet. Custom commands must contain immutable extraction data and must not retain live Minecraft world, scene, or UI objects.
 
 ### Layout
 
