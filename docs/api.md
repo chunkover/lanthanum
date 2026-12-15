@@ -98,7 +98,18 @@ A component defines measurement, semantics, state, and optional render contribut
 
 A custom visual can emit a `CustomGeometryCommand` containing `UiMeshVertex` values and triangle indices. `UiMeshBuilder` assembles indexed triangle lists. `UiPathBuilder.strokePolyline(...)` tessellates an arbitrary logical 2D polyline into an immutable triangle mesh with constant width, miter joins, and bounded miter length. `strokeQuadraticBezier(...)` and `strokeCubicBezier(...)` sample Bézier curves into the same path pipeline with an explicit, bounded segment count. The path uses butt end caps; rounded caps can be composed from additional geometry. Positions are absolute logical UI coordinates. Mesh vertices also carry normalized UV coordinates and optional RGBA color (falling back to the command color when absent). This supports custom silhouettes, line art, diagrams, connector segments, callout outlines, and tessellated curves without requiring a built-in widget for each shape.
 
-The Fabric adapter maps mesh positions onto the spatial surface and submits per-vertex colors. UV texture sampling, shader/material callbacks, and native 3D renderer registration are not implemented yet. Custom visuals must emit immutable data during extraction and must not call Minecraft or GPU APIs.
+The Fabric adapter maps mesh positions onto the spatial surface and submits per-vertex colors. For command types beyond the built-in core commands, Fabric mods can register a `FabricUiCommandRenderer<C>` with `FabricUiRenderers.register(MyCommand.class, renderer)`. The callback receives the immutable command, captured `SpatialSurfaceSnapshot` and `SpatialUiSnapshot`, the current transformed `PoseStack`, and Minecraft's `SubmitNodeCollector`. It should submit through Minecraft's deferred collector and must not issue immediate GPU calls. Registrations return an `AutoCloseable` handle and duplicate registrations for the same command class are rejected. The first registered compatible handler receives the command.
+
+Example (illustrative; a mod defines its own immutable `UiRenderCommand` implementation and actual render submission):
+
+```java
+FabricUiRenderers.register(MyArcCommand.class, (command, surface, ui, poseStack, collector) -> {
+    collector.submitCustomGeometry(poseStack, myRenderType(),
+        (pose, vertices) -> emitArc(command, pose, vertices));
+});
+```
+
+This is a Fabric-specific extension point; a matching NeoForge adapter remains to be implemented. UV texture sampling, shader/material resource management, and native 3D renderer registration are not implemented yet. Custom visuals and custom commands must contain immutable extraction data and must not retain live Minecraft world, scene, or UI objects.
 
 ### Layout
 
