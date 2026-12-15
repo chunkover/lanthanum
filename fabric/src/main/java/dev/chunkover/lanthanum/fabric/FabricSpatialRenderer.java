@@ -15,7 +15,7 @@ import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import org.joml.Quaternionf;
 
-
+import java.util.Optional;
 /**
  * First Fabric consumer of the backend-neutral spatial frame snapshot.
  *
@@ -141,31 +141,6 @@ final class FabricSpatialRenderer {
 
     private static Vec3 offset(Vec3 point) {
         return point.add(new Vec3(0.0, 0.0, UI_DEPTH_BIAS));
-    }
-
-    private static Optional<Vec3> pointAt(SpatialSurfaceSnapshot surface, double u, double v) {
-        if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return Optional.empty();
-        var vertices = surface.vertices();
-        var indices = surface.triangleIndices();
-        for (int i = 0; i < indices.size(); i += 3) {
-            SurfaceVertex a = vertices.get(indices.get(i));
-            SurfaceVertex b = vertices.get(indices.get(i + 1));
-            SurfaceVertex c = vertices.get(indices.get(i + 2));
-            double denominator = (b.v() - c.v()) * (a.u() - c.u())
-                + (c.u() - b.u()) * (a.v() - c.v());
-            if (Math.abs(denominator) < 1.0e-12) continue;
-            double wa = ((b.v() - c.v()) * (u - c.u())
-                + (c.u() - b.u()) * (v - c.v())) / denominator;
-            double wb = ((c.v() - a.v()) * (u - c.u())
-                + (a.u() - c.u()) * (v - c.v())) / denominator;
-            double wc = 1.0 - wa - wb;
-            if (wa >= -1.0e-8 && wb >= -1.0e-8 && wc >= -1.0e-8) {
-                return Optional.of(a.position().multiply(wa)
-                    .add(b.position().multiply(wb))
-                    .add(c.position().multiply(wc)));
-            }
-        }
-        return Optional.empty();
     }
 
     private static void emitQuad(VertexConsumer output, PoseStack.Pose pose,
