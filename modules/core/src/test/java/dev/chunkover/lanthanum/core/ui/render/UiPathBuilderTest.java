@@ -25,6 +25,22 @@ class UiPathBuilderTest {
     }
 
     @Test
+    void tessellatesQuadraticAndCubicBezierCurves() {
+        CustomGeometryCommand quadratic = UiPathBuilder.strokeQuadraticBezier(3,
+            new UiPoint(0, 0), new UiPoint(10, 20), new UiPoint(20, 0),
+            8, 1.5, ColorRgba.WHITE);
+        assertEquals(18, quadratic.vertices().size());
+        assertEquals(48, quadratic.triangleIndices().size());
+
+        CustomGeometryCommand cubic = UiPathBuilder.strokeCubicBezier(4,
+            new UiPoint(0, 0), new UiPoint(0, 20), new UiPoint(20, 20), new UiPoint(20, 0),
+            12, 1.5, ColorRgba.WHITE);
+        assertEquals(26, cubic.vertices().size());
+        assertEquals(72, cubic.triangleIndices().size());
+        assertTrue(cubic.bounds().maxY() > 14.0);
+    }
+
+    @Test
     void rejectsInvalidPathsAndThickness() {
         assertThrows(IllegalArgumentException.class, () -> UiPathBuilder.strokePolyline(
             1, List.of(new UiPoint(0, 0)), 1, ColorRgba.WHITE));
