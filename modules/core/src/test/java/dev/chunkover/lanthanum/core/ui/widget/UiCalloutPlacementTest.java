@@ -65,4 +65,49 @@ class UiCalloutPlacementTest {
         assertTrue(placement.bounds().minX() >= 8);
         assertTrue(placement.bounds().maxX() <= 392);
     }
+    @Test
+    void placesMultipleCalloutsWithoutOverlappingWhenSpaceExists() {
+        var request = new UiCalloutPlacement.Request(
+            new UiPoint(200, 120), CARD, UiCalloutPlacement.Side.ABOVE, 12, 8);
+
+        var placements = UiCalloutPlacement.placeAll(
+            List.of(request, request), VIEWPORT, List.of());
+
+        assertEquals(2, placements.size());
+        assertEquals(0.0, intersectionArea(
+            placements.get(0).bounds(), placements.get(1).bounds()));
+        assertNotEquals(placements.get(0).side(), placements.get(1).side());
+    }
+
+    @Test
+    void groupPlacementPreservesInputOrderAndDoesNotMutateInputs() {
+        var first = new UiCalloutPlacement.Request(
+            new UiPoint(100, 100), CARD, UiCalloutPlacement.Side.RIGHT, 8, 4);
+        var second = new UiCalloutPlacement.Request(
+            new UiPoint(300, 100), CARD, UiCalloutPlacement.Side.LEFT, 8, 4);
+        var requests = List.of(first, second);
+        var occupied = List.of(new Bounds2(0, 0, 20, 20));
+
+        var placements = UiCalloutPlacement.placeAll(requests, VIEWPORT, occupied);
+
+        assertEquals(2, placements.size());
+        assertEquals(2, requests.size());
+        assertEquals(1, occupied.size());
+        assertThrows(UnsupportedOperationException.class,
+            () -> placements.add(placements.getFirst()));
+    }
+
+    @Test
+    void groupPlacementReturnsEmptyListForNoRequests() {
+        assertTrue(UiCalloutPlacement.placeAll(List.of(), VIEWPORT, List.of()).isEmpty());
+    }
+
+    private static double intersectionArea(Bounds2 a, Bounds2 b) {
+        double width = Math.max(0.0,
+            Math.min(a.maxX(), b.maxX()) - Math.max(a.minX(), b.minX()));
+        double height = Math.max(0.0,
+            Math.min(a.maxY(), b.maxY()) - Math.max(a.minY(), b.minY()));
+        return width * height;
+    }
+
 }
