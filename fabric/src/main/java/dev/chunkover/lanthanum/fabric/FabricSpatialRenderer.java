@@ -122,7 +122,7 @@ final class FabricSpatialRenderer {
                                      StrokeRectCommand stroke, PoseStack.Pose pose,
                                      VertexConsumer output) {
         Bounds2 b = stroke.bounds();
-        double t = stroke.thickness();
+        double t = Math.min(stroke.thickness(), Math.min(b.width(), b.height()) * 0.499);
         ColorRgba color = stroke.color();
         emitUiRectangle(surface, ui, new Bounds2(b.minX(), b.minY(), b.maxX(), b.minY() + t),
             pose, output, color);
