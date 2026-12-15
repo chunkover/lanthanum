@@ -64,7 +64,6 @@ tasks.processResources {
         "minecraft_version" to rootProject.property("minecraft_version"),
         "fabric_loader_version" to rootProject.property("fabric_loader_version"),
         "fabric_api_version" to rootProject.property("fabric_api_version"),
-        "fabric_api_version" to rootProject.property("fabric_api_version"),
         "architectury_api_version" to rootProject.property("architectury_api_version")
     )
     inputs.properties(properties)
