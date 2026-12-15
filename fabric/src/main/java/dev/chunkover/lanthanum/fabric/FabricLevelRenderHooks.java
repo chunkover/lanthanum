@@ -1,30 +1,32 @@
 package dev.chunkover.lanthanum.fabric;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.chunkover.lanthanum.LanthanumCommon;
+import dev.chunkover.lanthanum.core.math.Quaternion;
+import dev.chunkover.lanthanum.core.math.Transform3;
+import dev.chunkover.lanthanum.core.math.Vec3;
+import dev.chunkover.lanthanum.core.placement.PlacementContext;
+import dev.chunkover.lanthanum.core.render.SpatialFrameExtractor;
+import dev.chunkover.lanthanum.core.render.SpatialFrameSnapshot;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelSubmitContext;
-import net.minecraft.client.renderer.rendertype.RenderTypes;
 
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Owns the Fabric-specific boundary between frame extraction and world rendering.
  *
- * <p>The diagnostic panel is deliberately camera-relative and uses Minecraft's
- * deferred custom-geometry submission path. It proves that the loader adapter
- * can submit geometry without performing immediate GPU work in the callback.
- * It is not yet connected to Lanthanum's scene or UI snapshots.</p>
+ * <p>Mutable scene and UI state is read only during extraction. The submit phase
+ * consumes the resulting immutable snapshot and does not access ClientLevel,
+ * SpatialNode, SurfaceGeometry, or live UI elements.</p>
  */
 final class FabricLevelRenderHooks {
     private static final AtomicLong EXTRACTED_FRAME_SEQUENCE = new AtomicLong();
+    private static final SpatialFrameExtractor FRAME_EXTRACTOR = new SpatialFrameExtractor();
 
-    private static final float PANEL_DISTANCE = 2.0F;
-    private static final float PANEL_HALF_WIDTH = 0.65F;
-    private static final float PANEL_HALF_HEIGHT = 0.38F;
-
+    private static volatile SpatialFrameSnapshot latestFrame = new SpatialFrameSnapshot(java.util.List.of());
     private static volatile long lastSubmittedFrameSequence;
 
     private FabricLevelRenderHooks() {
@@ -36,44 +38,35 @@ final class FabricLevelRenderHooks {
     }
 
     private static void onEndExtraction(LevelExtractionContext context) {
+        var camera = context.camera();
+        if (camera == null || !camera.isInitialized()) {
+            latestFrame = new SpatialFrameSnapshot(java.util.List.of());
+            return;
+        }
+
+        var position = camera.position();
+        var rotation = camera.rotation();
+        Transform3 cameraTransform = new Transform3(
+            new Vec3(position.x, position.y, position.z),
+            new Quaternion(rotation.x, rotation.y, rotation.z, rotation.w),
+            Vec3.ONE
+        );
+
+        var runtime = LanthanumCommon.clientRuntime();
+        runtime.update(PlacementContext.camera(cameraTransform));
+        latestFrame = FRAME_EXTRACTOR.extract(runtime);
         EXTRACTED_FRAME_SEQUENCE.incrementAndGet();
     }
 
     private static void onCollectSubmits(LevelSubmitContext context) {
         lastSubmittedFrameSequence = EXTRACTED_FRAME_SEQUENCE.get();
-        submitDiagnosticPanel(context);
-    }
-
-    private static void submitDiagnosticPanel(LevelSubmitContext context) {
         PoseStack poseStack = context.poseStack();
-        if (poseStack == null) {
-            return;
-        }
-
-        poseStack.pushPose();
-        try {
-            // The level submit pose is camera-oriented. A negative local Z offset
-            // places this temporary diagnostic quad directly in front of the view.
-            poseStack.translate(0.0D, 0.0D, -PANEL_DISTANCE);
-            context.submitNodeCollector().submitCustomGeometry(
-                    poseStack,
-                    RenderTypes.debugQuads(),
-                    FabricLevelRenderHooks::emitDiagnosticPanel
-            );
-        } finally {
-            poseStack.popPose();
-        }
-    }
-
-    private static void emitDiagnosticPanel(PoseStack.Pose pose, VertexConsumer vertices) {
-        vertices.addVertex(pose, -PANEL_HALF_WIDTH, -PANEL_HALF_HEIGHT, 0.0F)
-                .setColor(0.12F, 0.72F, 0.92F, 1.0F);
-        vertices.addVertex(pose, PANEL_HALF_WIDTH, -PANEL_HALF_HEIGHT, 0.0F)
-                .setColor(0.12F, 0.72F, 0.92F, 1.0F);
-        vertices.addVertex(pose, PANEL_HALF_WIDTH, PANEL_HALF_HEIGHT, 0.0F)
-                .setColor(0.12F, 0.72F, 0.92F, 1.0F);
-        vertices.addVertex(pose, -PANEL_HALF_WIDTH, PANEL_HALF_HEIGHT, 0.0F)
-                .setColor(0.12F, 0.72F, 0.92F, 1.0F);
+        if (poseStack == null) return;
+        FabricSpatialRenderer.submit(
+            latestFrame,
+            poseStack,
+            context.submitNodeCollector()
+        );
     }
 
     static long extractedFrameSequence() {
