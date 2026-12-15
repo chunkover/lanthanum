@@ -69,7 +69,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 ## Phase 4 — Developer-facing API
 
 - [ ] Stable scene creation and attachment API.
-- [ ] Custom component and renderer SPI, including per-vertex attributes and material/shader registration.
+- [x] Initial Fabric custom UI command renderer SPI for third-party immutable command types.
+- [ ] Cross-loader custom renderer SPI and material/shader resource registration.
 - [ ] Surface/material capabilities and fallbacks.
 - [ ] API documentation and example mod.
 - [ ] Compatibility and migration policy.
