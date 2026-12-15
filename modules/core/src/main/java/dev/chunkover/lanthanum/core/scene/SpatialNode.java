@@ -4,6 +4,7 @@ import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.math.Transform3;
 import dev.chunkover.lanthanum.core.math.Vec3;
+import dev.chunkover.lanthanum.core.ui.UiElement;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +25,7 @@ public final class SpatialNode {
     private Transform3 localTransform = Transform3.IDENTITY;
     private Bounds2 surfaceBounds;
     private SurfaceGeometry surfaceGeometry;
+    private UiElement uiRoot;
     private boolean visible = true;
     private boolean interactive = true;
     private boolean disposed;
@@ -74,6 +76,28 @@ public final class SpatialNode {
     public Optional<SurfaceGeometry> surfaceGeometry() {
         ensureAlive();
         return Optional.ofNullable(surfaceGeometry);
+    }
+
+    /**
+     * Returns the retained UI root rendered on this node's surface, if present.
+     * The node references but does not own the UI tree; callers manage its lifecycle.
+     */
+    public Optional<UiElement> uiRoot() {
+        ensureAlive();
+        return Optional.ofNullable(uiRoot);
+    }
+
+    /** Associates a backend-neutral retained UI tree with this spatial surface. */
+    public SpatialNode setUiRoot(UiElement uiRoot) {
+        ensureAlive();
+        this.uiRoot = Objects.requireNonNull(uiRoot, "uiRoot");
+        return this;
+    }
+
+    public SpatialNode clearUiRoot() {
+        ensureAlive();
+        uiRoot = null;
+        return this;
     }
 
     public SpatialNode setSurfaceGeometry(SurfaceGeometry geometry) {
@@ -207,6 +231,7 @@ public final class SpatialNode {
             child.dispose();
         }
         children.clear();
+        uiRoot = null;
         disposed = true;
     }
 
