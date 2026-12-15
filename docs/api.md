@@ -39,7 +39,6 @@ import dev.chunkover.lanthanum.core.ui.render.UiPoint;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderExtractor;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderList;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
-import dev.chunkover.lanthanum.core.ui.widget.UiCallout;
 import dev.chunkover.lanthanum.core.ui.widget.UiPanel;
 import dev.chunkover.lanthanum.core.ui.widget.UiText;
 
@@ -91,18 +90,11 @@ The Fabric adapter exposes a shared client runtime through `LanthanumCommon.clie
 - Capability discovery and diagnostics.
 - Optional synchronization helpers.
 
-## Built-in presentation callout
+## Presentation policy
 
-`UiCallout` is a retained presentation component for an anchored annotation card. Build it with `UiCallout.builder(cardBounds, anchor)` and configure `title`, `description`, `connector`, `border`, and text styles before `build()`. The card and connector are emitted as backend-neutral commands; the connector is tessellated into a custom triangle mesh and terminates at the nearest point on the card edge. The anchor uses the containing surface's logical coordinate space. Callouts also support automatic placement through the overloaded `UiCallout.builder(anchor, cardSize, viewport, occupied, preferredSide, gap, margin)`. `UiCalloutPlacement` evaluates the four cardinal sides, clamps candidates to the viewport, scores overlap against occupied rectangles, and returns the least-obstructed placement. If every candidate is obstructed, it returns the best available position rather than failing. For coordinated groups, `UiCalloutPlacement.placeAll(requests, viewport, occupied)` places requests in stable input order and treats each earlier placement as an obstacle for later cards. The returned list is immutable and corresponds positionally to the input requests. This is deterministic greedy 2D placement, not a global optimum; it does not yet project 3D anchors or wrap text. Example:
+Lanthanum does not prescribe semantic UI presentations such as callouts, charts, dashboards, diagrams, editors, or tooltips. These are application-level compositions owned by the consuming mod. Built-in widgets and drawing helpers are optional conveniences, never the ceiling of what a mod can render.
 
-```java
-UiCallout callout = UiCallout.builder(
-        new Bounds2(180, 32, 340, 112), new UiPoint(92, 148))
-    .title("Energy output")
-    .description("Stable at the current load")
-    .build();
-root.addChild(callout);
-```
+The framework's responsibility is to expose extensible scene, surface, input, extraction, and rendering contracts. A mod must be able to introduce its own immutable render-command types and route them to platform rendering implementations. The command model must not be limited to the built-in rectangle, text, image, or triangle-mesh commands.
 
 ## Extension points
 
@@ -110,7 +102,7 @@ root.addChild(callout);
 
 A component defines measurement, semantics, state, and optional render contribution. It may provide custom hit geometry.
 
-A custom visual can emit a `CustomGeometryCommand` containing `UiMeshVertex` values and triangle indices. `UiMeshBuilder` assembles indexed triangle lists. `UiPathBuilder.strokePolyline(...)` tessellates an arbitrary logical 2D polyline into an immutable triangle mesh with constant width, miter joins, and bounded miter length. `strokeQuadraticBezier(...)` and `strokeCubicBezier(...)` sample Bézier curves into the same path pipeline with an explicit, bounded segment count. The path uses butt end caps; rounded caps can be composed from additional geometry. Positions are absolute logical UI coordinates. Mesh vertices also carry normalized UV coordinates and optional RGBA color (falling back to the command color when absent). This supports custom silhouettes, line art, diagrams, connector segments, callout outlines, and tessellated curves without requiring a built-in widget for each shape.
+A custom visual can emit one or more immutable `UiRenderCommand` implementations. `CustomGeometryCommand`, `UiMeshBuilder`, and `UiPathBuilder` are convenience tools for indexed triangle geometry and common path tessellation; they are not the complete rendering model or a requirement to express every visual as triangles. A mod may define higher-level commands for its own rendering needs, including specialized geometry, texture-backed content, custom materials, shader effects, render targets, clipping, compositing, depth behavior, or native 3D submissions. The platform adapter must provide an extension route for those commands rather than forcing them through a fixed list of primitive types.
 
 The Fabric adapter maps mesh positions onto the spatial surface and submits per-vertex colors. For command types beyond the built-in core commands, Fabric mods can register a `FabricUiCommandRenderer<C>` with `FabricUiRenderers.register(MyCommand.class, renderer)`. The callback receives the immutable command, captured `SpatialSurfaceSnapshot` and `SpatialUiSnapshot`, the current transformed `PoseStack`, and Minecraft's `SubmitNodeCollector`. It should submit through Minecraft's deferred collector and must not issue immediate GPU calls. Registrations return an `AutoCloseable` handle and duplicate registrations for the same command class are rejected. The first registered compatible handler receives the command.
 
@@ -123,7 +115,7 @@ FabricUiRenderers.register(MyArcCommand.class, (command, surface, ui, poseStack,
 });
 ```
 
-This is a Fabric-specific extension point; a matching NeoForge adapter remains to be implemented. UV texture sampling, shader/material resource management, and native 3D renderer registration are not implemented yet. Custom visuals and custom commands must contain immutable extraction data and must not retain live Minecraft world, scene, or UI objects.
+This is currently a Fabric-specific extension point; the equivalent NeoForge extension route remains to be implemented without forcing loader-native APIs into the common module. Texture sampling, shader/material resource management, render-target integration, advanced compositing, and native 3D renderer registration are not implemented yet. Custom visuals and custom commands must contain immutable extraction data and must not retain live Minecraft world, scene, or UI objects.
 
 ### Layout
 

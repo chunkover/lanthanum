@@ -23,7 +23,7 @@ See [docs/](docs/README.md) for the design, architecture, API contracts, impleme
 ## Design principles
 
 - **Mod-author first:** provide a usable public API, not just an end-user screen replacement.
-- **Extensible by design:** built-in widgets are conveniences; custom components, renderers, materials, and input handlers must remain possible.
+- **No presentation ceiling:** built-in widgets and primitives only lower the barrier to entry; arbitrary custom rendering, materials, shaders, composition, and interaction must remain possible. No desired screen may be impossible solely because Lanthanum lacks a built-in widget or primitive.
 - **Two rendering paths:** support both 2D UI rendered onto 3D surfaces and genuinely spatial 3D content.
 - **Separate concerns:** scene geometry, UI layout, rendering, input, networking, and game-state mutation are distinct layers.
 - **Minecraft-native rendering:** use the rendering abstractions supported by the chosen Minecraft version; do not assume direct OpenGL access.

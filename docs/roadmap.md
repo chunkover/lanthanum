@@ -42,12 +42,13 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Pluggable surface geometry contract with flat geometry and normalized UV hit results.
 - [x] Placement strategies and a runtime owner for scene instances.
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
-- [x] Anchored presentation callout component with a tessellated connector and configurable card/text styling.
-- [x] Deterministic viewport-aware callout placement with obstacle scoring and four-side fallback.
-- [x] Group callout placement that avoids earlier placements using a deterministic greedy pass.
-- [ ] Global multi-callout optimization, projected 3D anchors, and text-aware sizing/wrapping.
 - [x] Immutable render command extraction and custom visual extension point.
-- [x] Backend-neutral custom indexed triangle mesh command for arbitrary UI silhouettes.
+- [x] Backend-neutral custom indexed triangle mesh command as one optional geometry path.
+- [ ] General custom render-command contract with loader-specific renderer registration for arbitrary rendering operations.
+- [ ] Texture/sampler and render-target resource lifecycle.
+- [ ] Custom shader/material and pipeline registration.
+- [ ] Clipping, depth, stencil, blend, and compositing controls.
+- [ ] Native 3D/custom render-pass submission for spatial content.
 - [x] Custom UI vertex UV and optional per-vertex RGBA attributes.
 - [x] Fabric submission of custom mesh per-vertex colors.
 - [x] Polyline-to-mesh tessellation helper with bounded miter joins.
@@ -74,7 +75,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 
 - [ ] Stable scene creation and attachment API.
 - [x] Initial Fabric custom UI command renderer SPI for third-party immutable command types.
-- [ ] Cross-loader custom renderer SPI and material/shader resource registration.
+- [ ] Cross-loader custom renderer SPI and material/shader resource registration, with matching public names but loader-local native implementations.
+- [ ] Verify that no built-in primitive catalog limits what third-party mods can render.
 - [ ] Surface/material capabilities and fallbacks.
 - [ ] API documentation and example mod.
 - [ ] Compatibility and migration policy.
