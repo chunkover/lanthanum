@@ -44,6 +44,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Immutable render command extraction and custom visual extension point.
 - [x] Backend-neutral custom indexed triangle mesh command for arbitrary UI silhouettes.
+- [x] Custom UI vertex UV and optional per-vertex RGBA attributes.
+- [x] Fabric submission of custom mesh per-vertex colors.
 - [x] Initial Fabric submission of custom UI triangle meshes mapped through surface UVs.
 - [x] Immutable spatial surface frame snapshots with configurable UV tessellation.
 - [x] Associate retained UI roots with spatial surfaces and capture immutable UI render commands.
