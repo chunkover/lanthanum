@@ -111,4 +111,31 @@ class SpatialFrameExtractorTest {
         assertThrows(UnsupportedOperationException.class,
             () -> new SpatialFrameSnapshot(java.util.List.of()).surfaces().add(null));
     }
+
+    @Test
+    void extractsRetainedUiIntoImmutableSurfaceSnapshot() {
+        try (SpatialRuntime runtime = new SpatialRuntime()) {
+            var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+            runtime.update(PlacementContext.empty());
+            UiPanel ui = new UiPanel(new Size2(160, 90), new ColorRgba(0.1, 0.2, 0.3, 1.0), 4);
+            ui.setBounds(new Bounds2(0, 0, 160, 90));
+            ui.setBorder(ColorRgba.WHITE, 1.0);
+            instance.scene().root()
+                .setSurfaceBounds(new Bounds2(0, 0, 1.6, 0.9))
+                .setUiRoot(ui);
+
+            SpatialSurfaceSnapshot surface = new SpatialFrameExtractor(2, 2)
+                .extract(runtime).surfaces().getFirst();
+
+            assertTrue(surface.ui().isPresent());
+            assertEquals(160.0, surface.ui().orElseThrow().width());
+            assertEquals(90.0, surface.ui().orElseThrow().height());
+            assertEquals(2, surface.ui().orElseThrow().renderList().size());
+            assertInstanceOf(FillRectCommand.class,
+                surface.ui().orElseThrow().renderList().commands().getFirst());
+            assertThrows(UnsupportedOperationException.class,
+                () -> surface.ui().orElseThrow().renderList().commands().clear());
+        }
+    }
+
 }
