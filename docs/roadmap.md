@@ -43,6 +43,9 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Placement strategies and a runtime owner for scene instances.
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Anchored presentation callout component with a tessellated connector and configurable card/text styling.
+- [x] Deterministic viewport-aware callout placement with obstacle scoring and four-side fallback.
+- [x] Group callout placement that avoids earlier placements using a deterministic greedy pass.
+- [ ] Global multi-callout optimization, projected 3D anchors, and text-aware sizing/wrapping.
 - [x] Immutable render command extraction and custom visual extension point.
 - [x] Backend-neutral custom indexed triangle mesh command for arbitrary UI silhouettes.
 - [x] Custom UI vertex UV and optional per-vertex RGBA attributes.
