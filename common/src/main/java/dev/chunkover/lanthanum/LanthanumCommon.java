@@ -1,5 +1,7 @@
 package dev.chunkover.lanthanum;
 
+import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
+
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -21,5 +23,20 @@ public final class LanthanumCommon {
             System.Logger.Level.INFO,
             "Lanthanum common runtime initialized."
         );
+    }
+
+    /**
+     * Returns the process-wide client spatial runtime used by loader render adapters.
+     *
+     * <p>Call this from the client thread. Mods can create and update their
+     * spatial instances through this runtime; platform renderers consume only
+     * immutable frame snapshots extracted from it.</p>
+     */
+    public static SpatialRuntime clientRuntime() {
+        return ClientRuntimeHolder.RUNTIME;
+    }
+
+    private static final class ClientRuntimeHolder {
+        private static final SpatialRuntime RUNTIME = new SpatialRuntime();
     }
 }
