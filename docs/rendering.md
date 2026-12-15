@@ -36,7 +36,7 @@ The exact callback and pipeline integration remains platform code. The Fabric an
 
 The Fabric client entrypoint registers extraction and submit hooks. Extraction updates the shared client runtime and captures an immutable `SpatialFrameSnapshot`; the submit phase consumes only that snapshot and submits surface geometry plus filled/stroked UI rectangles through Minecraft's deferred custom-geometry collector. The prototype currently uses the built-in debug-quad pipeline and a diagnostic cyan surface tint.
 
-Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the captured triangle mesh. This makes them follow the same piecewise-linear approximation as curved surfaces instead of spanning the entire rectangle with one flat quad. The grid is currently a fixed prototype quality setting. Text and image commands, real material selection, input integration, and in-game validation remain outstanding.
+Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the captured triangle mesh. This makes them follow the same piecewise-linear approximation as curved surfaces instead of spanning the entire rectangle with one flat quad. The grid is currently a fixed prototype quality setting. Text commands are now submitted through Minecraft's deferred text collector with logical font sizing, ARGB color, and start/center/end alignment. Text is currently placed on a tangent-aligned planar approximation at its starting UV; glyph-by-glyph curvature, clipping, rich formatting, image commands, real material selection, input integration, and in-game validation remain outstanding.
 
 ## Surface rendering
 
