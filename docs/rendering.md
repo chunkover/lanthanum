@@ -34,19 +34,9 @@ The exact callback and pipeline integration remains platform code. The Fabric an
 
 ## Current Fabric adapter status
 
-The Fabric client entrypoint registers two lifecycle hooks:
-- `LevelExtractionEvents.END_EXTRACTION` advances the extracted-frame sequence after vanilla render-state extraction;
-- `LevelRenderEvents.COLLECT_SUBMITS` records the latest extracted sequence and submits a diagnostic quad through `LevelSubmitContext.submitNodeCollector().submitCustomGeometry(...)`.
+The Fabric client entrypoint registers extraction and submit hooks. Extraction updates the shared client runtime and captures an immutable `SpatialFrameSnapshot`; the submit phase consumes only that snapshot and submits surface geometry plus filled/stroked UI rectangles through Minecraft's deferred custom-geometry collector. The prototype currently uses the built-in debug-quad pipeline and a diagnostic cyan surface tint.
 
-The diagnostic is a small, opaque, camera-relative quad placed in front of the current view. It uses Minecraft's built-in `RenderTypes.debugQuads()` pipeline and the deferred submit path; it does not issue immediate GPU calls. This remains a renderer smoke test, not yet a Lanthanum scene: it is not world-anchored, does not consume `SpatialFrameSnapshot` or `UiRenderList`, and has no input handling or user-facing API. The core now produces the immutable scene and UI snapshots described below; the next adapter step is to consume those snapshots in the Fabric submit path and replace this hard-coded quad.
-
-## Immutable spatial frame extraction
-
-The core now provides `SpatialFrameExtractor`, which traverses available runtime instances and captures visible surface geometry into an immutable `SpatialFrameSnapshot`. Each `SpatialSurfaceSnapshot` contains a node identifier, the resolved world transform, interactivity metadata, local-space vertices with normalized UVs, and triangle indices. No live scene node or custom geometry object is retained in the snapshot.
-
-The default tessellation is 16 × 16 segments per surface and can be configured per extractor (1–256 segments per axis). A custom `SurfaceGeometry` is renderable through this generic path only when its `pointAt(u, v)` method supplies a complete parameterization. Geometry that is hit-testable but does not expose points is deliberately omitted from rendering. This keeps input-only shapes valid without inventing a visual mesh.
-
-Tessellation currently runs during extraction on the runtime's owning thread. The resulting values are safe to hand to a platform submission phase. A node may now reference a retained UI root through `SpatialNode.setUiRoot`. The node does not own the UI tree's lifecycle; the caller remains responsible for closing it. During frame extraction, the extractor captures the root's logical width/height and an immutable `UiRenderList` into `SpatialUiSnapshot`. The snapshot contains only value data and commands, never live `UiElement` references. The logical UI rectangle maps to the surface's normalized UV domain. This completes the core-side association. The Fabric submit adapter now consumes the snapshots for surface geometry and rectangle UI primitives; it does not yet render text or image commands.
+Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the captured triangle mesh. This makes them follow the same piecewise-linear approximation as curved surfaces instead of spanning the entire rectangle with one flat quad. The grid is currently a fixed prototype quality setting. Text and image commands, real material selection, input integration, and in-game validation remain outstanding.
 
 ## Surface rendering
 
