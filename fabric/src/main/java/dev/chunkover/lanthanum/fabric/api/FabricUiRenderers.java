@@ -27,7 +27,7 @@ public final class FabricUiRenderers {
      *
      * @throws IllegalStateException if a renderer for the exact class is already registered
      */
-    public static <C extends UiRenderCommand> Registration register(
+    public static synchronized <C extends UiRenderCommand> Registration register(
             Class<C> commandType, FabricUiCommandRenderer<C> renderer) {
         Objects.requireNonNull(commandType, "commandType");
         Objects.requireNonNull(renderer, "renderer");
@@ -59,7 +59,7 @@ public final class FabricUiRenderers {
     }
 
     /** Removes all registrations. Intended for controlled client teardown and tests. */
-    public static void clear() {
+    public static synchronized void clear() {
         RENDERERS.clear();
     }
 
