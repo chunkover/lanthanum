@@ -10,6 +10,9 @@
   "entrypoints": {
     "main": [
       "dev.chunkover.lanthanum.fabric.LanthanumFabric"
+    ],
+    "client": [
+      "dev.chunkover.lanthanum.fabric.LanthanumFabricClient"
     ]
   },
   "depends": {
