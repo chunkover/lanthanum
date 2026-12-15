@@ -47,6 +47,20 @@ class CustomGeometryCommandTest {
     }
 
     @Test
+    void preservesOptionalUvAndPerVertexColorAttributes() {
+        ColorRgba vertexColor = new ColorRgba(1, 0, 0, 0.5);
+        UiMeshVertex vertex = new UiMeshVertex(4, 8, 0.25, 0.75, vertexColor);
+        assertEquals(4, vertex.x());
+        assertEquals(8, vertex.y());
+        assertEquals(0.25, vertex.u());
+        assertEquals(0.75, vertex.v());
+        assertEquals(vertexColor, vertex.color());
+
+        UiMeshVertex fallback = new UiMeshVertex(1, 2);
+        assertNull(fallback.color());
+    }
+
+    @Test
     void rejectsNonFiniteVertexCoordinates() {
         assertThrows(IllegalArgumentException.class,
             () -> new UiMeshVertex(Double.NaN, 0));
