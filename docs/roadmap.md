@@ -46,6 +46,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Backend-neutral custom indexed triangle mesh command for arbitrary UI silhouettes.
 - [x] Custom UI vertex UV and optional per-vertex RGBA attributes.
 - [x] Fabric submission of custom mesh per-vertex colors.
+- [x] Polyline-to-mesh tessellation helper with bounded miter joins.
 - [x] Initial Fabric submission of custom UI triangle meshes mapped through surface UVs.
 - [x] Immutable spatial surface frame snapshots with configurable UV tessellation.
 - [x] Associate retained UI roots with spatial surfaces and capture immutable UI render commands.
@@ -56,8 +57,11 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Select Minecraft Java 26.4 and pin the Java 25 game toolchain.
 - [x] Add Architectury common, Fabric, and NeoForge Gradle modules and loader entrypoints.
 - [ ] Validate Fabric and NeoForge renderer hooks independently.
-- [x] Connect immutable spatial surface snapshots to the Fabric submit adapter.\n- [x] Submit surface mesh triangles and rectangle UI primitives through Minecraft's deferred geometry collector.\n- [ ] Validate one world-anchored flat surface in-game on Minecraft 26.4.
-- [x] Submit basic text commands through Minecraft's deferred text collector.\n- [ ] Render a panel with text and one interactive control.
+- [x] Connect immutable spatial surface snapshots to the Fabric submit adapter.
+- [x] Submit surface mesh triangles and rectangle UI primitives through Minecraft's deferred geometry collector.
+- [ ] Validate one world-anchored flat surface in-game on Minecraft 26.4.
+- [x] Submit basic text commands through Minecraft's deferred text collector.
+- [ ] Render a panel with text and one interactive control.
 - [ ] Convert camera pointer ray to local UI coordinates.
 - [ ] Verify render/input alignment under translation, rotation, and scale.
 - [ ] Verify resource reload and world/client shutdown.
@@ -74,7 +78,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 
 - [ ] Entity-anchored and camera-facing placement.
 - [x] Custom curved surface hit mapping through the `SurfaceGeometry` extension point.
-- [x] Map UI rectangle primitives over curved surfaces using the captured UV mesh.\n- [ ] Built-in curved-surface renderer and matching visual UV parameterization.
+- [x] Map UI rectangle primitives over curved surfaces using the captured UV mesh.
+- [ ] Built-in curved-surface renderer and matching visual UV parameterization.
 - [ ] Native 3D primitives and hit volumes.
 - [ ] Multi-window manager and modal policy.
 - [ ] Animation and theme system.
