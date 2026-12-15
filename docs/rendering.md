@@ -32,6 +32,14 @@ The Fabric 26.4 adapter must use the current level-render lifecycle rather than 
 
 The exact callback and pipeline integration remains platform code. The Fabric and NeoForge implementations must be validated independently. At this point the repository has not yet implemented the actual world-space Minecraft draw path.
 
+## Current Fabric adapter status
+
+The Fabric client entrypoint now registers two lifecycle hooks:
+- `LevelExtractionEvents.END_EXTRACTION` advances the extracted-frame sequence after vanilla render-state extraction;
+- `LevelRenderEvents.COLLECT_SUBMITS` observes the submit-collection phase and records the latest extracted frame sequence.
+
+This is lifecycle wiring only. It does not yet submit a Lanthanum surface, allocate GPU resources, or draw a world-space panel. The next implementation step is a dedicated Fabric feature-renderer/submit-node adapter that consumes immutable Lanthanum frame data.
+
 ## Surface rendering
 
 Surface UI uses 2D logical coordinates. A renderer can rasterize the UI into a texture/render target and map that texture onto a 3D mesh.
