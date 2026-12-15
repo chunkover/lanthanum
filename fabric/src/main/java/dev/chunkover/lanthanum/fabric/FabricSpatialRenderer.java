@@ -15,6 +15,7 @@ import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
 import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
+import dev.chunkover.lanthanum.fabric.api.FabricUiRenderers;
 import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -70,7 +71,10 @@ final class FabricSpatialRenderer {
                     RenderTypes.debugQuads(),
                     (pose, vertices) -> emitSurface(surface, pose, vertices)
                 );
-                surface.ui().ifPresent(ui -> submitTextCommands(surface, ui, poseStack, collector));
+                surface.ui().ifPresent(ui -> {
+                    submitTextCommands(surface, ui, poseStack, collector);
+                    submitCustomCommands(surface, ui, poseStack, collector);
+                });
             } finally {
                 poseStack.popPose();
             }
@@ -94,6 +98,21 @@ final class FabricSpatialRenderer {
         surface.ui().ifPresent(ui -> emitUi(surface, ui, pose, output));
     }
 
+
+
+    private static void submitCustomCommands(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
+                                             PoseStack poseStack,
+                                             net.minecraft.client.renderer.SubmitNodeCollector collector) {
+        for (UiRenderCommand command : ui.renderList().commands()) {
+            if (command instanceof FillRectCommand
+                || command instanceof StrokeRectCommand
+                || command instanceof CustomGeometryCommand
+                || command instanceof TextCommand) {
+                continue;
+            }
+            FabricUiRenderers.submit(command, surface, ui, poseStack, collector);
+        }
+    }
 
     private static void submitTextCommands(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
                                            PoseStack poseStack,
