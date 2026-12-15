@@ -27,6 +27,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
-          gradle-version: '9.7.1'
+          gradle-version: '9.8.0'
       - name: Build all modules and run core tests
         run: gradle --no-daemon --stacktrace build
