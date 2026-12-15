@@ -9,11 +9,13 @@ import dev.chunkover.lanthanum.core.render.SpatialFrameSnapshot;
 import dev.chunkover.lanthanum.core.render.SpatialSurfaceSnapshot;
 import dev.chunkover.lanthanum.core.render.SpatialUiSnapshot;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
+import dev.chunkover.lanthanum.core.ui.render.CustomGeometryCommand;
 import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
 import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
+import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -171,7 +173,29 @@ final class FabricSpatialRenderer {
                 emitUiRectangle(surface, ui, fill.bounds(), pose, output, fill.color());
             } else if (command instanceof StrokeRectCommand stroke) {
                 emitUiStroke(surface, ui, stroke, pose, output);
+            } else if (command instanceof CustomGeometryCommand geometry) {
+                emitCustomGeometry(surface, ui, geometry, pose, output);
             }
+        }
+    }
+
+    private static void emitCustomGeometry(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
+                                           CustomGeometryCommand geometry, PoseStack.Pose pose,
+                                           VertexConsumer output) {
+        var vertices = geometry.vertices();
+        var indices = geometry.triangleIndices();
+        for (int i = 0; i < indices.size(); i += 3) {
+            UiMeshVertex a = vertices.get(indices.get(i));
+            UiMeshVertex b = vertices.get(indices.get(i + 1));
+            UiMeshVertex c = vertices.get(indices.get(i + 2));
+            Vec3 pa = surface.pointAt(a.x() / ui.width(), 1.0 - a.y() / ui.height())
+                .map(FabricSpatialRenderer::offset).orElse(null);
+            Vec3 pb = surface.pointAt(b.x() / ui.width(), 1.0 - b.y() / ui.height())
+                .map(FabricSpatialRenderer::offset).orElse(null);
+            Vec3 pc = surface.pointAt(c.x() / ui.width(), 1.0 - c.y() / ui.height())
+                .map(FabricSpatialRenderer::offset).orElse(null);
+            if (pa == null || pb == null || pc == null) continue;
+            emitQuad(output, pose, pa, pb, pc, pc, geometry.color());
         }
     }
 
