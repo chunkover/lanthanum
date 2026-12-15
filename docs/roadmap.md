@@ -70,7 +70,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 
 - [ ] Entity-anchored and camera-facing placement.
 - [x] Custom curved surface hit mapping through the `SurfaceGeometry` extension point.
-- [ ] Built-in curved-surface renderer and matching visual UV parameterization.
+- [x] Map UI rectangle primitives over curved surfaces using the captured UV mesh.\n- [ ] Built-in curved-surface renderer and matching visual UV parameterization.
 - [ ] Native 3D primitives and hit volumes.
 - [ ] Multi-window manager and modal policy.
 - [ ] Animation and theme system.
