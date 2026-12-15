@@ -38,7 +38,7 @@ The Fabric client entrypoint registers two lifecycle hooks:
 - `LevelExtractionEvents.END_EXTRACTION` advances the extracted-frame sequence after vanilla render-state extraction;
 - `LevelRenderEvents.COLLECT_SUBMITS` records the latest extracted sequence and submits a diagnostic quad through `LevelSubmitContext.submitNodeCollector().submitCustomGeometry(...)`.
 
-The diagnostic is a small, opaque, camera-relative quad placed in front of the current view. It uses Minecraft's built-in `RenderTypes.debugQuads()` pipeline and the deferred submit path; it does not issue immediate GPU calls. This is the first visible geometry smoke test, not yet a Lanthanum scene: it is not world-anchored, does not consume `UiRenderList`, and has no input handling or user-facing API. The next step is to replace this hard-coded diagnostic with an immutable frame snapshot containing scene transforms and backend-neutral UI draw commands.
+The diagnostic is a small, opaque, camera-relative quad placed in front of the current view. It uses Minecraft's built-in `RenderTypes.debugQuads()` pipeline and the deferred submit path; it does not issue immediate GPU calls. This remains a renderer smoke test, not yet a Lanthanum scene: it is not world-anchored, does not consume `SpatialFrameSnapshot` or `UiRenderList`, and has no input handling or user-facing API. The core now produces the immutable scene and UI snapshots described below; the next adapter step is to consume those snapshots in the Fabric submit path and replace this hard-coded quad.
 
 ## Immutable spatial frame extraction
 
