@@ -30,7 +30,7 @@ The Fabric 26.4 adapter must use the current level-render lifecycle rather than 
 4. Use the Minecraft/RenderPearl GPU abstractions and pipeline contracts for the target version.
 5. Retire GPU resources according to the renderer's lifecycle; do not release resources while submitted work may still be in flight.
 
-The exact callback and pipeline integration remains platform code. The Fabric and NeoForge implementations must be validated independently. The Fabric adapter still only draws a diagnostic quad; the new core snapshot is not yet connected to Minecraft rendering.
+The exact callback and pipeline integration remains platform code. The Fabric and NeoForge implementations must be validated independently. The Fabric adapter now consumes `SpatialFrameSnapshot` in `COLLECT_SUBMITS` and submits its surface meshes through Minecraft's deferred custom-geometry path. The implementation currently uses the debug-quad pipeline as a prototype material.
 
 ## Current Fabric adapter status
 
@@ -46,7 +46,7 @@ The core now provides `SpatialFrameExtractor`, which traverses available runtime
 
 The default tessellation is 16 × 16 segments per surface and can be configured per extractor (1–256 segments per axis). A custom `SurfaceGeometry` is renderable through this generic path only when its `pointAt(u, v)` method supplies a complete parameterization. Geometry that is hit-testable but does not expose points is deliberately omitted from rendering. This keeps input-only shapes valid without inventing a visual mesh.
 
-Tessellation currently runs during extraction on the runtime's owning thread. The resulting values are safe to hand to a platform submission phase. A node may now reference a retained UI root through `SpatialNode.setUiRoot`. The node does not own the UI tree's lifecycle; the caller remains responsible for closing it. During frame extraction, the extractor captures the root's logical width/height and an immutable `UiRenderList` into `SpatialUiSnapshot`. The snapshot contains only value data and commands, never live `UiElement` references. The logical UI rectangle maps to the surface's normalized UV domain. This completes the core-side association, but the Fabric diagnostic quad has not yet been replaced by these snapshots.
+Tessellation currently runs during extraction on the runtime's owning thread. The resulting values are safe to hand to a platform submission phase. A node may now reference a retained UI root through `SpatialNode.setUiRoot`. The node does not own the UI tree's lifecycle; the caller remains responsible for closing it. During frame extraction, the extractor captures the root's logical width/height and an immutable `UiRenderList` into `SpatialUiSnapshot`. The snapshot contains only value data and commands, never live `UiElement` references. The logical UI rectangle maps to the surface's normalized UV domain. This completes the core-side association. The Fabric submit adapter now consumes the snapshots for surface geometry and rectangle UI primitives; it does not yet render text or image commands.
 
 ## Surface rendering
 
