@@ -166,3 +166,4 @@ class SpatialFrameExtractorTest {
             assertTrue(surface.pointAt(-0.1, 0.5).isEmpty());
         }
     }
+}
