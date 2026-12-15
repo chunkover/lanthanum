@@ -1,0 +1,178 @@
+package dev.chunkover.lanthanum.fabric;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.math.Transform3;
+import dev.chunkover.lanthanum.core.math.Vec3;
+import dev.chunkover.lanthanum.core.render.SpatialFrameSnapshot;
+import dev.chunkover.lanthanum.core.render.SpatialSurfaceSnapshot;
+import dev.chunkover.lanthanum.core.render.SpatialUiSnapshot;
+import dev.chunkover.lanthanum.core.render.SurfaceVertex;
+import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
+import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
+import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
+import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import org.joml.Quaternionf;
+
+import java.util.Optional;
+
+/**
+ * First Fabric consumer of the backend-neutral spatial frame snapshot.
+ *
+ * <p>This initial adapter intentionally uses Minecraft's debug quad pipeline
+ * as a visible prototype. It renders extracted surface triangles and filled
+ * UI rectangles; text, image resources, materials, and curved UI subdivision
+ * are handled by later renderer iterations.</p>
+ */
+final class FabricSpatialRenderer {
+    private static final ColorRgba SURFACE_TINT = new ColorRgba(0.12, 0.72, 0.92, 1.0);
+    private static final double UI_DEPTH_BIAS = 0.001;
+
+    private FabricSpatialRenderer() {
+    }
+
+    static void submit(SpatialFrameSnapshot frame, PoseStack poseStack,
+                       net.minecraft.client.renderer.SubmitNodeCollector collector) {
+        if (frame == null || frame.isEmpty() || poseStack == null) return;
+
+        for (SpatialSurfaceSnapshot surface : frame.surfaces()) {
+            Transform3 transform = surface.worldTransform();
+            poseStack.pushPose();
+            try {
+                poseStack.translate(
+                    transform.translation().x(),
+                    transform.translation().y(),
+                    transform.translation().z()
+                );
+                poseStack.mulPose(new Quaternionf(
+                    (float) transform.rotation().x(),
+                    (float) transform.rotation().y(),
+                    (float) transform.rotation().z(),
+                    (float) transform.rotation().w()
+                ));
+                poseStack.scale(
+                    (float) transform.scale().x(),
+                    (float) transform.scale().y(),
+                    (float) transform.scale().z()
+                );
+                collector.submitCustomGeometry(
+                    poseStack,
+                    RenderTypes.debugQuads(),
+                    (pose, vertices) -> emitSurface(surface, pose, vertices)
+                );
+            } finally {
+                poseStack.popPose();
+            }
+        }
+    }
+
+    private static void emitSurface(SpatialSurfaceSnapshot surface,
+                                    PoseStack.Pose pose, VertexConsumer output) {
+        var mesh = surface.vertices();
+        var indices = surface.triangleIndices();
+
+        // debugQuads is a quad pipeline. Repeating the third vertex converts
+        // each indexed triangle into a degenerate quad without changing its area.
+        for (int i = 0; i < indices.size(); i += 3) {
+            Vec3 a = mesh.get(indices.get(i)).position();
+            Vec3 b = mesh.get(indices.get(i + 1)).position();
+            Vec3 c = mesh.get(indices.get(i + 2)).position();
+            emitQuad(output, pose, a, b, c, c, SURFACE_TINT);
+        }
+
+        surface.ui().ifPresent(ui -> emitUi(surface, ui, pose, output));
+    }
+
+    private static void emitUi(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
+                               PoseStack.Pose pose, VertexConsumer output) {
+        for (UiRenderCommand command : ui.renderList().commands()) {
+            if (command instanceof FillRectCommand fill) {
+                emitUiRectangle(surface, ui, fill.bounds(), pose, output, fill.color());
+            } else if (command instanceof StrokeRectCommand stroke) {
+                emitUiStroke(surface, ui, stroke, pose, output);
+            }
+        }
+    }
+
+    private static void emitUiRectangle(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
+                                        Bounds2 bounds, PoseStack.Pose pose,
+                                        VertexConsumer output, ColorRgba color) {
+        double u0 = bounds.minX() / ui.width();
+        double u1 = bounds.maxX() / ui.width();
+        double v0 = 1.0 - bounds.maxY() / ui.height();
+        double v1 = 1.0 - bounds.minY() / ui.height();
+
+        Optional<Vec3> topLeft = pointAt(surface, u0, v1);
+        Optional<Vec3> topRight = pointAt(surface, u1, v1);
+        Optional<Vec3> bottomRight = pointAt(surface, u1, v0);
+        Optional<Vec3> bottomLeft = pointAt(surface, u0, v0);
+        if (topLeft.isEmpty() || topRight.isEmpty()
+            || bottomRight.isEmpty() || bottomLeft.isEmpty()) return;
+
+        emitQuad(output, pose,
+            offset(topLeft.get()), offset(topRight.get()),
+            offset(bottomRight.get()), offset(bottomLeft.get()), color);
+    }
+
+    private static void emitUiStroke(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
+                                     StrokeRectCommand stroke, PoseStack.Pose pose,
+                                     VertexConsumer output) {
+        Bounds2 b = stroke.bounds();
+        double t = stroke.thickness();
+        ColorRgba color = stroke.color();
+        emitUiRectangle(surface, ui, new Bounds2(b.minX(), b.minY(), b.maxX(), b.minY() + t),
+            pose, output, color);
+        emitUiRectangle(surface, ui, new Bounds2(b.minX(), b.maxY() - t, b.maxX(), b.maxY()),
+            pose, output, color);
+        emitUiRectangle(surface, ui, new Bounds2(b.minX(), b.minY() + t, b.minX() + t, b.maxY() - t),
+            pose, output, color);
+        emitUiRectangle(surface, ui, new Bounds2(b.maxX() - t, b.minY() + t, b.maxX(), b.maxY() - t),
+            pose, output, color);
+    }
+
+    private static Vec3 offset(Vec3 point) {
+        return point.add(new Vec3(0.0, 0.0, UI_DEPTH_BIAS));
+    }
+
+    private static Optional<Vec3> pointAt(SpatialSurfaceSnapshot surface, double u, double v) {
+        if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return Optional.empty();
+        var vertices = surface.vertices();
+        var indices = surface.triangleIndices();
+        for (int i = 0; i < indices.size(); i += 3) {
+            SurfaceVertex a = vertices.get(indices.get(i));
+            SurfaceVertex b = vertices.get(indices.get(i + 1));
+            SurfaceVertex c = vertices.get(indices.get(i + 2));
+            double denominator = (b.v() - c.v()) * (a.u() - c.u())
+                + (c.u() - b.u()) * (a.v() - c.v());
+            if (Math.abs(denominator) < 1.0e-12) continue;
+            double wa = ((b.v() - c.v()) * (u - c.u())
+                + (c.u() - b.u()) * (v - c.v())) / denominator;
+            double wb = ((c.v() - a.v()) * (u - c.u())
+                + (a.u() - c.u()) * (v - c.v())) / denominator;
+            double wc = 1.0 - wa - wb;
+            if (wa >= -1.0e-8 && wb >= -1.0e-8 && wc >= -1.0e-8) {
+                return Optional.of(a.position().multiply(wa)
+                    .add(b.position().multiply(wb))
+                    .add(c.position().multiply(wc)));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static void emitQuad(VertexConsumer output, PoseStack.Pose pose,
+                                 Vec3 a, Vec3 b, Vec3 c, Vec3 d, ColorRgba color) {
+        vertex(output, pose, a, color);
+        vertex(output, pose, b, color);
+        vertex(output, pose, c, color);
+        vertex(output, pose, d, color);
+    }
+
+    private static void vertex(VertexConsumer output, PoseStack.Pose pose,
+                               Vec3 point, ColorRgba color) {
+        output.addVertex(pose, (float) point.x(), (float) point.y(), (float) point.z())
+            .setColor((float) color.red(), (float) color.green(),
+                (float) color.blue(), (float) color.alpha());
+    }
+}
