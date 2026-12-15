@@ -43,6 +43,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Placement strategies and a runtime owner for scene instances.
 - [x] Initial panel, text, image, and button components with backend-neutral visuals.
 - [x] Immutable render command extraction and custom visual extension point.
+- [x] Backend-neutral custom indexed triangle mesh command for arbitrary UI silhouettes.
+- [x] Initial Fabric submission of custom UI triangle meshes mapped through surface UVs.
 - [x] Immutable spatial surface frame snapshots with configurable UV tessellation.
 - [x] Associate retained UI roots with spatial surfaces and capture immutable UI render commands.
 - [ ] Deterministic UI testkit and full UI frame snapshot integration.
@@ -61,7 +63,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 ## Phase 4 — Developer-facing API
 
 - [ ] Stable scene creation and attachment API.
-- [ ] Custom component and renderer SPI.
+- [ ] Custom component and renderer SPI, including per-vertex attributes and material/shader registration.
 - [ ] Surface/material capabilities and fallbacks.
 - [ ] API documentation and example mod.
 - [ ] Compatibility and migration policy.
