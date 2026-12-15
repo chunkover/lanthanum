@@ -8,7 +8,6 @@ import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.render.SpatialFrameSnapshot;
 import dev.chunkover.lanthanum.core.render.SpatialSurfaceSnapshot;
 import dev.chunkover.lanthanum.core.render.SpatialUiSnapshot;
-import dev.chunkover.lanthanum.core.render.SurfaceVertex;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
 import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
@@ -16,19 +15,19 @@ import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import org.joml.Quaternionf;
 
-import java.util.Optional;
 
 /**
  * First Fabric consumer of the backend-neutral spatial frame snapshot.
  *
  * <p>This initial adapter intentionally uses Minecraft's debug quad pipeline
  * as a visible prototype. It renders extracted surface triangles and filled
- * UI rectangles; text, image resources, materials, and curved UI subdivision
- * are handled by later renderer iterations.</p>
+ * UI rectangles. UI primitives are subdivided over the captured UV mesh so
+ * they follow curved surfaces; text, image resources, and materials remain future work.</p>
  */
 final class FabricSpatialRenderer {
     private static final ColorRgba SURFACE_TINT = new ColorRgba(0.12, 0.72, 0.92, 1.0);
     private static final double UI_DEPTH_BIAS = 0.001;
+    private static final int UI_RECTANGLE_SUBDIVISIONS = 8;
 
     private FabricSpatialRenderer() {
     }
@@ -106,16 +105,22 @@ final class FabricSpatialRenderer {
         double v0 = 1.0 - bounds.maxY() / ui.height();
         double v1 = 1.0 - bounds.minY() / ui.height();
 
-        Optional<Vec3> topLeft = pointAt(surface, u0, v1);
-        Optional<Vec3> topRight = pointAt(surface, u1, v1);
-        Optional<Vec3> bottomRight = pointAt(surface, u1, v0);
-        Optional<Vec3> bottomLeft = pointAt(surface, u0, v0);
-        if (topLeft.isEmpty() || topRight.isEmpty()
-            || bottomRight.isEmpty() || bottomLeft.isEmpty()) return;
-
-        emitQuad(output, pose,
-            offset(topLeft.get()), offset(topRight.get()),
-            offset(bottomRight.get()), offset(bottomLeft.get()), color);
+        for (int y = 0; y < UI_RECTANGLE_SUBDIVISIONS; y++) {
+            double va = v0 + (v1 - v0) * y / UI_RECTANGLE_SUBDIVISIONS;
+            double vb = v0 + (v1 - v0) * (y + 1) / UI_RECTANGLE_SUBDIVISIONS;
+            for (int x = 0; x < UI_RECTANGLE_SUBDIVISIONS; x++) {
+                double ua = u0 + (u1 - u0) * x / UI_RECTANGLE_SUBDIVISIONS;
+                double ub = u0 + (u1 - u0) * (x + 1) / UI_RECTANGLE_SUBDIVISIONS;
+                Optional<Vec3> topLeft = surface.pointAt(ua, vb);
+                Optional<Vec3> topRight = surface.pointAt(ub, vb);
+                Optional<Vec3> bottomRight = surface.pointAt(ub, va);
+                Optional<Vec3> bottomLeft = surface.pointAt(ua, va);
+                if (topLeft.isEmpty() || topRight.isEmpty()
+                    || bottomRight.isEmpty() || bottomLeft.isEmpty()) continue;
+                emitQuad(output, pose, offset(topLeft.get()), offset(topRight.get()),
+                    offset(bottomRight.get()), offset(bottomLeft.get()), color);
+            }
+        }
     }
 
     private static void emitUiStroke(SpatialSurfaceSnapshot surface, SpatialUiSnapshot ui,
