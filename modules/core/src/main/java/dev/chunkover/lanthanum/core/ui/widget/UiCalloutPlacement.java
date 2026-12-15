@@ -74,7 +74,7 @@ public final class UiCalloutPlacement {
         for (Side side : Side.values()) {
             Bounds2 proposed = candidate(anchor, cardSize, side, gap);
             Bounds2 clamped = clamp(proposed, viewport, margin);
-            double overlap = obstacles.stream().mapToDouble(clamped::intersectionArea).sum();
+            double overlap = obstacles.stream().mapToDouble(obstacle -> intersectionArea(clamped, obstacle)).sum();
             double distance = distanceToAnchor(clamped, anchor);
             candidates.add(new Placement(clamped, side, overlap, distance));
         }
@@ -111,7 +111,7 @@ public final class UiCalloutPlacement {
         return new Bounds2(x, y, x + value.width(), y + value.height());
     }
 
-    private static double distanceToAnchor(Bounds2 bounds, UiPoint anchor) {
+    private static double intersectionArea(Bounds2 a, Bounds2 b) {\n        double width = Math.max(0.0, Math.min(a.maxX(), b.maxX()) - Math.max(a.minX(), b.minX()));\n        double height = Math.max(0.0, Math.min(a.maxY(), b.maxY()) - Math.max(a.minY(), b.minY()));\n        return width * height;\n    }\n\n    private static double distanceToAnchor(Bounds2 bounds, UiPoint anchor) {
         double x = Math.max(bounds.minX(), Math.min(bounds.maxX(), anchor.x()));
         double y = Math.max(bounds.minY(), Math.min(bounds.maxY(), anchor.y()));
         return Math.hypot(anchor.x() - x, anchor.y() - y);
