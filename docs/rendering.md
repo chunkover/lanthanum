@@ -4,12 +4,13 @@
 
 Lanthanum must render through the rendering abstractions supported by the selected Minecraft version and loader. It must not assume that direct OpenGL calls, a particular framebuffer API, or an old GUI callback is stable across Minecraft releases.
 
-Minecraft's renderer has changed substantially across recent releases, including extraction/submission separation and render-state-oriented APIs. A future version may change backend assumptions further. The rendering adapter therefore belongs behind a narrow interface and must be validated against the exact target version.
+Minecraft's renderer has changed substantially across recent releases, including extraction/submission separation and render-state-oriented APIs. The rendering adapter therefore belongs behind a narrow interface and must be validated against the exact target version.
 
 ## Backend-neutral model
 
-The core now has a small backend-neutral UI draw-command layer. `UiRenderExtractor` walks the retained tree parent-first and emits an immutable `UiRenderList`. `UiVisual` is the custom component escape hatch; the built-in command types currently represent filled rectangles, stroked rectangles, text, and images. These commands describe intent and do not issue graphics calls. A future frame snapshot may additionally contain:
+The core now has a small backend-neutral UI draw-command layer. `UiRenderExtractor` walks the retained tree parent-first and emits an immutable `UiRenderList`. `UiVisual` is the custom component escape hatch; the built-in command types currently represent filled rectangles, stroked rectangles, text, and images. These commands describe intent and do not issue graphics calls.
 
+A platform frame snapshot may additionally contain:
 - surface batches with local dimensions and material references;
 - text/image draw items;
 - native mesh or primitive submissions;
@@ -18,6 +19,18 @@ The core now has a small backend-neutral UI draw-command layer. `UiRenderExtract
 - resource handles rather than raw GPU objects.
 
 The platform adapter translates this snapshot into the target renderer's supported render-state and submission model.
+
+## Minecraft 26.4 / Fabric lifecycle
+
+The Fabric 26.4 adapter must use the current level-render lifecycle rather than older world-render callback examples:
+
+1. Extract scene/UI state through `LevelExtractionEvents` and produce immutable, thread-safe frame data.
+2. Keep references to live world objects out of the extracted frame data.
+3. Consume the prepared data from an appropriate `LevelRenderEvents` render-pass callback.
+4. Use the Minecraft/RenderPearl GPU abstractions and pipeline contracts for the target version.
+5. Retire GPU resources according to the renderer's lifecycle; do not release resources while submitted work may still be in flight.
+
+The exact callback and pipeline integration remains platform code. The Fabric and NeoForge implementations must be validated independently. At this point the repository has not yet implemented the actual world-space Minecraft draw path.
 
 ## Surface rendering
 
@@ -34,7 +47,6 @@ Costs and risks:
 - text sharpness and resolution scaling;
 - extra memory bandwidth and texture sampling;
 - transparency ordering;
-- blur/background sampling complexity;
 - synchronization with Minecraft's render extraction and GPU lifecycle.
 
 A render target is an implementation option, not a promise that vanilla Screen rendering can be redirected into one without adaptation.
