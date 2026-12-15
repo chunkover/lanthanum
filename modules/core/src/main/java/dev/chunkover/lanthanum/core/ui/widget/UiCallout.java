@@ -8,6 +8,7 @@ import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiPoint;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiPathBuilder;
+import dev.chunkover.lanthanum.core.ui.UiElement;
 
 import java.util.List;
 import java.util.Objects;
@@ -21,8 +22,12 @@ import java.util.function.Consumer;
  * <p>The connector is emitted as custom indexed geometry, so it follows the
  * same backend-neutral rendering path as other custom visuals.</p>
  */
-public final class UiCallout extends UiPanel {
+public final class UiCallout extends UiElement {
     private final UiPoint anchor;
+    private final ColorRgba background;
+    private final ColorRgba borderColor;
+    private final double borderThickness;
+    private final double cornerRadius;
     private ColorRgba connectorColor;
     private double connectorThickness;
 
@@ -33,7 +38,7 @@ public final class UiCallout extends UiPanel {
         this.connectorColor = builder.connectorColor;
         this.connectorThickness = builder.connectorThickness;
         setBounds(builder.bounds);
-        setBorder(builder.borderColor, builder.borderThickness);
+
         setVisual(this::emitCallout);
         double innerWidth = Math.max(1.0, builder.bounds.width() - builder.padding * 2.0);
         double titleHeight = builder.title.isEmpty() ? 0.0 : builder.titleFontSize * 1.5;
