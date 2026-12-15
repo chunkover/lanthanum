@@ -53,7 +53,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Add Architectury common, Fabric, and NeoForge Gradle modules and loader entrypoints.
 - [ ] Validate Fabric and NeoForge renderer hooks independently.
 - [x] Connect immutable spatial surface snapshots to the Fabric submit adapter.\n- [x] Submit surface mesh triangles and rectangle UI primitives through Minecraft's deferred geometry collector.\n- [ ] Validate one world-anchored flat surface in-game on Minecraft 26.4.
-- [ ] Render a panel with text and one interactive control.
+- [x] Submit basic text commands through Minecraft's deferred text collector.\n- [ ] Render a panel with text and one interactive control.
 - [ ] Convert camera pointer ray to local UI coordinates.
 - [ ] Verify render/input alignment under translation, rotation, and scale.
 - [ ] Verify resource reload and world/client shutdown.
