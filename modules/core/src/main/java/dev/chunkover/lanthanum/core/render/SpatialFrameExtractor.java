@@ -2,6 +2,7 @@ package dev.chunkover.lanthanum.core.render;
 
 import dev.chunkover.lanthanum.core.math.Transform3;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.ui.render.UiRenderExtractor;
 import dev.chunkover.lanthanum.core.scene.SurfaceGeometry;
 import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
@@ -22,6 +23,7 @@ import java.util.Optional;
 public final class SpatialFrameExtractor {
     private final int segmentsU;
     private final int segmentsV;
+    private final UiRenderExtractor uiRenderExtractor = new UiRenderExtractor();
 
     public SpatialFrameExtractor() {
         this(16, 16);
@@ -96,8 +98,14 @@ public final class SpatialFrameExtractor {
             }
         }
 
+        Optional<SpatialUiSnapshot> ui = node.uiRoot().map(root -> new SpatialUiSnapshot(
+            root.bounds().width(),
+            root.bounds().height(),
+            uiRenderExtractor.extract(root)
+        ));
+
         return Optional.of(new SpatialSurfaceSnapshot(
-            node.id(), worldTransform, node.isInteractive(), vertices, indices
+            node.id(), worldTransform, node.isInteractive(), vertices, indices, ui
         ));
     }
 }
