@@ -36,6 +36,51 @@ public final class UiCalloutPlacement {
         }
     }
 
+    public record Request(
+        UiPoint anchor,
+        Size2 cardSize,
+        Side preferredSide,
+        double gap,
+        double margin
+    ) {
+        public Request {
+            Objects.requireNonNull(anchor, "anchor");
+            Objects.requireNonNull(cardSize, "cardSize");
+            Objects.requireNonNull(preferredSide, "preferredSide");
+            if (!Double.isFinite(anchor.x()) || !Double.isFinite(anchor.y())) {
+                throw new IllegalArgumentException("Anchor must be finite");
+            }
+            if (!Double.isFinite(gap) || gap < 0.0
+                || !Double.isFinite(margin) || margin < 0.0) {
+                throw new IllegalArgumentException("Gap and margin must be finite and non-negative");
+            }
+        }
+    }
+
+    /**
+     * Places callouts in input order. Every chosen card becomes an obstacle
+     * for later cards, while caller-supplied obstacles apply to the whole group.
+     */
+    public static List<Placement> placeAll(
+        List<Request> requests,
+        Bounds2 viewport,
+        List<Bounds2> occupied
+    ) {
+        Objects.requireNonNull(requests, "requests");
+        Objects.requireNonNull(viewport, "viewport");
+        Objects.requireNonNull(occupied, "occupied");
+        List<Request> input = List.copyOf(requests);
+        List<Bounds2> obstacles = new ArrayList<>(List.copyOf(occupied));
+        List<Placement> placements = new ArrayList<>(input.size());
+        for (Request request : input) {
+            Placement placement = place(request.anchor(), request.cardSize(), viewport,
+                obstacles, request.preferredSide(), request.gap(), request.margin());
+            placements.add(placement);
+            obstacles.add(placement.bounds());
+        }
+        return List.copyOf(placements);
+    }
+
     /**
      * Finds the least-obstructed card position. The viewport is a hard boundary;
      * occupied rectangles are soft obstacles and may still overlap if no free
@@ -111,7 +156,13 @@ public final class UiCalloutPlacement {
         return new Bounds2(x, y, x + value.width(), y + value.height());
     }
 
-    private static double intersectionArea(Bounds2 a, Bounds2 b) {\n        double width = Math.max(0.0, Math.min(a.maxX(), b.maxX()) - Math.max(a.minX(), b.minX()));\n        double height = Math.max(0.0, Math.min(a.maxY(), b.maxY()) - Math.max(a.minY(), b.minY()));\n        return width * height;\n    }\n\n    private static double distanceToAnchor(Bounds2 bounds, UiPoint anchor) {
+    private static double intersectionArea(Bounds2 a, Bounds2 b) {
+        double width = Math.max(0.0, Math.min(a.maxX(), b.maxX()) - Math.max(a.minX(), b.minX()));
+        double height = Math.max(0.0, Math.min(a.maxY(), b.maxY()) - Math.max(a.minY(), b.minY()));
+        return width * height;
+    }
+
+    private static double distanceToAnchor(Bounds2 bounds, UiPoint anchor) {
         double x = Math.max(bounds.minX(), Math.min(bounds.maxX(), anchor.x()));
         double y = Math.max(bounds.minY(), Math.min(bounds.maxY(), anchor.y()));
         return Math.hypot(anchor.x() - x, anchor.y() - y);
