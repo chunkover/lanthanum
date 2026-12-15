@@ -31,6 +31,8 @@ import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.ui.UiElement;
 import dev.chunkover.lanthanum.core.ui.layout.Size2;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
+import dev.chunkover.lanthanum.core.ui.render.CustomGeometryCommand;
+import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderExtractor;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderList;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
@@ -89,6 +91,8 @@ The Fabric adapter now exposes a shared client runtime through `LanthanumCommon.
 
 ### Components
 A component defines measurement, semantics, state, and optional render contribution. It may provide custom hit geometry.
+
+A custom visual can emit a `CustomGeometryCommand` containing `UiMeshVertex` values and triangle indices. Coordinates are absolute logical UI coordinates in the same space as the command bounds. This allows arbitrary filled silhouettes, diagrams, icons, callout shapes, connector segments, and tessellated curves without adding each shape as a built-in widget. The current Fabric path maps this mesh onto the spatial surface and applies one RGBA color to the whole mesh. Custom textures, per-vertex colors, shader/material callbacks, and native 3D renderer registration are not implemented yet. The custom visual must emit immutable data during extraction and must not call Minecraft or GPU APIs.
 
 ### Layout
 A layout implementation measures children and assigns local rectangles. It must be deterministic for identical inputs.
