@@ -69,10 +69,8 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 ## Phase 4 — Developer-facing API
 
 - [ ] Stable scene creation and attachment API.
-- [x] Shared loader-neutral custom UI renderer API (`UiCommandRenderer`, `UiRenderContext`, `UiRenderers`).
-- [x] Fabric adapter dispatches custom commands through the shared API.
-- [ ] NeoForge adapter dispatches custom commands through the same shared API.
-- [ ] Material/shader resource registration and capability negotiation.
+- [x] Initial Fabric custom UI command renderer SPI for third-party immutable command types.
+- [ ] Cross-loader custom renderer SPI and material/shader resource registration.
 - [ ] Surface/material capabilities and fallbacks.
 - [ ] API documentation and example mod.
 - [ ] Compatibility and migration policy.
