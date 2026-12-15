@@ -46,12 +46,14 @@ final class FabricSpatialRenderer {
                     transform.translation().y(),
                     transform.translation().z()
                 );
-                poseStack.mulPose(new Quaternionf(
+                Quaternionf rotation = new Quaternionf(
                     (float) transform.rotation().x(),
                     (float) transform.rotation().y(),
                     (float) transform.rotation().z(),
                     (float) transform.rotation().w()
-                ));
+                );
+                poseStack.last().pose().rotate(rotation);
+                poseStack.last().normal().rotate(rotation);
                 poseStack.scale(
                     (float) transform.scale().x(),
                     (float) transform.scale().y(),
