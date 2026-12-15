@@ -116,6 +116,24 @@ public final class UiCallout extends UiElement {
         return new Builder(bounds, anchor);
     }
 
+    /**
+     * Creates a callout whose card bounds are selected by the automatic placement solver.
+     * The returned builder can be styled exactly like a callout with explicit bounds.
+     */
+    public static Builder builder(
+        UiPoint anchor,
+        Size2 cardSize,
+        Bounds2 viewport,
+        List<Bounds2> occupied,
+        UiCalloutPlacement.Side preferredSide,
+        double gap,
+        double margin
+    ) {
+        UiCalloutPlacement.Placement placement = UiCalloutPlacement.place(
+            anchor, cardSize, viewport, occupied, preferredSide, gap, margin);
+        return new Builder(placement.bounds(), anchor);
+    }
+
     public static final class Builder {
         private final Bounds2 bounds;
         private final UiPoint anchor;
