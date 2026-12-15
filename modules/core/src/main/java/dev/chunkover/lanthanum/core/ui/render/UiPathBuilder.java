@@ -93,6 +93,54 @@ public final class UiPathBuilder {
             new Bounds2(minX, minY, maxX, maxY), vertices, indices, color);
     }
 
+    /** Tessellates and strokes a quadratic Bézier curve. */
+    public static CustomGeometryCommand strokeQuadraticBezier(long elementId, UiPoint start,
+            UiPoint control, UiPoint end, int segments, double thickness, ColorRgba color) {
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(control, "control");
+        Objects.requireNonNull(end, "end");
+        validateSegments(segments);
+        List<UiPoint> points = new ArrayList<>(segments + 1);
+        for (int i = 0; i <= segments; i++) {
+            double t = (double) i / segments;
+            double s = 1.0 - t;
+            points.add(new UiPoint(
+                s * s * start.x() + 2.0 * s * t * control.x() + t * t * end.x(),
+                s * s * start.y() + 2.0 * s * t * control.y() + t * t * end.y()
+            ));
+        }
+        return strokePolyline(elementId, points, thickness, color);
+    }
+
+    /** Tessellates and strokes a cubic Bézier curve. */
+    public static CustomGeometryCommand strokeCubicBezier(long elementId, UiPoint start,
+            UiPoint control1, UiPoint control2, UiPoint end, int segments,
+            double thickness, ColorRgba color) {
+        Objects.requireNonNull(start, "start");
+        Objects.requireNonNull(control1, "control1");
+        Objects.requireNonNull(control2, "control2");
+        Objects.requireNonNull(end, "end");
+        validateSegments(segments);
+        List<UiPoint> points = new ArrayList<>(segments + 1);
+        for (int i = 0; i <= segments; i++) {
+            double t = (double) i / segments;
+            double s = 1.0 - t;
+            points.add(new UiPoint(
+                s * s * s * start.x() + 3.0 * s * s * t * control1.x()
+                    + 3.0 * s * t * t * control2.x() + t * t * t * end.x(),
+                s * s * s * start.y() + 3.0 * s * s * t * control1.y()
+                    + 3.0 * s * t * t * control2.y() + t * t * t * end.y()
+            ));
+        }
+        return strokePolyline(elementId, points, thickness, color);
+    }
+
+    private static void validateSegments(int segments) {
+        if (segments < 1 || segments > 1024) {
+            throw new IllegalArgumentException("Curve segments must be within [1, 1024]");
+        }
+    }
+
     private static double[] normal(UiPoint from, UiPoint to) {
         double dx = to.x() - from.x();
         double dy = to.y() - from.y();
