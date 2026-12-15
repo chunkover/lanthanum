@@ -32,8 +32,11 @@ public final class UiCallout extends UiElement {
     private double connectorThickness;
 
     private UiCallout(Builder builder) {
-        super(new Size2(builder.bounds.width(), builder.bounds.height()),
-            builder.background, builder.cornerRadius);
+        setPreferredSize(new Size2(builder.bounds.width(), builder.bounds.height()));
+        this.background = builder.background;
+        this.borderColor = builder.borderColor;
+        this.borderThickness = builder.borderThickness;
+        this.cornerRadius = builder.cornerRadius;
         this.anchor = builder.anchor;
         this.connectorColor = builder.connectorColor;
         this.connectorThickness = builder.connectorThickness;
@@ -85,10 +88,10 @@ public final class UiCallout extends UiElement {
             output.accept(UiPathBuilder.strokePolyline(elementId,
                 List.of(anchor, edge), connectorThickness, connectorColor));
         }
-        output.accept(new FillRectCommand(elementId, bounds, background(), cornerRadius()));
-        if (borderThickness() > 0.0 && borderColor().alpha() > 0.0) {
-            output.accept(new StrokeRectCommand(elementId, bounds, borderColor(),
-                borderThickness(), cornerRadius()));
+        output.accept(new FillRectCommand(elementId, bounds, background, cornerRadius));
+        if (borderThickness > 0.0 && borderColor.alpha() > 0.0) {
+            output.accept(new StrokeRectCommand(elementId, bounds, borderColor,
+                borderThickness, cornerRadius));
         }
     }
 
