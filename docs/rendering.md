@@ -40,6 +40,14 @@ The Fabric client entrypoint registers two lifecycle hooks:
 
 The diagnostic is a small, opaque, camera-relative quad placed in front of the current view. It uses Minecraft's built-in `RenderTypes.debugQuads()` pipeline and the deferred submit path; it does not issue immediate GPU calls. This is the first visible geometry smoke test, not yet a Lanthanum scene: it is not world-anchored, does not consume `UiRenderList`, and has no input handling or user-facing API. The next step is to replace this hard-coded diagnostic with an immutable frame snapshot containing scene transforms and backend-neutral UI draw commands.
 
+## Immutable spatial frame extraction
+
+The core now provides `SpatialFrameExtractor`, which traverses available runtime instances and captures visible surface geometry into an immutable `SpatialFrameSnapshot`. Each `SpatialSurfaceSnapshot` contains a node identifier, the resolved world transform, interactivity metadata, local-space vertices with normalized UVs, and triangle indices. No live scene node or custom geometry object is retained in the snapshot.
+
+The default tessellation is 16 × 16 segments per surface and can be configured per extractor (1–256 segments per axis). A custom `SurfaceGeometry` is renderable through this generic path only when its `pointAt(u, v)` method supplies a complete parameterization. Geometry that is hit-testable but does not expose points is deliberately omitted from rendering. This keeps input-only shapes valid without inventing a visual mesh.
+
+Tessellation currently runs during extraction on the runtime's owning thread. The resulting values are safe to hand to a platform submission phase. This is a geometry snapshot foundation only: UI draw commands are not yet associated with spatial nodes, and the Fabric diagnostic quad has not yet been replaced by these snapshots.
+
 ## Surface rendering
 
 Surface UI uses 2D logical coordinates. A renderer can rasterize the UI into a texture/render target and map that texture onto a 3D mesh.
