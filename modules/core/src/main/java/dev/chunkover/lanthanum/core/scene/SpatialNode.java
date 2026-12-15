@@ -90,7 +90,14 @@ public final class SpatialNode {
     /** Associates a backend-neutral retained UI tree with this spatial surface. */
     public SpatialNode setUiRoot(UiElement uiRoot) {
         ensureAlive();
-        this.uiRoot = Objects.requireNonNull(uiRoot, "uiRoot");
+        Objects.requireNonNull(uiRoot, "uiRoot");
+        if (uiRoot.isDisposed()) {
+            throw new IllegalArgumentException("UI root has been disposed");
+        }
+        if (uiRoot.parent() != null) {
+            throw new IllegalArgumentException("Spatial UI root must not have a parent");
+        }
+        this.uiRoot = uiRoot;
         return this;
     }
 
