@@ -32,7 +32,10 @@ import dev.chunkover.lanthanum.core.ui.UiElement;
 import dev.chunkover.lanthanum.core.ui.layout.Size2;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
 import dev.chunkover.lanthanum.core.ui.render.CustomGeometryCommand;
+import dev.chunkover.lanthanum.core.ui.render.UiMeshBuilder;
 import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
+import dev.chunkover.lanthanum.core.ui.render.UiPathBuilder;
+import dev.chunkover.lanthanum.core.ui.render.UiPoint;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderExtractor;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderList;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
@@ -71,7 +74,7 @@ public final class ExampleUi {
 
 A `SpatialNode` may associate one retained UI root with its surface using `setUiRoot(uiRoot)`. This is a non-owning association: the scene node does not close or otherwise manage the UI tree. During `SpatialFrameExtractor.extract(runtime)`, the extractor copies its logical dimensions and immutable `UiRenderList` into the surface's `SpatialUiSnapshot`. UI coordinates map to normalized surface UVs. The core also provides `SpatialUiRouter` to map a scene ray hit to a registered UI root. Registration requires root bounds to begin at (0, 0) and match the logical width/height. `SpatialNode.setSurfaceBounds` installs a flat local-Z=0 surface; `setSurfaceGeometry` accepts a custom `SurfaceGeometry` that returns a local hit point and normalized UV coordinates. The renderer's surface parameterization must use the same UV convention.
 
-The Fabric adapter now exposes a shared client runtime through `LanthanumCommon.clientRuntime()`. Call it on the client thread, create a `SpatialInstance` with a placement strategy, then configure its scene root with a surface and optional UI root. The Fabric submit phase consumes immutable snapshots from this runtime and currently renders surface meshes plus filled/stroked rectangles through a prototype debug-quad material; text, image resources, input, and production material support are still pending. A click callback must not assume server authority; gameplay-changing requests still require server validation.
+The Fabric adapter exposes a shared client runtime through `LanthanumCommon.clientRuntime()`. Call it on the client thread, create a `SpatialInstance` with a placement strategy, then configure its scene root with a surface and optional UI root. The Fabric submit phase consumes immutable snapshots from this runtime and currently renders surface meshes, filled/stroked rectangles, custom triangle meshes, and basic text through prototype deferred render paths. Image resources, production materials, input integration, and in-game validation remain outstanding. A click callback must not assume server authority; gameplay-changing requests still require server validation.
 
 ## Public API categories
 
@@ -90,23 +93,31 @@ The Fabric adapter now exposes a shared client runtime through `LanthanumCommon.
 ## Extension points
 
 ### Components
+
 A component defines measurement, semantics, state, and optional render contribution. It may provide custom hit geometry.
 
-A custom visual can emit a `CustomGeometryCommand` containing `UiMeshVertex` values and triangle indices. `UiMeshBuilder` is provided to assemble indexed triangle lists without manually managing mutable index arrays. Vertex positions are absolute logical UI coordinates; each vertex also carries normalized UV coordinates and an optional RGBA color (falling back to the command color when absent). This allows arbitrary filled silhouettes, gradients, diagrams, icons, callout shapes, connector segments, and tessellated curves without adding each shape as a built-in widget. The Fabric path maps the mesh onto the spatial surface and submits per-vertex colors. UV texture sampling, shader/material callbacks, and native 3D renderer registration are not implemented yet. The custom visual must emit immutable data during extraction and must not call Minecraft or GPU APIs.
+A custom visual can emit a `CustomGeometryCommand` containing `UiMeshVertex` values and triangle indices. `UiMeshBuilder` assembles indexed triangle lists. `UiPathBuilder.strokePolyline(...)` tessellates an arbitrary logical 2D polyline into an immutable triangle mesh with constant width, miter joins, and bounded miter length. The path uses butt end caps; rounded caps can be composed from additional geometry. Positions are absolute logical UI coordinates. Mesh vertices also carry normalized UV coordinates and optional RGBA color (falling back to the command color when absent). This supports custom silhouettes, line art, diagrams, connector segments, callout outlines, and tessellated curves without requiring a built-in widget for each shape.
+
+The Fabric adapter maps mesh positions onto the spatial surface and submits per-vertex colors. UV texture sampling, shader/material callbacks, and native 3D renderer registration are not implemented yet. Custom visuals must emit immutable data during extraction and must not call Minecraft or GPU APIs.
 
 ### Layout
+
 A layout implementation measures children and assigns local rectangles. It must be deterministic for identical inputs.
 
 ### Surface mapping
+
 A custom surface defines mapping from logical 2D coordinates to 3D geometry and inverse ray intersection. Visual and input mappings must be paired.
 
 ### Renderer/material
+
 A renderer emits backend-neutral render items. A material declares capabilities and resource requirements. Platform-specific GPU objects remain private.
 
 ### Placement
+
 A placement strategy maps a scene's local transform into world space each update. It must be deterministic and avoid world access from render submission callbacks.
 
 ### Input source
+
 An input adapter converts platform input into pointer rays and key/text events. Optional sources are capability-gated.
 
 ## Compatibility contract
