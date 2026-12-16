@@ -2,6 +2,7 @@ package dev.chunkover.lanthanum.api.client.render;
 
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.ShaderSourcePreprocessor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -54,32 +55,8 @@ public final class ShaderSourceResolver {
             sourceId,
             descriptor.stage(),
             descriptor.entryPoint(),
-            injectDefines(source, descriptor)
+            ShaderSourcePreprocessor.injectDefines(source, descriptor.defines())
         );
-    }
-
-    private static String injectDefines(String source, ShaderDescriptor descriptor) {
-        if (descriptor.defines().isEmpty()) return source;
-
-        StringBuilder block = new StringBuilder();
-        descriptor.defines().forEach((name, value) -> {
-            if (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
-                throw new IllegalArgumentException(
-                    "Shader define value must be a single line: " + name
-                );
-            }
-            block.append("#define ").append(name);
-            if (!value.isEmpty()) block.append(' ').append(value);
-            block.append('\n');
-        });
-
-        if (source.startsWith("#version")) {
-            int lineEnd = source.indexOf('\n');
-            if (lineEnd < 0) return source + "\n" + block;
-            return source.substring(0, lineEnd + 1) + block
-                + source.substring(lineEnd + 1);
-        }
-        return block + source;
     }
 
     private static String stripBom(String source) {

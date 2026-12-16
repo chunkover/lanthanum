@@ -285,3 +285,11 @@ be passed into the target Minecraft shader/pipeline registration mechanism or
 a custom backend compiler. Compilation, reflection, and native pipeline cache
 ownership remain with that integration; the resolver does not silently assume
 that every shader stage or source language is accepted by every driver.
+
+
+Define expansion is implemented in the backend-neutral
+`ShaderSourcePreprocessor` core utility and covered by unit tests. It handles
+leading whitespace/comments before a GLSL `#version` directive, preserves
+caller-specified define order, and rejects multiline values. It is explicitly
+a GLSL-like textual preprocessing helper, not a universal source-language
+transformer; non-GLSL backends should bypass it.
