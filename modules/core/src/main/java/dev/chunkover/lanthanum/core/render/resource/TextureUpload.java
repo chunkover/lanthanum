@@ -69,6 +69,30 @@ public final class TextureUpload {
     public TextureFormat format() { return format; }
     public int rowStrideBytes() { return rowStrideBytes; }
 
+    /**
+     * Validates this transfer against the declaration before native upload.
+     */
+    public void validateAgainst(TextureDescriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        if (!texture.equals(descriptor.id())) {
+            throw new IllegalArgumentException("Upload target does not match texture descriptor");
+        }
+        if (format != descriptor.format()) {
+            throw new IllegalArgumentException("Upload format does not match texture descriptor");
+        }
+        int mipLevels = descriptor.mipmapped()
+            ? 32 - Integer.numberOfLeadingZeros(Math.max(descriptor.width(), descriptor.height()))
+            : 1;
+        if (mipLevel >= mipLevels) {
+            throw new IllegalArgumentException("Mip level is outside the declared texture");
+        }
+        int mipWidth = Math.max(1, descriptor.width() >> mipLevel);
+        int mipHeight = Math.max(1, descriptor.height() >> mipLevel);
+        if ((long) x + width > mipWidth || (long) y + height > mipHeight) {
+            throw new IllegalArgumentException("Upload rectangle exceeds the selected mip level");
+        }
+    }
+
     /** Returns an independent read-only view over the immutable upload bytes. */
     public ByteBuffer pixelBytes() {
         return ByteBuffer.wrap(pixelBytes).asReadOnlyBuffer();

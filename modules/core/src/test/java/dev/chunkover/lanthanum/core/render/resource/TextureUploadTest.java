@@ -37,6 +37,30 @@ class TextureUploadTest {
     }
 
     @Test
+    void validatesUploadAgainstTextureAndMipDimensions() {
+        TextureDescriptor descriptor = new TextureDescriptor(
+            RenderResourceId.parse("example:color"), 8, 4, TextureFormat.RGBA8,
+            TextureSampling.LINEAR_CLAMP, true
+        );
+        TextureUpload valid = new TextureUpload(
+            descriptor.id(), 1, 0, 0, 4, 2, TextureFormat.RGBA8, 16,
+            ByteBuffer.wrap(new byte[32])
+        );
+        assertDoesNotThrow(() -> valid.validateAgainst(descriptor));
+
+        TextureUpload outsideMip = new TextureUpload(
+            descriptor.id(), 1, 3, 0, 2, 1, TextureFormat.RGBA8, 8,
+            ByteBuffer.wrap(new byte[8])
+        );
+        TextureUpload wrongFormat = new TextureUpload(
+            descriptor.id(), 0, 0, 0, 1, 1, TextureFormat.R8, 1,
+            ByteBuffer.wrap(new byte[1])
+        );
+        assertThrows(IllegalArgumentException.class, () -> outsideMip.validateAgainst(descriptor));
+        assertThrows(IllegalArgumentException.class, () -> wrongFormat.validateAgainst(descriptor));
+    }
+
+    @Test
     void rejectsMalformedRangesAndByteLayouts() {
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> new TextureUpload(
