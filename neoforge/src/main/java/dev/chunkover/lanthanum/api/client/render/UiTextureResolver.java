@@ -1,6 +1,6 @@
 package dev.chunkover.lanthanum.api.client.render;
 
-import net.minecraft.client.texture.TextureWithSampler;
+import net.minecraft.client.texture.TextureHandle;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
@@ -25,7 +25,7 @@ public final class UiTextureResolver {
      * <p>If the resource is not available, Minecraft supplies its missing texture.
      * This method does not transfer ownership of the returned handle.</p>
      */
-    public static TextureWithSampler resolve(RenderResourceId resourceId) {
+    public static TextureHandle resolve(RenderResourceId resourceId) {
         Objects.requireNonNull(resourceId, "resourceId");
         Identifier identifier = Identifier.fromNamespaceAndPath(
             resourceId.namespace(), resourceId.path()
@@ -34,7 +34,7 @@ public final class UiTextureResolver {
     }
 
     /** Convenience overload for namespace:path identifiers. */
-    public static TextureWithSampler resolve(String resourceId) {
+    public static TextureHandle resolve(String resourceId) {
         return resolve(RenderResourceId.parse(resourceId));
     }
 }
