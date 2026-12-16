@@ -129,7 +129,7 @@ class RenderResourceStoreTest {
             this.retired = retired;
         }
 
-        @Override public void close() {
+        @Override public void close() throws Exception {
             retired.add(id);
         }
     }
