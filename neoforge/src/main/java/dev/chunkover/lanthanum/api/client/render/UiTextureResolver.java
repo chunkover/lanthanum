@@ -1,6 +1,6 @@
 package dev.chunkover.lanthanum.api.client.render;
 
-import com.mojang.blaze3d.textures.TextureWithSampler;
+import net.minecraft.client.texture.TextureWithSampler;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.Identifier;
