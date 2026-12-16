@@ -1,0 +1,65 @@
+package dev.chunkover.lanthanum.api.client.render;
+
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceStore;
+import dev.chunkover.lanthanum.core.render.resource.TextureDescriptor;
+
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Loader-owned realization store for texture declarations in a resource catalog.
+ *
+ * <p>Non-texture declarations are intentionally left to their own backend
+ * realizers. This adapter filters a stable catalog snapshot without changing
+ * its revision, then delegates transactional replacement and retirement to
+ * {@link RenderResourceStore}. All operations that allocate or retire native
+ * textures must run on Minecraft's render thread.</p>
+ */
+public final class GpuTextureResourceStore implements AutoCloseable {
+    private final RenderResourceStore<GpuTextureResource> resources =
+        new RenderResourceStore<>(GpuTextureResourceStore::realize);
+
+    /**
+     * Reconciles only {@link TextureDescriptor} entries from the supplied
+     * catalog snapshot. Shader, pipeline, and material descriptors are ignored.
+     */
+    public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
+        Objects.requireNonNull(snapshot, "snapshot");
+        List<RenderResourceDescriptor> textures = snapshot.descriptors().stream()
+            .filter(TextureDescriptor.class::isInstance)
+            .toList();
+        return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), textures));
+    }
+
+    /** Returns the realized texture for an ID, if the current snapshot contains it. */
+    public Optional<GpuTextureResource> find(RenderResourceId id) {
+        return resources.find(Objects.requireNonNull(id, "id"));
+    }
+
+    public int size() {
+        return resources.size();
+    }
+
+    /** Revision of the last successfully reconciled texture snapshot. */
+    public long revision() {
+        return resources.revision();
+    }
+
+    @Override
+    public void close() {
+        resources.close();
+    }
+
+    private static GpuTextureResource realize(RenderResourceDescriptor descriptor) {
+        if (!(descriptor instanceof TextureDescriptor texture)) {
+            throw new IllegalArgumentException(
+                "GpuTextureResourceStore only realizes TextureDescriptor: " + descriptor.id()
+            );
+        }
+        return GpuTextureResource.create(texture);
+    }
+}
