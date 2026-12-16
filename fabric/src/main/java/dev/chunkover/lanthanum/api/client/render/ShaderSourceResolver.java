@@ -63,20 +63,19 @@ public final class ShaderSourceResolver {
 
         StringBuilder block = new StringBuilder();
         descriptor.defines().forEach((name, value) -> {
-            if (value.indexOf('\\n') >= 0 || value.indexOf('\\r') >= 0) {
+            if (value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
                 throw new IllegalArgumentException(
                     "Shader define value must be a single line: " + name
                 );
             }
             block.append("#define ").append(name);
             if (!value.isEmpty()) block.append(' ').append(value);
-            block.append('\\n');
+            block.append('\n');
         });
 
-        int versionStart = source.startsWith("#version") ? 0 : -1;
-        if (versionStart >= 0) {
-            int lineEnd = source.indexOf('\\n', versionStart);
-            if (lineEnd < 0) return source + "\\n" + block;
+        if (source.startsWith("#version")) {
+            int lineEnd = source.indexOf('\n');
+            if (lineEnd < 0) return source + "\n" + block;
             return source.substring(0, lineEnd + 1) + block
                 + source.substring(lineEnd + 1);
         }
@@ -84,7 +83,7 @@ public final class ShaderSourceResolver {
     }
 
     private static String stripBom(String source) {
-        return source.startsWith("\\uFEFF") ? source.substring(1) : source;
+        return source.startsWith("\uFEFF") ? source.substring(1) : source;
     }
 
     /** Immutable source prepared for a backend-specific compilation path. */
