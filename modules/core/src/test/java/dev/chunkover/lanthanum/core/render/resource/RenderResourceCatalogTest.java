@@ -32,7 +32,8 @@ class RenderResourceCatalogTest {
         registration.close();
         registration.close();
 
-        assertSame(replacement, catalog.register(replacement).find(replacement.id()).orElseThrow());
+        catalog.register(replacement);
+        assertSame(replacement, catalog.find(replacement.id()).orElseThrow());
     }
 
     @Test
