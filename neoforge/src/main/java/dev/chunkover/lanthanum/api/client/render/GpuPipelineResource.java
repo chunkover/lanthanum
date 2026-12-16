@@ -3,7 +3,7 @@ package dev.chunkover.lanthanum.api.client.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
 import com.mojang.renderpearl.api.pipeline.RenderPassLayout;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 
 import java.util.Objects;
