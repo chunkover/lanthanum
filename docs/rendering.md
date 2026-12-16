@@ -52,6 +52,14 @@ The Fabric client entrypoint registers extraction and submit hooks. The NeoForge
 
 Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the captured triangle mesh. Text commands are submitted through Minecraft's deferred text collector with logical font sizing, ARGB color, and start/center/end alignment. Text is currently placed on a tangent-aligned planar approximation at its starting UV. Image commands are extracted with typed resource IDs and atlas regions, but are not sampled by the built-in Fabric renderer. Custom renderer implementations can resolve their texture via `UiTextureResolver` during submit and use the returned texture view/sampler in a compatible deferred pipeline. Glyph-by-glyph curvature, clipping, rich formatting, real material selection, pointer input integration, and in-game validation remain outstanding.
 
+
+
+## Loader-owned GPU textures
+
+Fabric and NeoForge expose the same loader-local `GpuTextureResource` API. `create(TextureDescriptor)` allocates a Minecraft 26.4 `GpuTexture`, its full-range `GpuTextureView`, and a matching `GpuSampler`; `upload(TextureUpload)` validates the transfer against the descriptor, packs padded rows into the tightly packed byte layout expected by `CommandEncoder.writeToTexture`, submits the transfer, and `close()` retires sampler, view, and texture in dependency order. All allocation, upload, access, and disposal calls require Minecraft's render thread. This resource is owned by the caller and is distinct from Minecraft-owned handles returned by `UiTextureResolver`.
+
+The current native adapter maps R8, RGBA8, RGBA16_FLOAT, and DEPTH32_FLOAT to Minecraft's corresponding texel formats. Minecraft 26.4 exposes only clamp-to-edge and repeat address modes in its sampler API; mirrored-repeat is rejected explicitly. Mip levels are allocated but not generated automatically: callers must upload each desired mip level. Render-target color texture usage, automatic mip generation, GPU fence-based deferred retirement, and wiring these handles into built-in image/material draws remain subsequent integration work.
+
 ## Surface rendering
 
 Surface UI uses 2D logical coordinates. A renderer can rasterize the UI into a texture/render target and map that texture onto a 3D mesh.
