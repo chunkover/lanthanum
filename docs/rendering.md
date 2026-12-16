@@ -54,11 +54,9 @@ Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the cap
 
 
 
-## Loader-owned GPU textures
+## Native GPU resource integration
 
-Fabric and NeoForge expose the same loader-local `GpuTextureResource` API. `create(TextureDescriptor)` allocates a Minecraft 26.4 `GpuTexture`, its full-range `GpuTextureView`, and a matching `GpuSampler`; `upload(TextureUpload)` validates the transfer against the descriptor, packs padded rows into the tightly packed byte layout expected by `CommandEncoder.writeToTexture`, queues the transfer on Minecraft's shared command encoder for the normal frame submission, and `close()` retires sampler, view, and texture in dependency order. All allocation, upload, access, and disposal calls require Minecraft's render thread. This resource is owned by the caller and is distinct from Minecraft-owned handles returned by `UiTextureResolver`.
-
-The current native adapter maps R8, RGBA8, RGBA16_FLOAT, and DEPTH32_FLOAT to Minecraft's corresponding texel formats. Minecraft 26.4 exposes only clamp-to-edge and repeat address modes in its sampler API; mirrored-repeat is rejected explicitly. Mip levels are allocated but not generated automatically: callers must upload each desired mip level. Render-target color texture usage, automatic mip generation, GPU fence-based deferred retirement, and wiring these handles into built-in image/material draws remain subsequent integration work.
+The core resource declarations, immutable upload payloads, catalog snapshots, validation, and transactional backend store are implemented. Native texture allocation and upload are not yet exposed as a public loader API: the initial Minecraft 26.4 wrapper depended on GPU classes that are absent from the actual Fabric and NeoForge compile classpaths. That wrapper was removed rather than leaving a non-building API or claiming unsupported integration. The next implementation step is to bind the core resource lifecycle to the exact GPU/pipeline surface exposed by the target loader artifacts, then add sampling and safe retirement after frame submission.
 
 ## Surface rendering
 
