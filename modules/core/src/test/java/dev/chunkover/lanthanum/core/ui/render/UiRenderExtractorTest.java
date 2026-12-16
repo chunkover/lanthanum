@@ -110,7 +110,7 @@ class UiRenderExtractorTest {
         UiRenderList list = extractor.extract(root);
         assertEquals(1, list.size());
         ImageCommand command = assertInstanceOf(ImageCommand.class, list.commands().get(0));
-        assertEquals("lanthanum:textures/example.png", command.resourceId());
+        assertEquals(dev.chunkover.lanthanum.core.render.resource.RenderResourceId.parse("lanthanum:textures/example.png"), command.resourceId());
         assertEquals(new Bounds2(5, 5, 37, 37), command.bounds());
         root.close();
     }
