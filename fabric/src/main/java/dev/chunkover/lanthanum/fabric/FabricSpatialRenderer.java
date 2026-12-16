@@ -15,7 +15,7 @@ import dev.chunkover.lanthanum.core.ui.render.StrokeRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
 import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 import dev.chunkover.lanthanum.core.ui.render.UiRenderCommand;
-import dev.chunkover.lanthanum.fabric.api.FabricUiRenderers;
+import dev.chunkover.lanthanum.api.client.render.UiRenderers;
 import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -110,7 +110,7 @@ final class FabricSpatialRenderer {
                 || command instanceof TextCommand) {
                 continue;
             }
-            FabricUiRenderers.submit(command, surface, ui, poseStack, collector);
+            UiRenderers.submit(command, surface, ui, poseStack, collector);
         }
     }
 
