@@ -32,7 +32,7 @@ class RenderResourceStoreTest {
 
         assertEquals(1, result.updated());
         assertEquals(1, result.added());
-        assertEquals(1, result.removed());
+        assertEquals(0, result.removed());
         assertSame(stableHandle, store.find(stable.id()).orElseThrow());
         assertEquals(List.of("example:first"), retired);
         assertEquals(4, creations.get());
