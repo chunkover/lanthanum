@@ -148,11 +148,31 @@ public final class GpuTextureResource implements AutoCloseable {
         );
     }
 
+    /**
+     * Schedules this allocation for retirement after all commands already
+     * recorded in Minecraft's current device encoder have completed.
+     *
+     * <p>The handle becomes unusable immediately. Native objects are closed
+     * later by {@link #collectRetiredResources()} after its GPU fence signals.</p>
+     */
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();
         if (closed) return;
+        GpuResourceRetirementQueue.retire(this::closeNative);
         closed = true;
+    }
+
+    /**
+     * Polls pending GPU retirements. Loader frame-extraction hooks call this
+     * once per frame; applications normally do not need to call it.
+     */
+    public static void collectRetiredResources() {
+        RenderSystem.assertOnRenderThread();
+        GpuResourceRetirementQueue.collect();
+    }
+
+    private void closeNative() {
         RuntimeException failure = null;
         failure = closeCollecting(sampler, failure);
         failure = closeCollecting(textureView, failure);

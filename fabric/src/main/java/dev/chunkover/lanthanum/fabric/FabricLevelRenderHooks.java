@@ -1,6 +1,7 @@
 package dev.chunkover.lanthanum.fabric;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import dev.chunkover.lanthanum.api.client.render.GpuTextureResource;
 import dev.chunkover.lanthanum.LanthanumCommon;
 import dev.chunkover.lanthanum.core.math.Quaternion;
 import dev.chunkover.lanthanum.core.math.Transform3;
@@ -38,6 +39,7 @@ final class FabricLevelRenderHooks {
     }
 
     private static void onEndExtraction(LevelExtractionContext context) {
+        GpuTextureResource.collectRetiredResources();
         var camera = context.camera();
         if (camera == null || !camera.isInitialized()) {
             latestFrame = new SpatialFrameSnapshot(java.util.List.of());
