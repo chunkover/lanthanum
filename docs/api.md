@@ -85,6 +85,7 @@ The Fabric adapter exposes a shared client runtime through `LanthanumCommon.clie
 - Custom component and layout registration.
 - Custom surface mapping and hit testing.
 - Custom renderer/material registration.
+- Stable resource identifiers and immutable texture requirements.
 - Placement policies.
 - Input/event subscriptions.
 - Capability discovery and diagnostics.
@@ -125,9 +126,9 @@ A layout implementation measures children and assigns local rectangles. It must 
 
 A custom surface defines mapping from logical 2D coordinates to 3D geometry and inverse ray intersection. Visual and input mappings must be paired.
 
-### Renderer/material
+### Renderer/material and resources
 
-A renderer emits backend-neutral render items. A material declares capabilities and resource requirements. Platform-specific GPU objects remain private.
+A renderer emits backend-neutral render items. A material declares capabilities and resource requirements. The core resource package provides `RenderResourceId` for stable namespaced identity, `TextureDescriptor` for immutable texture requirements, `TextureFormat` for requested storage, and `TextureSampling` for sampler policy. These types deliberately contain no Minecraft resource classes, native GPU handles, or mutable allocation state. Platform-specific GPU objects remain private to the loader adapter, which resolves descriptors and owns upload, reload, synchronization, and retirement. Descriptor acceptance does not imply that a particular format or size is supported on every device; adapters must report unsupported capabilities explicitly.
 
 ### Placement
 

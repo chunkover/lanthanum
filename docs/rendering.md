@@ -10,7 +10,7 @@ Minecraft's renderer has changed substantially across recent releases, including
 
 The core has a backend-neutral UI draw-command layer. `UiRenderExtractor` walks the retained tree parent-first and emits an immutable `UiRenderList`. `UiVisual` is the custom component escape hatch. In addition to built-in rectangle, text, and image commands, custom visuals can emit `CustomGeometryCommand`: an immutable indexed triangle mesh in absolute logical UI coordinates. Commands describe intent and never issue graphics calls.
 
-`UiMeshBuilder` assembles arbitrary indexed triangles. `UiPathBuilder.strokePolyline` converts a logical polyline into a triangle mesh, including constant-width segment geometry and bounded miter joins. Quadratic and cubic Bézier helpers provide bounded sampling into the same tessellator. It is a convenience tessellator, not a restriction on the custom drawing model: a visual can still emit any valid indexed triangle mesh. Mesh vertices carry normalized UV coordinates and optional per-vertex RGBA colors. The current Fabric adapter uses per-vertex colors but does not yet sample textures from the UV attributes.
+`UiMeshBuilder` assembles arbitrary indexed triangles. `UiPathBuilder.strokePolyline` converts a logical polyline into a triangle mesh, including constant-width segment geometry and bounded miter joins. Quadratic and cubic Bézier helpers provide bounded sampling into the same tessellator. It is a convenience tessellator, not a restriction on the custom drawing model: a visual can still emit any valid indexed triangle mesh. Mesh vertices carry normalized UV coordinates and optional per-vertex RGBA colors. The current Fabric adapter uses per-vertex colors but does not yet sample textures from the UV attributes. The core now defines `RenderResourceId`, `TextureDescriptor`, `TextureFormat`, and `TextureSampling` as backend-neutral resource requirements. These describe identity, dimensions, storage format, sampling, and mipmap intent only; they do not allocate, upload, or own a texture.
 
 There are deliberately no built-in semantic presentation components such as callouts, annotations, charts, diagrams, or dashboards in the rendering architecture. Such presentations belong to consuming mods. The framework must not make any desired visual impossible merely because it is absent from a primitive catalog.
 
@@ -26,7 +26,7 @@ A platform frame snapshot may additionally contain:
 - transforms and opacity;
 - resource handles rather than raw GPU objects.
 
-The platform adapter translates this snapshot into the target renderer's supported render-state and submission model.
+The platform adapter translates this snapshot into the target renderer's supported render-state and submission model. Resource references use stable `RenderResourceId` values and immutable descriptors; they never carry native GPU objects across extraction.
 
 ## Minecraft 26.4 / Fabric lifecycle
 
@@ -72,6 +72,8 @@ Native spatial content contributes 3D primitives or meshes with material and int
 The API must permit arbitrary developer-defined geometry and materials. Built-in geometry is only a convenience layer; no primitive catalog may define the upper bound of possible content.
 
 ## Materials and effects
+
+Texture resource descriptors are now represented in the core independently of Minecraft resource classes and GPU handles. A loader adapter is responsible for resolving a descriptor, checking device limits and format support, performing uploads, handling resource reloads, and retiring native allocations only after submitted work is complete. A missing or unsupported resource must be surfaced as a capability/resource failure rather than silently substituted.
 
 Planned material capabilities:
 - opaque and alpha-blended surfaces;

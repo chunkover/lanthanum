@@ -45,7 +45,9 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Immutable render command extraction and custom visual extension point.
 - [x] Backend-neutral custom indexed triangle mesh command as one optional geometry path.
 - [ ] General custom render-command contract with loader-specific renderer registration for arbitrary rendering operations.
-- [ ] Texture/sampler and render-target resource lifecycle.
+- [x] Backend-neutral texture identity, format, dimensions, mipmap intent, and sampler descriptors.
+- [ ] Loader-owned texture allocation, upload, reload, synchronization, and retirement lifecycle.
+- [ ] Render-target resource lifecycle.
 - [ ] Custom shader/material and pipeline registration.
 - [ ] Clipping, depth, stencil, blend, and compositing controls.
 - [ ] Native 3D/custom render-pass submission for spatial content.
