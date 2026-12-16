@@ -186,3 +186,37 @@ reflection and not a limit on custom rendering. Applications with custom
 layouts, custom value encodings, multiple blocks, or backend-specific bindings
 can continue to use `GpuBufferResource`, `GpuRenderPass.nativePass()`, and the
 native RenderPearl APIs directly.
+
+
+## Resolving and binding a material
+
+When an application already owns its pipeline and texture resource stores, it
+can resolve a material declaration into a non-owning binding object. Resolution
+checks the pipeline identity, sampled texture availability, and packed uniform
+layout before the material is used in a render pass:
+
+```java
+GpuMaterialResource materialBinding = GpuMaterialResource.resolve(
+    materialDescriptor,
+    pipelineResource,
+    textureResourceStore,
+    materialUniformBlock,
+    "LanthanumMaterial"
+);
+
+// During a compatible live pass:
+materialBinding.bind(pass);
+```
+
+The material binding object owns none of its dependencies. The application
+must keep the pipeline, texture resources, and uniform block alive for as long
+as the binding may be used. Re-resolve after replacing those resources or
+changing the material's texture dependencies or parameter layout. Updating
+uniform values with an unchanged layout can be done through
+`GpuMaterialUniformBlock.update`.
+
+This helper binds the pipeline and the material's named sampled textures,
+then binds the parameter uniform block. It does not create a render pass,
+choose render targets, infer shader interfaces, or limit custom rendering.
+Native commands and custom resource arrangements remain available through
+`GpuRenderPass.nativePass()` and the underlying RenderPearl API.
