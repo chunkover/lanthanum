@@ -46,4 +46,5 @@ The core module has no Minecraft or loader dependency. That is intentional: geom
 
 ## License
 
-The project license has not yet been selected. Until a license is added, do not assume the source is available for unrestricted reuse.
+Shandy is licensed under the [Apache License, Version 2.0](LICENSE).
+See [NOTICE](NOTICE) for attribution notices.
