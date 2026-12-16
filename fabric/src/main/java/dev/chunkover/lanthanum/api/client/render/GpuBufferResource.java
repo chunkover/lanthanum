@@ -62,6 +62,12 @@ public final class GpuBufferResource implements AutoCloseable {
         return buffer.slice();
     }
 
+    /** Returns the borrowed native buffer for direct RenderPearl binding. */
+    public GpuBuffer nativeBuffer() {
+        ensureOpen();
+        return buffer;
+    }
+
     public GpuBufferSlice slice(long offsetBytes, long sizeBytes) {
         ensureOpen();
         return buffer.slice(offsetBytes, sizeBytes);

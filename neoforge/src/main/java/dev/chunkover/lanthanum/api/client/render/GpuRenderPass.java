@@ -1,0 +1,168 @@
+package dev.chunkover.lanthanum.api.client.render;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.pipeline.IndexType;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
+
+import java.nio.ByteBuffer;
+import java.util.Objects;
+
+/**
+ * Non-owning, validated convenience facade over a live Minecraft RenderPearl pass.
+ *
+ * <p>This is deliberately a thin command surface, not a widget renderer. It
+ * exposes native pipeline binding, buffer and texture bindings, push constants,
+ * viewport/scissor state, and direct/indirect draw operations. The underlying
+ * pass remains owned and closed by the code that created it; callers can use
+ * {@link #nativePass()} for any RenderPearl operation not wrapped here.</p>
+ */
+public final class GpuRenderPass {
+    private final RenderPass pass;
+
+    private GpuRenderPass(RenderPass pass) {
+        this.pass = pass;
+    }
+
+    public static GpuRenderPass wrap(RenderPass pass) {
+        RenderSystem.assertOnRenderThread();
+        return new GpuRenderPass(Objects.requireNonNull(pass, "pass"));
+    }
+
+    /** Returns the borrowed native pass. Do not close it through this reference. */
+    public RenderPass nativePass() {
+        ensureRenderThread();
+        return pass;
+    }
+
+    public GpuRenderPass bindPipeline(GpuPipelineResource pipeline) {
+        ensureRenderThread();
+        Objects.requireNonNull(pipeline, "pipeline");
+        pass.setPipeline(pipeline.compiled(pass.activeSubpass()));
+        return this;
+    }
+
+    public GpuRenderPass bindVertexBuffer(int slot, GpuBufferResource buffer) {
+        ensureRenderThread();
+        if (slot < 0) throw new IllegalArgumentException("slot must not be negative");
+        pass.setVertexBuffer(slot, Objects.requireNonNull(buffer, "buffer").slice());
+        return this;
+    }
+
+    public GpuRenderPass bindIndexBuffer(GpuBufferResource buffer, IndexType indexType) {
+        ensureRenderThread();
+        pass.setIndexBuffer(
+            Objects.requireNonNull(buffer, "buffer").nativeBuffer(),
+            Objects.requireNonNull(indexType, "indexType")
+        );
+        return this;
+    }
+
+    public GpuRenderPass bindTexture(String name, GpuTextureResource texture) {
+        ensureRenderThread();
+        Objects.requireNonNull(name, "name");
+        Objects.requireNonNull(texture, "texture");
+        pass.setUniform(name, texture.textureView(), texture.sampler());
+        return this;
+    }
+
+    public GpuRenderPass bindTextureInput(String name, GpuTextureResource texture) {
+        ensureRenderThread();
+        Objects.requireNonNull(name, "name");
+        pass.setUniform(name, Objects.requireNonNull(texture, "texture").textureView());
+        return this;
+    }
+
+    public GpuRenderPass bindUniformBuffer(String name, GpuBufferResource buffer) {
+        ensureRenderThread();
+        pass.setUniform(Objects.requireNonNull(name, "name"),
+            Objects.requireNonNull(buffer, "buffer").nativeBuffer());
+        return this;
+    }
+
+    public GpuRenderPass bindUniformBuffer(String name, GpuBufferResource buffer,
+                                           long offsetBytes, long sizeBytes) {
+        ensureRenderThread();
+        pass.setUniform(Objects.requireNonNull(name, "name"),
+            Objects.requireNonNull(buffer, "buffer").slice(offsetBytes, sizeBytes));
+        return this;
+    }
+
+    public GpuRenderPass pushConstants(ByteBuffer constants) {
+        ensureRenderThread();
+        ByteBuffer copy = Objects.requireNonNull(constants, "constants").duplicate();
+        pass.pushConstants(copy);
+        return this;
+    }
+
+    public GpuRenderPass viewport(int x, int y, int width, int height) {
+        ensureRenderThread();
+        requireArea(width, height);
+        pass.setViewport(x, y, width, height);
+        return this;
+    }
+
+    public GpuRenderPass scissor(int x, int y, int width, int height) {
+        ensureRenderThread();
+        requireArea(width, height);
+        pass.enableScissor(x, y, width, height);
+        return this;
+    }
+
+    public GpuRenderPass disableScissor() {
+        ensureRenderThread();
+        pass.disableScissor();
+        return this;
+    }
+
+    public GpuRenderPass draw(int vertexCount, int instanceCount, int firstVertex, int firstInstance) {
+        ensureRenderThread();
+        requireNonNegative(vertexCount, "vertexCount");
+        requireNonNegative(instanceCount, "instanceCount");
+        requireNonNegative(firstVertex, "firstVertex");
+        requireNonNegative(firstInstance, "firstInstance");
+        pass.draw(vertexCount, instanceCount, firstVertex, firstInstance);
+        return this;
+    }
+
+    public GpuRenderPass drawIndexed(int indexCount, int instanceCount, int firstIndex,
+                                     int vertexOffset, int firstInstance) {
+        ensureRenderThread();
+        requireNonNegative(indexCount, "indexCount");
+        requireNonNegative(instanceCount, "instanceCount");
+        requireNonNegative(firstIndex, "firstIndex");
+        requireNonNegative(firstInstance, "firstInstance");
+        pass.drawIndexed(indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
+        return this;
+    }
+
+    public GpuRenderPass drawIndirect(GpuBufferResource commands, long offsetBytes,
+                                      long sizeBytes, int drawCount) {
+        ensureRenderThread();
+        requireNonNegative(drawCount, "drawCount");
+        pass.drawIndirect(Objects.requireNonNull(commands, "commands").slice(offsetBytes, sizeBytes), drawCount);
+        return this;
+    }
+
+    public GpuRenderPass drawIndexedIndirect(GpuBufferResource commands, long offsetBytes,
+                                             long sizeBytes, int drawCount) {
+        ensureRenderThread();
+        requireNonNegative(drawCount, "drawCount");
+        pass.drawIndexedIndirect(Objects.requireNonNull(commands, "commands").slice(offsetBytes, sizeBytes), drawCount);
+        return this;
+    }
+
+    private static void requireArea(int width, int height) {
+        if (width <= 0 || height <= 0) {
+            throw new IllegalArgumentException("width and height must be positive");
+        }
+    }
+
+    private static void requireNonNegative(int value, String name) {
+        if (value < 0) throw new IllegalArgumentException(name + " must not be negative");
+    }
+
+    private void ensureRenderThread() {
+        RenderSystem.assertOnRenderThread();
+    }
+}
