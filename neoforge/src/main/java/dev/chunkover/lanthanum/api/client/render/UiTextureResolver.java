@@ -1,8 +1,8 @@
 package dev.chunkover.lanthanum.api.client.render;
 
-import net.minecraft.client.texture.TextureHandle;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.texture.TextureHandle;
 import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
