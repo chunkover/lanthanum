@@ -155,3 +155,34 @@ This is the first end-to-end command composition layer over the GPU resources al
 `MaterialUniformBlock.pack(MaterialDescriptor)` converts the built-in `MaterialValue` records into immutable bytes suitable for a shader uniform block. It uses std140-compatible alignment for 32-bit scalars, vec2/vec3/vec4, and column-major mat4 values; member offsets are exposed by name and the final block size is rounded to sixteen bytes. Integer values must fit a signed 32-bit shader integer and floating-point values must remain representable as finite 32-bit floats. Custom `MaterialValue` implementations are rejected by this portable packer rather than being guessed or coerced.
 
 The packed bytes can be uploaded to a GPU buffer declared with `UNIFORM` and `COPY_DESTINATION`, then bound with `GpuRenderPass.bindUniformBuffer(blockName, buffer)`. Texture bindings in `MaterialDescriptor` remain separate named texture bindings and are supplied through `bindTexture`. This packer defines a predictable layout for Lanthanum's built-in value types; it does not reflect arbitrary shader source or claim to infer a shader's declared block layout. Consumers must declare a matching shader uniform block or use the native extension path for custom layouts, arrays, structs, storage buffers, and backend-specific binding models.
+
+
+## Native material uniform blocks
+
+`MaterialUniformBlock` in the core module packs the built-in scalar, integer,
+boolean, vector, and mat4 material values into a deterministic std140-compatible
+byte layout. Loader adapters expose `GpuMaterialUniformBlock` to allocate and
+upload that data as a native uniform buffer:
+
+```java
+GpuMaterialUniformBlock block = GpuMaterialUniformBlock.create(
+    new RenderResourceId("example", "panel_material"),
+    material
+);
+
+// During a live render pass:
+block.bind(pass, "LanthanumMaterial");
+```
+
+The shader block name is supplied by the caller and must match the shader
+interface. The packed offsets are available through `offsets()`. Updating a
+block is supported while its size and member offsets remain unchanged; a
+changed layout requires a newly allocated block. The helper owns only its
+uniform buffer. It does not own the material descriptor, shader pipeline,
+textures, or render pass.
+
+This is a convenience path for the built-in material value model, not shader
+reflection and not a limit on custom rendering. Applications with custom
+layouts, custom value encodings, multiple blocks, or backend-specific bindings
+can continue to use `GpuBufferResource`, `GpuRenderPass.nativePass()`, and the
+native RenderPearl APIs directly.
