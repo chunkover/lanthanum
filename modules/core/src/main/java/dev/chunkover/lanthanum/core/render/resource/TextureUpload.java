@@ -80,6 +80,9 @@ public final class TextureUpload {
         if (format != descriptor.format()) {
             throw new IllegalArgumentException("Upload format does not match texture descriptor");
         }
+        if (!descriptor.hasUsage(TextureUsage.COPY_DESTINATION)) {
+            throw new IllegalArgumentException("Texture does not declare COPY_DESTINATION usage");
+        }
         int mipLevels = descriptor.mipmapped()
             ? 32 - Integer.numberOfLeadingZeros(Math.max(descriptor.width(), descriptor.height()))
             : 1;

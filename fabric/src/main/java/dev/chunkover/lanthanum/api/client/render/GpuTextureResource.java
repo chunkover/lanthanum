@@ -14,6 +14,7 @@ import dev.chunkover.lanthanum.core.render.resource.TextureDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.TextureFormat;
 import dev.chunkover.lanthanum.core.render.resource.TextureSampling;
 import dev.chunkover.lanthanum.core.render.resource.TextureUpload;
+import dev.chunkover.lanthanum.core.render.resource.TextureUsage;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
@@ -52,10 +53,11 @@ public final class GpuTextureResource implements AutoCloseable {
         GpuDevice device = RenderSystem.getDevice();
 
         int mipLevels = mipLevels(descriptor);
-        int usage = GpuTexture.USAGE_COPY_DST | GpuTexture.USAGE_TEXTURE_BINDING;
-        if (descriptor.isDepthTexture()) {
-            usage |= GpuTexture.USAGE_RENDER_ATTACHMENT;
-        }
+        int usage = 0;
+        if (descriptor.hasUsage(TextureUsage.SAMPLED)) usage |= GpuTexture.USAGE_TEXTURE_BINDING;
+        if (descriptor.hasUsage(TextureUsage.COPY_DESTINATION)) usage |= GpuTexture.USAGE_COPY_DST;
+        if (descriptor.hasUsage(TextureUsage.COPY_SOURCE)) usage |= GpuTexture.USAGE_COPY_SRC;
+        if (descriptor.hasUsage(TextureUsage.RENDER_ATTACHMENT)) usage |= GpuTexture.USAGE_RENDER_ATTACHMENT;
 
         GpuTexture texture = null;
         GpuTextureView view = null;
