@@ -9,9 +9,7 @@ import java.util.Objects;
  * <p>These common value types cover frequent shader inputs. Loader-specific
  * extension APIs remain available for backend-native structures and buffers.</p>
  */
-public sealed interface MaterialValue permits MaterialValue.FloatValue,
-    MaterialValue.IntegerValue, MaterialValue.BooleanValue, MaterialValue.VectorValue,
-    MaterialValue.Matrix4Value {
+public interface MaterialValue {
 
     record FloatValue(double value) implements MaterialValue {
         public FloatValue {
