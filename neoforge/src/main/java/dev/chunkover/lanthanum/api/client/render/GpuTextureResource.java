@@ -73,16 +73,18 @@ public final class GpuTextureResource implements AutoCloseable {
                 mipLevels
             );
             view = device.createTextureView(texture);
-            sampler = device.createSampler(
-                nativeAddressMode(descriptor.sampling().addressU()),
-                nativeAddressMode(descriptor.sampling().addressV()),
-                nativeFilter(descriptor.sampling().minification()),
-                nativeFilter(descriptor.sampling().magnification()),
-                1,
-                descriptor.mipmapped()
-                    ? OptionalDouble.of(mipLevels - 1)
-                    : OptionalDouble.empty()
-            );
+            if (descriptor.hasUsage(TextureUsage.SAMPLED)) {
+                sampler = device.createSampler(
+                    nativeAddressMode(descriptor.sampling().addressU()),
+                    nativeAddressMode(descriptor.sampling().addressV()),
+                    nativeFilter(descriptor.sampling().minification()),
+                    nativeFilter(descriptor.sampling().magnification()),
+                    1,
+                    descriptor.mipmapped()
+                        ? OptionalDouble.of(mipLevels - 1)
+                        : OptionalDouble.empty()
+                );
+            }
             return new GpuTextureResource(descriptor, texture, view, sampler);
         } catch (RuntimeException | Error failure) {
             closeQuietly(sampler);
@@ -109,6 +111,11 @@ public final class GpuTextureResource implements AutoCloseable {
     /** Returns the owned native sampler for pipeline binding. */
     public GpuSampler sampler() {
         ensureOpen();
+        if (sampler == null) {
+            throw new IllegalStateException(
+                "Texture was not declared for sampled usage: " + descriptor.id()
+            );
+        }
         return sampler;
     }
 
@@ -186,7 +193,8 @@ public final class GpuTextureResource implements AutoCloseable {
     }
 
     private void ensureOpen() {
-        if (closed || texture.isClosed() || textureView.isClosed() || sampler.isClosed()) {
+        if (closed || texture.isClosed() || textureView.isClosed()
+            || (sampler != null && sampler.isClosed())) {
             throw new IllegalStateException("GPU texture resource is closed: " + descriptor.id());
         }
     }
@@ -242,6 +250,7 @@ public final class GpuTextureResource implements AutoCloseable {
 
     private static RuntimeException closeCollecting(AutoCloseable resource,
                                                     RuntimeException previous) {
+        if (resource == null) return previous;
         try {
             resource.close();
         } catch (Exception exception) {
