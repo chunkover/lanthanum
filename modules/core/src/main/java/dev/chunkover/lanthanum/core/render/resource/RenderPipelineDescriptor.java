@@ -1,15 +1,17 @@
 package dev.chunkover.lanthanum.core.render.resource;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Backend-neutral declaration of a programmable render pipeline.
  *
  * <p>The shader IDs identify shader resources in the render resource catalog.
  * This descriptor expresses common fixed-function intent without exposing a
- * graphics API or a live GPU object. Loader adapters may support additional
- * pipeline features through their native extension APIs; this descriptor is
- * not intended to be the ceiling of what a renderer can express.</p>
+ * graphics API or a live GPU object. An optional vertex-layout reference
+ * describes portable attribute bindings. Loader-native pipeline extensions
+ * remain available for features not represented here; this descriptor is not
+ * intended to be the ceiling of what a renderer can express.</p>
  */
 public record RenderPipelineDescriptor(
     RenderResourceId id,
@@ -19,7 +21,8 @@ public record RenderPipelineDescriptor(
     BlendMode blendMode,
     DepthTest depthTest,
     boolean depthWrite,
-    CullMode cullMode
+    CullMode cullMode,
+    Optional<RenderResourceId> vertexLayout
 ) implements RenderResourceDescriptor {
     public RenderPipelineDescriptor {
         Objects.requireNonNull(id, "id");
@@ -29,6 +32,22 @@ public record RenderPipelineDescriptor(
         Objects.requireNonNull(blendMode, "blendMode");
         Objects.requireNonNull(depthTest, "depthTest");
         Objects.requireNonNull(cullMode, "cullMode");
+        vertexLayout = Objects.requireNonNull(vertexLayout, "vertexLayout");
+    }
+
+    /** Backwards-compatible constructor for pipelines using backend defaults. */
+    public RenderPipelineDescriptor(
+        RenderResourceId id,
+        RenderResourceId vertexShader,
+        RenderResourceId fragmentShader,
+        PrimitiveTopology topology,
+        BlendMode blendMode,
+        DepthTest depthTest,
+        boolean depthWrite,
+        CullMode cullMode
+    ) {
+        this(id, vertexShader, fragmentShader, topology, blendMode, depthTest,
+            depthWrite, cullMode, Optional.empty());
     }
 
     /** Primitive assembly requested by this pipeline. */

@@ -23,6 +23,14 @@ public final class RenderResourceValidator {
                     ShaderDescriptor.Stage.VERTEX, "vertex shader", issues);
                 validateShader(snapshot, pipeline.id(), pipeline.fragmentShader(),
                     ShaderDescriptor.Stage.FRAGMENT, "fragment shader", issues);
+                pipeline.vertexLayout().ifPresent(layoutId -> {
+                    RenderResourceDescriptor layout = snapshot.find(layoutId).orElse(null);
+                    if (!(layout instanceof VertexLayoutDescriptor)) {
+                        issues.add(new RenderResourceValidationIssue(pipeline.id(),
+                            "pipeline.vertex_layout.missing_or_wrong_type",
+                            "Pipeline vertex layout is missing or is not a vertex layout descriptor: " + layoutId));
+                    }
+                });
             } else if (descriptor instanceof MaterialDescriptor material) {
                 RenderResourceDescriptor pipeline = snapshot.find(material.pipeline()).orElse(null);
                 if (!(pipeline instanceof RenderPipelineDescriptor)) {
