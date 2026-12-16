@@ -251,3 +251,20 @@ queried through `GpuPipelineResource.compiled` or
 The store and wrappers do not own native pipeline declarations. Resolver and
 Minecraft pipeline-cache ownership remains unchanged when a catalog entry is
 removed or replaced.
+
+
+## Shader source resolution
+
+Fabric and NeoForge expose the same `ShaderSourceResolver` API. It resolves
+a `ShaderDescriptor.source()` identifier through the caller's active
+Minecraft `ResourceManager`, so the caller can use the current resource-pack
+stack after reload. The resolver strips an optional UTF-8 BOM and injects
+descriptor defines in deterministic order, placing them after an initial
+`#version` directive when present. It returns immutable source metadata
+(shader ID, source ID, stage, entry point, and expanded source text).
+
+This is the source-loading boundary, not a compiler. The returned source can
+be passed into the target Minecraft shader/pipeline registration mechanism or
+a custom backend compiler. Compilation, reflection, and native pipeline cache
+ownership remain with that integration; the resolver does not silently assume
+that every shader stage or source language is accepted by every driver.
