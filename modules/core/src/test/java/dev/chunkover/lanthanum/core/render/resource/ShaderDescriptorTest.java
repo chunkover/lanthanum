@@ -24,6 +24,25 @@ class ShaderDescriptorTest {
     }
 
     @Test
+    void exposesDefinesInDeterministicSortedOrder() {
+        var defines = new java.util.LinkedHashMap<String, String>();
+        defines.put("Z_LAST", "2");
+        defines.put("A_FIRST", "1");
+        defines.put("M_MIDDLE", "3");
+
+        var shader = new ShaderDescriptor(
+            RenderResourceId.parse("example:ordered"),
+            RenderResourceId.parse("example:shaders/ordered.vert"),
+            ShaderDescriptor.Stage.VERTEX,
+            "main",
+            defines
+        );
+
+        assertEquals(java.util.List.of("A_FIRST", "M_MIDDLE", "Z_LAST"),
+            java.util.List.copyOf(shader.defines().keySet()));
+    }
+
+    @Test
     void rejectsInvalidEntryPointAndDefineNames() {
         var id = RenderResourceId.parse("example:shader");
         var source = RenderResourceId.parse("example:shader_source");

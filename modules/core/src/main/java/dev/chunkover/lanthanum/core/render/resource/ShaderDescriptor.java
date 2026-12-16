@@ -1,5 +1,7 @@
 package dev.chunkover.lanthanum.core.render.resource;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
@@ -36,7 +38,7 @@ public record ShaderDescriptor(
             }
             copy.put(name, value);
         }
-        defines = Map.copyOf(copy);
+        defines = Collections.unmodifiableMap(new LinkedHashMap<>(copy));
     }
 
     public enum Stage {
