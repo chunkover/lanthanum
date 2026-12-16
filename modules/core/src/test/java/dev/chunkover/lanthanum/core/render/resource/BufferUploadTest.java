@@ -34,6 +34,11 @@ class BufferUploadTest {
         BufferUpload overflow = new BufferUpload(descriptor.id(), 12, ByteBuffer.wrap(new byte[8]));
         assertThrows(IllegalArgumentException.class, () -> overflow.validateAgainst(descriptor));
 
+        BufferUpload wrappedOffset = new BufferUpload(
+            descriptor.id(), Long.MAX_VALUE, ByteBuffer.wrap(new byte[] {1})
+        );
+        assertThrows(IllegalArgumentException.class, () -> wrappedOffset.validateAgainst(descriptor));
+
         BufferDescriptor immutable = new BufferDescriptor(
             RenderResourceId.parse("example:static"), 16, Set.of(BufferUsage.VERTEX)
         );

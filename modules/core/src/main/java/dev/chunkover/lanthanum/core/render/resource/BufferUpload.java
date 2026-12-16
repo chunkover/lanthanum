@@ -41,7 +41,7 @@ public final class BufferUpload {
         if (!descriptor.hasUsage(BufferUsage.COPY_DESTINATION)) {
             throw new IllegalArgumentException("Buffer does not declare COPY_DESTINATION usage");
         }
-        if (offsetBytes + bytes.length > descriptor.sizeBytes()) {
+        if (offsetBytes > descriptor.sizeBytes() - bytes.length) {
             throw new IllegalArgumentException("Upload range exceeds the declared buffer size");
         }
     }
