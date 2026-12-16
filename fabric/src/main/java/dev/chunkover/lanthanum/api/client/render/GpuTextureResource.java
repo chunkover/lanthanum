@@ -141,7 +141,7 @@ public final class GpuTextureResource implements AutoCloseable {
             upload.width(),
             upload.height()
         );
-        encoder.submit();
+        // Minecraft owns the frame submission boundary; do not flush its shared encoder here.
     }
 
     @Override
