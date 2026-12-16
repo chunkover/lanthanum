@@ -48,7 +48,9 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Backend-neutral texture identity, format, dimensions, mipmap intent, and sampler descriptors.
 - [x] Thread-safe resource descriptor catalog with duplicate-safe registration, stable snapshots, and closeable registrations.
 - [x] Typed image resource references and normalized texture subregion extraction.
-- [ ] Loader-owned texture allocation, upload, reload, synchronization, and retirement lifecycle.
+- [x] Loader-local texture lookup through Minecraft's `TextureManager`, reusing its reload and GPU-retirement lifecycle.
+- [ ] Lanthanum-owned texture allocation, custom upload, synchronization, and retirement lifecycle.
+- [ ] Built-in `ImageCommand` sampling renderer.
 - [ ] Render-target resource lifecycle.
 - [ ] Custom shader/material and pipeline registration.
 - [ ] Clipping, depth, stencil, blend, and compositing controls.
