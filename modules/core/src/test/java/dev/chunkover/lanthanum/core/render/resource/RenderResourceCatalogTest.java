@@ -16,9 +16,25 @@ class RenderResourceCatalogTest {
 
         RenderResourceCatalog.Snapshot snapshot = catalog.snapshot();
         assertEquals(2, snapshot.size());
+        assertEquals(2, snapshot.revision());
         assertSame(first, snapshot.descriptors().get(0));
         assertSame(second, snapshot.descriptors().get(1));
         assertSame(second, snapshot.find(second.id()).orElseThrow());
+    }
+
+    @Test
+    void revisionChangesOnlyWhenCatalogContentsChange() {
+        RenderResourceCatalog catalog = new RenderResourceCatalog();
+        assertEquals(0, catalog.revision());
+
+        RenderResourceCatalog.Registration registration = catalog.register(texture("example:temporary"));
+        assertEquals(1, catalog.revision());
+        assertEquals(1, catalog.snapshot().revision());
+
+        registration.close();
+        assertEquals(2, catalog.revision());
+        registration.close();
+        assertEquals(2, catalog.revision());
     }
 
     @Test
@@ -45,7 +61,9 @@ class RenderResourceCatalogTest {
         registration.close();
 
         assertEquals(1, snapshot.size());
+        assertEquals(1, snapshot.revision());
         assertEquals(0, catalog.snapshot().size());
+        assertEquals(2, catalog.snapshot().revision());
     }
 
     private static TextureDescriptor texture(String id) {

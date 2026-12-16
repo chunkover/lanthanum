@@ -1,7 +1,6 @@
 package dev.chunkover.lanthanum.core.render.resource;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,11 +13,13 @@ import java.util.Optional;
  * <p>The catalog owns declarations only. It does not allocate or release
  * native resources. A loader adapter can capture a stable {@link Snapshot}
  * during extraction and reconcile it with its own GPU resource store during
- * a valid render/resource-reload phase.</p>
+ * a valid render/resource-reload phase. Each successful mutation advances
+ * the catalog revision so adapters can skip unchanged snapshots.</p>
  */
 public final class RenderResourceCatalog {
     private final Map<RenderResourceId, RenderResourceDescriptor> descriptors =
         new LinkedHashMap<>();
+    private long revision;
 
     /**
      * Registers a descriptor. IDs are unique until the returned registration
@@ -31,6 +32,7 @@ public final class RenderResourceCatalog {
             throw new IllegalStateException("A render resource is already registered: " + id);
         }
         descriptors.put(id, descriptor);
+        revision++;
         return new Registration(this, descriptor);
     }
 
@@ -38,9 +40,14 @@ public final class RenderResourceCatalog {
         return Optional.ofNullable(descriptors.get(Objects.requireNonNull(id, "id")));
     }
 
-    /** Captures the current declarations in deterministic registration order. */
+    /** Captures the current declarations and revision in deterministic registration order. */
     public synchronized Snapshot snapshot() {
-        return new Snapshot(new ArrayList<>(descriptors.values()));
+        return new Snapshot(revision, new ArrayList<>(descriptors.values()));
+    }
+
+    /** Returns the revision, which changes only when the catalog contents change. */
+    public synchronized long revision() {
+        return revision;
     }
 
     public synchronized int size() {
@@ -48,7 +55,9 @@ public final class RenderResourceCatalog {
     }
 
     private synchronized void unregister(RenderResourceDescriptor descriptor) {
-        descriptors.remove(descriptor.id(), descriptor);
+        if (descriptors.remove(descriptor.id(), descriptor)) {
+            revision++;
+        }
     }
 
     public static final class Registration implements AutoCloseable {
@@ -70,8 +79,9 @@ public final class RenderResourceCatalog {
     }
 
     /** Immutable view of the catalog at one point in time. */
-    public record Snapshot(List<RenderResourceDescriptor> descriptors) {
+    public record Snapshot(long revision, List<RenderResourceDescriptor> descriptors) {
         public Snapshot {
+            if (revision < 0) throw new IllegalArgumentException("revision must not be negative");
             descriptors = List.copyOf(Objects.requireNonNull(descriptors, "descriptors"));
             Map<RenderResourceId, RenderResourceDescriptor> unique = new LinkedHashMap<>();
             for (RenderResourceDescriptor descriptor : descriptors) {
@@ -81,6 +91,11 @@ public final class RenderResourceCatalog {
                     throw new IllegalArgumentException("Duplicate resource ID in snapshot: " + id);
                 }
             }
+        }
+
+        /** Creates an unversioned snapshot for manually assembled descriptor sets. */
+        public Snapshot(List<RenderResourceDescriptor> descriptors) {
+            this(0, descriptors);
         }
 
         public Optional<RenderResourceDescriptor> find(RenderResourceId id) {
