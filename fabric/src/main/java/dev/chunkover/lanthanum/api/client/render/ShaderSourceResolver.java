@@ -1,5 +1,7 @@
 package dev.chunkover.lanthanum.api.client.render;
 
+import dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.ShaderSourcePreprocessor;
@@ -9,61 +11,88 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 
-/**
- * Loads shader source through Minecraft's active resource manager.
- *
- * <p>The resource manager is supplied by the caller so resource-pack reloads
- * naturally use the current resource stack. This class performs deterministic
- * define injection but deliberately leaves language-specific compilation and
- * pipeline registration to Minecraft's renderer or a native extension.</p>
- */
+/** Resolves shader declarations through Minecraft's active resource manager. */
 public final class ShaderSourceResolver {
     private ShaderSourceResolver() {
     }
 
-    /**
-     * Resolves a shader declaration to source text using the active resource
-     * pack stack. Defines are injected in the descriptor's deterministic order.
-     *
-     * @throws IOException if the source cannot be read
-     * @throws IllegalArgumentException if the source resource is missing
-     */
     public static ResolvedShaderSource resolve(
         ShaderDescriptor descriptor,
         ResourceManager resourceManager
     ) throws IOException {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(resourceManager, "resourceManager");
-
         RenderResourceId sourceId = descriptor.source();
-        Identifier identifier = Identifier.fromNamespaceAndPath(
-            sourceId.namespace(), sourceId.path()
-        );
+        Identifier identifier = Identifier.fromNamespaceAndPath(sourceId.namespace(), sourceId.path());
         Resource resource = resourceManager.getResource(identifier).orElseThrow(
             () -> new IllegalArgumentException("Shader source resource was not found: " + sourceId)
         );
-
         StringWriter output = new StringWriter();
         try (var reader = resource.openAsReader()) {
             reader.transferTo(output);
         }
-        String source = stripBom(output.toString());
+        String source = output.toString();
+        if (source.startsWith("\uFEFF")) source = source.substring(1);
         return new ResolvedShaderSource(
-            descriptor.id(),
-            sourceId,
-            descriptor.stage(),
-            descriptor.entryPoint(),
+            descriptor.id(), sourceId, descriptor.stage(), descriptor.entryPoint(),
             ShaderSourcePreprocessor.injectDefines(source, descriptor.defines())
         );
     }
 
-    private static String stripBom(String source) {
-        return source.startsWith("\uFEFF") ? source.substring(1) : source;
+    /**
+     * Resolves both stages from one catalog descriptor collection. Stage and
+     * reference validation completes before either source is loaded.
+     */
+    public static ResolvedPipelineShaders resolvePipeline(
+        RenderPipelineDescriptor pipeline,
+        Collection<? extends RenderResourceDescriptor> descriptors,
+        ResourceManager resourceManager
+    ) throws IOException {
+        Objects.requireNonNull(pipeline, "pipeline");
+        Objects.requireNonNull(descriptors, "descriptors");
+        Objects.requireNonNull(resourceManager, "resourceManager");
+        Map<RenderResourceId, ShaderDescriptor> shaders = new HashMap<>();
+        for (RenderResourceDescriptor descriptor : descriptors) {
+            if (descriptor instanceof ShaderDescriptor shader
+                && shaders.putIfAbsent(shader.id(), shader) != null) {
+                throw new IllegalArgumentException("Duplicate shader descriptor: " + shader.id());
+            }
+        }
+        ShaderDescriptor vertex = requireStage(
+            shaders, pipeline.vertexShader(), ShaderDescriptor.Stage.VERTEX, pipeline.id()
+        );
+        ShaderDescriptor fragment = requireStage(
+            shaders, pipeline.fragmentShader(), ShaderDescriptor.Stage.FRAGMENT, pipeline.id()
+        );
+        return new ResolvedPipelineShaders(
+            pipeline.id(), resolve(vertex, resourceManager), resolve(fragment, resourceManager)
+        );
     }
 
-    /** Immutable source prepared for a backend-specific compilation path. */
+    private static ShaderDescriptor requireStage(
+        Map<RenderResourceId, ShaderDescriptor> shaders,
+        RenderResourceId shaderId,
+        ShaderDescriptor.Stage expected,
+        RenderResourceId pipelineId
+    ) {
+        ShaderDescriptor shader = shaders.get(shaderId);
+        if (shader == null) {
+            throw new IllegalArgumentException("Pipeline " + pipelineId + " references missing shader " + shaderId);
+        }
+        if (shader.stage() != expected) {
+            throw new IllegalArgumentException(
+                "Pipeline " + pipelineId + " expects " + expected + " shader " + shaderId
+                    + " but found " + shader.stage()
+            );
+        }
+        return shader;
+    }
+
     public record ResolvedShaderSource(
         RenderResourceId shaderId,
         RenderResourceId sourceId,
@@ -77,6 +106,24 @@ public final class ShaderSourceResolver {
             Objects.requireNonNull(stage, "stage");
             Objects.requireNonNull(entryPoint, "entryPoint");
             Objects.requireNonNull(source, "source");
+        }
+    }
+
+    public record ResolvedPipelineShaders(
+        RenderResourceId pipelineId,
+        ResolvedShaderSource vertex,
+        ResolvedShaderSource fragment
+    ) {
+        public ResolvedPipelineShaders {
+            Objects.requireNonNull(pipelineId, "pipelineId");
+            Objects.requireNonNull(vertex, "vertex");
+            Objects.requireNonNull(fragment, "fragment");
+            if (vertex.stage() != ShaderDescriptor.Stage.VERTEX) {
+                throw new IllegalArgumentException("Vertex source has the wrong stage");
+            }
+            if (fragment.stage() != ShaderDescriptor.Stage.FRAGMENT) {
+                throw new IllegalArgumentException("Fragment source has the wrong stage");
+            }
         }
     }
 }

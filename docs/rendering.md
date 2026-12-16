@@ -293,3 +293,8 @@ leading whitespace/comments before a GLSL `#version` directive, preserves
 caller-specified define order, and rejects multiline values. It is explicitly
 a GLSL-like textual preprocessing helper, not a universal source-language
 transformer; non-GLSL backends should bypass it.
+
+
+### Resolving pipeline shader pairs
+
+Both loader modules expose ShaderSourceResolver.resolvePipeline. It accepts a RenderPipelineDescriptor, the descriptor collection from one catalog snapshot, and the active Minecraft ResourceManager. It validates both shader references and their vertex/fragment stages before loading either source, then returns one immutable ResolvedPipelineShaders value. Missing or incorrectly staged declarations fail before a partial result is produced. This is a source-resolution boundary, not a compiler: Minecraft's registered RenderPipeline path still owns shader-language compilation, reflection, and GPU pipeline creation. Native pipeline integrations remain free to use their own shader stages and compilation flow.
