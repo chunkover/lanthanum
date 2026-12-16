@@ -1,0 +1,98 @@
+package dev.chunkover.lanthanum.api.client.render;
+
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.buffers.GpuBuffer;
+import com.mojang.renderpearl.api.buffers.GpuBufferSlice;
+import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.device.GpuDevice;
+import dev.chunkover.lanthanum.core.render.resource.BufferDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.BufferUpload;
+import dev.chunkover.lanthanum.core.render.resource.BufferUsage;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
+
+import java.nio.ByteBuffer;
+import java.util.Objects;
+
+/**
+ * Owns a Lanthanum-managed Minecraft GPU buffer.
+ *
+ * <p>Allocation, upload, slice access, and retirement scheduling must happen
+ * on Minecraft's render thread. Native destruction is fence-deferred.</p>
+ */
+public final class GpuBufferResource implements AutoCloseable {
+    private final BufferDescriptor descriptor;
+    private final GpuBuffer buffer;
+    private boolean closed;
+
+    private GpuBufferResource(BufferDescriptor descriptor, GpuBuffer buffer) {
+        this.descriptor = descriptor;
+        this.buffer = buffer;
+    }
+
+    public static GpuBufferResource create(BufferDescriptor descriptor) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        RenderSystem.assertOnRenderThread();
+        int usage = 0;
+        if (descriptor.hasUsage(BufferUsage.VERTEX)) usage |= GpuBuffer.USAGE_VERTEX;
+        if (descriptor.hasUsage(BufferUsage.INDEX)) usage |= GpuBuffer.USAGE_INDEX;
+        if (descriptor.hasUsage(BufferUsage.UNIFORM)) usage |= GpuBuffer.USAGE_UNIFORM;
+        if (descriptor.hasUsage(BufferUsage.INDIRECT)) usage |= GpuBuffer.USAGE_INDIRECT_PARAMETERS;
+        if (descriptor.hasUsage(BufferUsage.COPY_SOURCE)) usage |= GpuBuffer.USAGE_COPY_SRC;
+        if (descriptor.hasUsage(BufferUsage.COPY_DESTINATION)) usage |= GpuBuffer.USAGE_COPY_DST;
+
+        GpuDevice device = RenderSystem.getDevice();
+        GpuBuffer nativeBuffer = device.createBuffer(
+            () -> "lanthanum:" + descriptor.id(),
+            usage,
+            descriptor.sizeBytes()
+        );
+        return new GpuBufferResource(descriptor, nativeBuffer);
+    }
+
+    public RenderResourceId id() {
+        return descriptor.id();
+    }
+
+    public BufferDescriptor descriptor() {
+        return descriptor;
+    }
+
+    public GpuBufferSlice slice() {
+        ensureOpen();
+        return buffer.slice();
+    }
+
+    public GpuBufferSlice slice(long offsetBytes, long sizeBytes) {
+        ensureOpen();
+        return buffer.slice(offsetBytes, sizeBytes);
+    }
+
+    /** Queues a byte-range update on Minecraft's shared device command encoder. */
+    public void upload(BufferUpload upload) {
+        Objects.requireNonNull(upload, "upload");
+        RenderSystem.assertOnRenderThread();
+        ensureOpen();
+        upload.validateAgainst(descriptor);
+
+        ByteBuffer source = upload.data();
+        ByteBuffer staging = ByteBuffer.allocateDirect(source.remaining());
+        staging.put(source).flip();
+
+        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        encoder.writeToBuffer(buffer.slice(upload.offsetBytes(), upload.sizeBytes()), staging);
+    }
+
+    @Override
+    public void close() {
+        RenderSystem.assertOnRenderThread();
+        if (closed) return;
+        GpuResourceRetirementQueue.retire(buffer::close);
+        closed = true;
+    }
+
+    private void ensureOpen() {
+        if (closed || buffer.isClosed()) {
+            throw new IllegalStateException("GPU buffer resource is closed: " + descriptor.id());
+        }
+    }
+}

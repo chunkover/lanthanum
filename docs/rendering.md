@@ -127,3 +127,8 @@ A surface backend maps logical UI coordinates to normalized UV and then samples 
 ## Explicitly deferred
 
 Advanced blur, temporal effects, arbitrary post-processing, VR-specific rendering, and cross-backend shader portability are deferred until a basic surface and native-geometry prototype works on the first target version.
+
+
+## GPU buffers and arbitrary mesh data
+
+The backend-neutral resource catalog also declares byte-addressable buffers through `BufferDescriptor`. A declaration can combine vertex, index, uniform, indirect, copy-source, and copy-destination roles; no native handle crosses the core boundary. `BufferUpload` is an immutable copied byte range with target, offset, and bounds/usage validation. Fabric and NeoForge expose matching `GpuBufferResource` and `GpuBufferResourceStore` APIs. The adapter allocates RenderPearl buffers with the requested usage flags, writes staged direct byte buffers through Minecraft's shared command encoder without submitting it, exposes bounded native slices for binding in custom render passes, and defers native destruction behind the same GPU-fence retirement queue as textures. This is a generic data path for custom vertex/index formats and other buffer-backed rendering, not a fixed mesh or widget API. Pipeline compilation and render-pass submission are still separate integration work.
