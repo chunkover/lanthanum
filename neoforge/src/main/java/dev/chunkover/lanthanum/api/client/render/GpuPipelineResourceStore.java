@@ -11,6 +11,7 @@ import dev.chunkover.lanthanum.core.render.resource.RenderResourceValidator;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -80,11 +81,11 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
             );
         }
         RenderResourceCatalog.Snapshot validated = validatedPipelineSnapshot(snapshot);
-        List<RenderResourceDescriptor> resolved = validated.descriptors().stream()
-            .map(RenderPipelineDescriptor.class::cast)
-            .map(pipeline -> resolve(pipeline, snapshot, resourceManager))
-            .map(value -> (RenderResourceDescriptor) value)
-            .toList();
+        List<RenderResourceDescriptor> resolved = new ArrayList<>();
+        for (RenderResourceDescriptor descriptor : validated.descriptors()) {
+            RenderPipelineDescriptor pipeline = (RenderPipelineDescriptor) descriptor;
+            resolved.add(resolve(pipeline, snapshot, resourceManager));
+        }
         return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), resolved));
     }
 
@@ -126,15 +127,11 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
         RenderPipelineDescriptor pipeline,
         RenderResourceCatalog.Snapshot snapshot,
         ResourceManager resourceManager
-    ) {
+    ) throws IOException {
         Objects.requireNonNull(resourceManager, "resourceManager");
-        try {
-            ShaderSourceResolver.ResolvedPipelineShaders shaders =
-                ShaderSourceResolver.resolvePipeline(pipeline, snapshot.descriptors(), resourceManager);
-            return new PipelineRealizationDescriptor(pipeline, shaders);
-        } catch (IOException failure) {
-            throw new IllegalStateException("Could not load shader sources for pipeline " + pipeline.id(), failure);
-        }
+        ShaderSourceResolver.ResolvedPipelineShaders shaders =
+            ShaderSourceResolver.resolvePipeline(pipeline, snapshot.descriptors(), resourceManager);
+        return new PipelineRealizationDescriptor(pipeline, shaders);
     }
 
     private GpuPipelineResource realize(RenderResourceDescriptor descriptor) throws Exception {
