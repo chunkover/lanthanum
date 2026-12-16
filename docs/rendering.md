@@ -220,3 +220,34 @@ then binds the parameter uniform block. It does not create a render pass,
 choose render targets, infer shader interfaces, or limit custom rendering.
 Native commands and custom resource arrangements remain available through
 `GpuRenderPass.nativePass()` and the underlying RenderPearl API.
+
+
+## Resolving portable pipeline declarations
+
+`GpuPipelineResourceStore` reconciles pipeline declarations from a validated
+resource catalog. Native pipeline creation and registration are deliberately
+provided as a resolver because the loader/Minecraft registration lifecycle is
+not treated as a backend-neutral contract:
+
+```java
+GpuPipelineResourceStore pipelines = new GpuPipelineResourceStore(
+    descriptor -> registerOrResolveNativePipeline(descriptor)
+);
+pipelines.reconcile(catalog.snapshot());
+
+GpuPipelineResource pipeline = pipelines.find(pipelineId).orElseThrow();
+```
+
+The resolver receives the full portable `RenderPipelineDescriptor` and is
+responsible for producing or retrieving the corresponding native Minecraft
+pipeline declaration. It can apply application-specific shader loading,
+pipeline registration, fixed-function state, and native extensions. The store
+validates shader stages and descriptor references against the complete catalog
+before reconciliation. It does not claim to compile shader source by itself:
+compilation remains tied to Minecraft's active render-pass layout and is
+queried through `GpuPipelineResource.compiled` or
+`compiledIfAvailable`.
+
+The store and wrappers do not own native pipeline declarations. Resolver and
+Minecraft pipeline-cache ownership remains unchanged when a catalog entry is
+removed or replaced.

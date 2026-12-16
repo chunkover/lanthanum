@@ -20,7 +20,7 @@ import java.util.Objects;
  * It deliberately accepts the complete RenderPearl pipeline rather than
  * restricting developers to Lanthanum's portable pipeline presets.</p>
  */
-public final class GpuPipelineResource {
+public final class GpuPipelineResource implements AutoCloseable {
     private final RenderResourceId id;
     private final RenderPipeline pipeline;
 
@@ -57,5 +57,14 @@ public final class GpuPipelineResource {
         return RenderSystem.getCompiledPipelineNullable(
             pipeline, Objects.requireNonNull(subpass, "subpass")
         );
+    }
+
+    /**
+     * Releases only this non-owning wrapper. The native pipeline remains owned
+     * by Minecraft's pipeline cache or by the resolver that supplied it.
+     */
+    @Override
+    public void close() {
+        // Deliberately non-owning.
     }
 }
