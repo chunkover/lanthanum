@@ -16,7 +16,7 @@ public record TextureDescriptor(
     TextureFormat format,
     TextureSampling sampling,
     boolean mipmapped
-) {
+) implements RenderResourceDescriptor {
     public TextureDescriptor {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(format, "format");
