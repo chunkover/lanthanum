@@ -54,9 +54,12 @@ Rectangle primitives are sampled on an 8 × 8 UV grid and mapped through the cap
 
 
 
-## Native GPU resource integration
+## Loader-owned GPU textures
 
-The core resource declarations, immutable upload payloads, catalog snapshots, validation, and transactional backend store are implemented. Native texture allocation and upload are not yet exposed as a public loader API: the initial Minecraft 26.4 wrapper depended on GPU classes that are absent from the actual Fabric and NeoForge compile classpaths. That wrapper was removed rather than leaving a non-building API or claiming unsupported integration. The next implementation step is to bind the core resource lifecycle to the exact GPU/pipeline surface exposed by the target loader artifacts, then add sampling and safe retirement after frame submission.
+Fabric and NeoForge expose the same loader-local `GpuTextureResource` API, implemented against Minecraft 26.4's RenderPearl interfaces (`com.mojang.renderpearl.api.*`). `create(TextureDescriptor)` allocates a `GpuTexture`, its full-mip `GpuTextureView`, and a `GpuSampler`. `upload(TextureUpload)` validates the transfer against the descriptor, packs padded rows into the tightly packed byte layout expected by `CommandEncoder.writeToTexture`, and queues the transfer on the device's shared command encoder. It deliberately does not call `submit()`: RenderPearl returns the device-owned encoder and Minecraft owns frame submission. `close()` retires sampler, view, and texture in dependency order. All allocation, upload, access, and disposal calls require Minecraft's render thread.
+
+The native adapter maps R8, RGBA8, RGBA16_FLOAT, and DEPTH32_FLOAT to the corresponding `GpuFormat` values. Minecraft 26.4 exposes clamp-to-edge and repeat address modes in its sampler API; mirrored-repeat is rejected explicitly. Mip levels are allocated but not generated automatically: callers must upload each desired mip level. Color render-target usage, automatic mip generation, deferred retirement coordination with in-flight draws, and wiring these handles into built-in image/material draws remain subsequent integration work.
+
 
 ## Surface rendering
 
