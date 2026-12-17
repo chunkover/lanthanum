@@ -2,6 +2,9 @@ package dev.chunkover.lanthanum.api.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceDelta;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceDependencyGraph;
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceStore;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceValidationIssue;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceValidator;
@@ -28,6 +31,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     private final GpuBufferResourceStore buffers;
     private final GpuTextureResourceStore textures;
     private final GpuPipelineResourceStore pipelines;
+    private RenderResourceCatalog.Snapshot lastSnapshot = new RenderResourceCatalog.Snapshot(List.of());
     private boolean closed;
 
     public GpuRenderResourceSet(
@@ -47,10 +51,12 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     public ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         ensureUsable();
         validate(snapshot);
+        List<RenderResourceId> invalidated = affectedDependents(snapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
-        return new ReconcileResult(bufferResult, textureResult, pipelineResult);
+        lastSnapshot = snapshot;
+        return new ReconcileResult(bufferResult, textureResult, pipelineResult, invalidated);
     }
 
     /**
@@ -64,10 +70,12 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         ensureUsable();
         validate(snapshot);
         Objects.requireNonNull(resourceManager, "resourceManager");
+        List<RenderResourceId> invalidated = affectedDependents(snapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
-        return new ReconcileResult(bufferResult, textureResult, pipelineResult);
+        lastSnapshot = snapshot;
+        return new ReconcileResult(bufferResult, textureResult, pipelineResult, invalidated);
     }
 
     public GpuBufferResourceStore buffers() {
@@ -95,6 +103,15 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         failure = closeCollecting(textures, failure);
         failure = closeCollecting(buffers, failure);
         if (failure != null) throw failure;
+    }
+
+    private List<RenderResourceId> affectedDependents(RenderResourceCatalog.Snapshot snapshot) {
+        RenderResourceDelta delta = RenderResourceDelta.between(lastSnapshot, snapshot);
+        var previous = RenderResourceDependencyGraph.from(lastSnapshot).affectedDependents(delta);
+        var current = RenderResourceDependencyGraph.from(snapshot).affectedDependents(delta);
+        java.util.LinkedHashSet<RenderResourceId> result = new java.util.LinkedHashSet<>(previous);
+        result.addAll(current);
+        return List.copyOf(result);
     }
 
     private static void validate(RenderResourceCatalog.Snapshot snapshot) {
@@ -128,12 +145,14 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     public record ReconcileResult(
         RenderResourceStore.ReconcileResult buffers,
         RenderResourceStore.ReconcileResult textures,
-        RenderResourceStore.ReconcileResult pipelines
+        RenderResourceStore.ReconcileResult pipelines,
+        List<RenderResourceId> invalidatedDependents
     ) {
         public ReconcileResult {
             Objects.requireNonNull(buffers, "buffers");
             Objects.requireNonNull(textures, "textures");
             Objects.requireNonNull(pipelines, "pipelines");
+            invalidatedDependents = List.copyOf(Objects.requireNonNull(invalidatedDependents, "invalidatedDependents"));
         }
 
         public boolean changed() {
