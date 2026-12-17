@@ -63,17 +63,9 @@ public final class GpuPipelineFactory {
         Objects.requireNonNull(vertexFormat, "vertexFormat");
         Objects.requireNonNull(customizer, "customizer");
         return create(descriptor, shaders, builder -> {
-            builder.withVertexFormat(vertexFormat, vertexFormatMode(descriptor.topology()));
+            builder.withVertexBinding(0, vertexFormat);
             customizer.accept(builder);
         });
-    }
-
-    private static VertexFormat.Mode vertexFormatMode(RenderPipelineDescriptor.PrimitiveTopology topology) {
-        return switch (topology) {
-            case TRIANGLES -> VertexFormat.Mode.TRIANGLES;
-            case LINES -> VertexFormat.Mode.LINES;
-            case POINTS -> VertexFormat.Mode.POINTS;
-        };
     }
 
     /**
