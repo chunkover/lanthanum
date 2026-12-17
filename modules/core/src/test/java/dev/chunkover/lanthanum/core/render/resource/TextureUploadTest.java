@@ -61,6 +61,28 @@ class TextureUploadTest {
     }
 
     @Test
+    void compactsRepeatedExactRectangleWritesButKeepsPartialOverlaps() {
+        RenderResourceId id = RenderResourceId.parse("example:atlas");
+        java.util.List<TextureUpload> journal = new java.util.ArrayList<>();
+        TextureUpload first = new TextureUpload(id, 0, 0, 0, 2, 1,
+            TextureFormat.R8, 2, ByteBuffer.wrap(new byte[] {1, 2}));
+        TextureUpload partial = new TextureUpload(id, 0, 1, 0, 2, 1,
+            TextureFormat.R8, 2, ByteBuffer.wrap(new byte[] {3, 4}));
+        TextureUpload replacement = new TextureUpload(id, 0, 0, 0, 2, 1,
+            TextureFormat.R8, 2, ByteBuffer.wrap(new byte[] {8, 9}));
+        TextureUpload.appendCompacted(journal, first);
+        TextureUpload.appendCompacted(journal, partial);
+        TextureUpload.appendCompacted(journal, replacement);
+
+        assertEquals(2, journal.size());
+        assertSame(partial, journal.get(0));
+        assertSame(replacement, journal.get(1));
+        assertThrows(IllegalArgumentException.class, () -> TextureUpload.appendCompacted(
+            journal, new TextureUpload(RenderResourceId.parse("example:other"), 0, 0, 0, 1, 1,
+                TextureFormat.R8, 1, ByteBuffer.wrap(new byte[] {1}))));
+    }
+
+    @Test
     void rejectsMalformedRangesAndByteLayouts() {
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> new TextureUpload(

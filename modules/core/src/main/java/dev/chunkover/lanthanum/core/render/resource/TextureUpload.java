@@ -1,6 +1,7 @@
 package dev.chunkover.lanthanum.core.render.resource;
 
 import java.nio.ByteBuffer;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -68,6 +69,26 @@ public final class TextureUpload {
     public int height() { return height; }
     public TextureFormat format() { return format; }
     public int rowStrideBytes() { return rowStrideBytes; }
+
+
+    /**
+     * Appends an upload while replacing older writes to the exact same mip
+     * rectangle. Partial overlaps remain ordered so replay preserves semantics.
+     */
+    public static void appendCompacted(List<TextureUpload> journal, TextureUpload next) {
+        Objects.requireNonNull(journal, "journal");
+        Objects.requireNonNull(next, "next");
+        for (TextureUpload existing : journal) {
+            if (!existing.texture.equals(next.texture)) {
+                throw new IllegalArgumentException("Replay journal contains a different texture ID");
+            }
+        }
+        journal.removeIf(existing -> existing.mipLevel == next.mipLevel
+            && existing.x == next.x && existing.y == next.y
+            && existing.width == next.width && existing.height == next.height
+            && existing.format == next.format);
+        journal.add(next);
+    }
 
     /**
      * Validates this transfer against the declaration before native upload.

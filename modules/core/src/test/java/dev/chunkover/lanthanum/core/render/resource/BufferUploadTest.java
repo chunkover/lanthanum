@@ -47,6 +47,38 @@ class BufferUploadTest {
     }
 
     @Test
+    void compactsOverlappingAndAdjacentWritesWithLatestBytesWinning() {
+        RenderResourceId id = RenderResourceId.parse("example:vertices");
+        java.util.List<BufferUpload> journal = new java.util.ArrayList<>();
+        BufferUpload.appendCompacted(journal, new BufferUpload(id, 0, ByteBuffer.wrap(new byte[] {1, 2, 3, 4})));
+        BufferUpload.appendCompacted(journal, new BufferUpload(id, 8, ByteBuffer.wrap(new byte[] {9, 10})));
+        BufferUpload.appendCompacted(journal, new BufferUpload(id, 2, ByteBuffer.wrap(new byte[] {7, 8, 5, 6})));
+
+        assertEquals(1, journal.size());
+        BufferUpload compacted = journal.get(0);
+        assertEquals(0, compacted.offsetBytes());
+        assertArrayEquals(new byte[] {1, 2, 7, 8, 5, 6, 9, 10}, toArray(compacted.data()));
+    }
+
+    @Test
+    void keepsDisjointWritesSeparateAndRejectsMixedTargets() {
+        RenderResourceId first = RenderResourceId.parse("example:first");
+        RenderResourceId second = RenderResourceId.parse("example:second");
+        java.util.List<BufferUpload> journal = new java.util.ArrayList<>();
+        BufferUpload.appendCompacted(journal, new BufferUpload(first, 0, ByteBuffer.wrap(new byte[] {1})));
+        BufferUpload.appendCompacted(journal, new BufferUpload(first, 4, ByteBuffer.wrap(new byte[] {2})));
+        assertEquals(2, journal.size());
+        assertThrows(IllegalArgumentException.class, () -> BufferUpload.appendCompacted(
+            journal, new BufferUpload(second, 0, ByteBuffer.wrap(new byte[] {3}))));
+    }
+
+    private static byte[] toArray(ByteBuffer buffer) {
+        byte[] result = new byte[buffer.remaining()];
+        buffer.get(result);
+        return result;
+    }
+
+    @Test
     void rejectsEmptyDataAndNegativeOffset() {
         assertAll(
             () -> assertThrows(IllegalArgumentException.class, () -> new BufferUpload(
