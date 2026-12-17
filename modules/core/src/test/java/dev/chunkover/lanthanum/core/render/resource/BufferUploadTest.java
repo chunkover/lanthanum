@@ -51,7 +51,7 @@ class BufferUploadTest {
         RenderResourceId id = RenderResourceId.parse("example:vertices");
         java.util.List<BufferUpload> journal = new java.util.ArrayList<>();
         BufferUpload.appendCompacted(journal, new BufferUpload(id, 0, ByteBuffer.wrap(new byte[] {1, 2, 3, 4})));
-        BufferUpload.appendCompacted(journal, new BufferUpload(id, 8, ByteBuffer.wrap(new byte[] {9, 10})));
+        BufferUpload.appendCompacted(journal, new BufferUpload(id, 6, ByteBuffer.wrap(new byte[] {9, 10})));
         BufferUpload.appendCompacted(journal, new BufferUpload(id, 2, ByteBuffer.wrap(new byte[] {7, 8, 5, 6})));
 
         assertEquals(1, journal.size());
