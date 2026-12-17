@@ -46,6 +46,30 @@ public final class GpuResourceReference<R> {
         );
     }
 
+
+    /**
+     * Resolves the resource only if the supplied resolution still identifies
+     * the current realization. A different generation or wrapper instance is
+     * treated as stale. The returned value remains borrowed and is not pinned.
+     */
+    public Optional<Resolution<R>> resolveIfCurrent(Resolution<R> expected) {
+        Objects.requireNonNull(expected, "expected");
+        if (!id.equals(expected.id())) return Optional.empty();
+        return resolveVersioned().filter(current ->
+            current.generation() == expected.generation()
+                && current.resource() == expected.resource()
+        );
+    }
+
+    /**
+     * Checks whether a previously captured resolution still identifies the
+     * current store realization. This is a point-in-time check, not a lock or
+     * an extension of the borrowed resource's lifetime.
+     */
+    public boolean isCurrent(Resolution<R> expected) {
+        return resolveIfCurrent(expected).isPresent();
+    }
+
     /** A borrowed resource together with the identity of this store realization. */
     public record Resolution<R>(RenderResourceId id, long generation, R resource) {
         public Resolution {

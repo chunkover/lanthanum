@@ -513,6 +513,16 @@ cross-store reconciliation are treated as unavailable by the material
 store's `find()` and logical references, even if their internal cache entry
 is retained until the next successful reconciliation.
 
+A captured versioned resolution can be checked with
+`isCurrent(resolution)`, or refreshed conditionally with
+`resolveIfCurrent(resolution)`. These methods compare the logical ID, store-local
+generation, and realized wrapper identity in one current lookup. A mismatch
+returns `false` or an empty optional rather than treating a replaced wrapper
+as current. This is only a point-in-time validation: it is not a lock, does not
+prevent a subsequent reconciliation, and does not extend the borrowed
+wrapper's lifetime. Call it on the required render thread and use the returned
+resolution immediately; callers must still obey the wrapper/device lifetime
+rules above.
 
 The resource-set coordinator also compares pipeline realization generations,
 not wrapper object references, when deciding whether dependent materials need
