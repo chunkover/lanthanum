@@ -411,6 +411,18 @@ If texture, pipeline, or material reconciliation fails after dependency stores h
 Lanthanum-owned buffers and textures are retired through a render-thread-only FIFO queue. Each retirement inserts a GpuFence into Minecraft's shared device command encoder; normal frame extraction polls the oldest fence without blocking and releases native allocations only after completion. FIFO polling is valid because retirements are inserted into the same ordered device command stream. Fabric's ClientLifecycleEvents.CLIENT_STOPPING and NeoForge's ClientStoppingEvent invoke the queue's explicit shutdown drain while the client render thread and GPU device are still available. The drain waits with RenderPearl's GpuFence.NO_TIMEOUT, then closes each retired allocation and its fence; it is deliberately blocking only during orderly shutdown. If a fence cannot complete or waiting throws, the corresponding retirement remains queued rather than freeing a resource that may still be in use. Abrupt process termination cannot run this lifecycle and is left to driver/process teardown. This queue manages Lanthanum-owned buffers and textures only; borrowed Minecraft pipelines and texture-manager handles remain owned by their respective providers.
 
 
+## Render-pass wrapper lifetime
+
+`GpuRenderPass.wrap(pass)` captures the GPU device active at the time the
+wrapper is created. The wrapper is a borrowed facade, not an owner or lifetime
+extension for the native `RenderPass`: discard it when the creating pass scope
+ends, never close the pass through the wrapper, and never carry it across GPU
+device replacement. Its device check runs when entering facade methods. The
+`nativePass()` escape hatch intentionally bypasses those checks for direct
+RenderPearl access; native references obtained from it inherit the native
+pass's lifetime and must not be retained or used after that pass is closed.
+Lanthanum cannot police calls made directly through an escaped native reference.
+
 ## GPU device loss and resource-set recovery
 
 A `GpuRenderResourceSet` records the identity of the RenderSystem device used for its first reconciliation. If the active device identity changes, ordinary reconciliation fails fast instead of reusing native handles created by the previous device.

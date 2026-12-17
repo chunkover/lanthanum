@@ -14,8 +14,13 @@ import java.util.Objects;
  * <p>This is deliberately a thin command surface, not a widget renderer. It
  * exposes native pipeline binding, buffer and texture bindings, push constants,
  * viewport/scissor state, and direct/indirect draw operations. The underlying
- * pass remains owned and closed by the code that created it; callers can use
- * {@link #nativePass()} for any RenderPearl operation not wrapped here.</p>
+ * pass remains owned and closed by the code that created it. This wrapper is
+ * valid only for that pass's lifetime and for the GPU device active when
+ * {@link #wrap(RenderPass)} is called. Do not cache it beyond the pass scope,
+ * use it after the native pass is closed, or carry it across device replacement.
+ * Callers can use {@link #nativePass()} for any RenderPearl operation not
+ * wrapped here, but native references obtained there inherit the same lifetime
+ * restrictions and cannot be invalidated by this facade.</p>
  */
 public final class GpuRenderPass {
     private final RenderPass pass;
@@ -31,7 +36,11 @@ public final class GpuRenderPass {
         return new GpuRenderPass(Objects.requireNonNull(pass, "pass"));
     }
 
-    /** Returns the borrowed native pass. Do not close it through this reference. */
+    /**
+     * Returns the borrowed native pass. Do not close it through this reference
+     * or retain it beyond the creating pass's lifetime. Device and pass-lifetime
+     * checks apply only when entering this facade; direct native calls bypass them.
+     */
     public RenderPass nativePass() {
         ensureRenderThread();
         return pass;
