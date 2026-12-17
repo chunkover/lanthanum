@@ -403,6 +403,8 @@ Both loader adapters provide `GpuMaterialResourceStore`. Configure it with the p
 
 The store owns binding wrappers only. `GpuMaterialResource.close()` does not close borrowed pipelines, textures, or uniform blocks. A resolver that allocates uniform blocks or other auxiliary GPU objects must manage their replacement and retirement itself; shader block names and custom layouts remain application-defined.
 
+If texture, pipeline, or material reconciliation fails after dependency stores have begun changing, the coordinator closes cached material wrappers from both the attempted and previously committed snapshots before propagating the failure. This prevents callers holding a cached wrapper from binding dependencies that may already have been replaced or retired. The next successful reconciliation advances material invalidation generations and resolves fresh wrappers; it does not claim to roll back native resources across stores.
+
 
 ## GPU retirement and orderly shutdown
 
