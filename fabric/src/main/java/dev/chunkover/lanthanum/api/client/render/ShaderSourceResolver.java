@@ -28,9 +28,11 @@ public final class ShaderSourceResolver {
         Objects.requireNonNull(descriptor, "descriptor");
         Objects.requireNonNull(resourceManager, "resourceManager");
         RenderResourceId sourceId = descriptor.source();
-        Identifier identifier = Identifier.fromNamespaceAndPath(sourceId.namespace(), sourceId.path());
+        Identifier identifier = shaderResourceIdentifier(sourceId, descriptor.stage());
         Resource resource = resourceManager.getResource(identifier).orElseThrow(
-            () -> new IllegalArgumentException("Shader source resource was not found: " + sourceId)
+            () -> new IllegalArgumentException(
+                "Shader source resource was not found: " + identifier + " (declared as " + sourceId + ")"
+            )
         );
         StringWriter output = new StringWriter();
         try (var reader = resource.openAsReader()) {
@@ -91,6 +93,28 @@ public final class ShaderSourceResolver {
             );
         }
         return shader;
+    }
+
+    /**
+     * Minecraft 26.4 identifies core shader programs without their file
+     * extension. The active resource stack stores the actual stage source at
+     * assets/<namespace>/shaders/<path>.vsh or .fsh.
+     */
+    private static Identifier shaderResourceIdentifier(
+        RenderResourceId sourceId,
+        ShaderDescriptor.Stage stage
+    ) {
+        String extension = switch (stage) {
+            case VERTEX -> ".vsh";
+            case FRAGMENT -> ".fsh";
+            default -> throw new IllegalArgumentException(
+                "Minecraft render pipelines only support vertex and fragment stages: " + stage
+            );
+        };
+        return Identifier.fromNamespaceAndPath(
+            sourceId.namespace(),
+            "shaders/" + sourceId.path() + extension
+        );
     }
 
     public record ResolvedShaderSource(
