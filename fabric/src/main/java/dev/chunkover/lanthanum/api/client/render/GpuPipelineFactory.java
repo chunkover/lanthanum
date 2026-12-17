@@ -1,6 +1,7 @@
 package dev.chunkover.lanthanum.api.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.renderpearl.api.pipeline.BlendFactor;
 import com.mojang.renderpearl.api.pipeline.BlendFunction;
 import com.mojang.renderpearl.api.pipeline.ColorTargetState;
@@ -34,6 +35,45 @@ import java.util.function.Consumer;
  */
 public final class GpuPipelineFactory {
     private GpuPipelineFactory() {
+    }
+
+    /**
+     * Builds a pipeline with an explicit native vertex format and the
+     * primitive mode corresponding to the portable topology.
+     */
+    public static GpuPipelineResource create(
+        RenderPipelineDescriptor descriptor,
+        ShaderSourceResolver.ResolvedPipelineShaders shaders,
+        VertexFormat vertexFormat
+    ) {
+        return create(descriptor, shaders, vertexFormat, builder -> { });
+    }
+
+    /**
+     * Builds a pipeline with an explicit native vertex format, then applies
+     * the caller's native customizations. The customizer runs after the
+     * format is installed and may replace it.
+     */
+    public static GpuPipelineResource create(
+        RenderPipelineDescriptor descriptor,
+        ShaderSourceResolver.ResolvedPipelineShaders shaders,
+        VertexFormat vertexFormat,
+        Consumer<RenderPipeline.Builder> customizer
+    ) {
+        Objects.requireNonNull(vertexFormat, "vertexFormat");
+        Objects.requireNonNull(customizer, "customizer");
+        return create(descriptor, shaders, builder -> {
+            builder.withVertexFormat(vertexFormat, vertexFormatMode(descriptor.topology()));
+            customizer.accept(builder);
+        });
+    }
+
+    private static VertexFormat.Mode vertexFormatMode(RenderPipelineDescriptor.PrimitiveTopology topology) {
+        return switch (topology) {
+            case TRIANGLES -> VertexFormat.Mode.TRIANGLES;
+            case LINES -> VertexFormat.Mode.LINES;
+            case POINTS -> VertexFormat.Mode.POINTS;
+        };
     }
 
     /**
