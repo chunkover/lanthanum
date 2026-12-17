@@ -512,3 +512,11 @@ is not currently realized. Material wrappers invalidated after a failed
 cross-store reconciliation are treated as unavailable by the material
 store's `find()` and logical references, even if their internal cache entry
 is retained until the next successful reconciliation.
+
+
+A stable `GpuResourceReference` can now expose this identity without pinning a
+native wrapper. `resolveVersioned()` returns an optional resolution containing
+the logical resource ID, the store-local generation, and the current borrowed
+wrapper; `requireVersioned()` provides the throwing form. The existing
+`resolve()` and `require()` methods remain convenience APIs that return only
+the borrowed wrapper. Resolve again after reconciliation or device recreation.

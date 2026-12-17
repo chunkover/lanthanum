@@ -45,6 +45,16 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
             return new ReconcileResult(revision, 0, 0, 0);
         }
 
+        // Reserve generations before allocating native resources. If the counter
+        // overflows, fail before staging anything that would need retirement.
+        Map<RenderResourceId, Long> stagedGenerations = new LinkedHashMap<>();
+        for (RenderResourceDescriptor descriptor : delta.added()) {
+            stagedGenerations.put(descriptor.id(), allocateGeneration());
+        }
+        for (RenderResourceDelta.Updated update : delta.updated()) {
+            stagedGenerations.put(update.current().id(), allocateGeneration());
+        }
+
         Map<RenderResourceId, R> staged = new LinkedHashMap<>();
         try {
             for (RenderResourceDescriptor descriptor : delta.added()) {
@@ -66,7 +76,7 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
             if (replacement != null) {
                 Entry<R> old = resources.get(id);
                 if (old != null) retired.add(old.resource());
-                next.put(id, new Entry<>(descriptor, replacement, allocateGeneration()));
+                next.put(id, new Entry<>(descriptor, replacement, stagedGenerations.get(id)));
             } else {
                 Entry<R> existing = resources.get(id);
                 if (existing == null) {

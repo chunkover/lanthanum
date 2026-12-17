@@ -100,12 +100,19 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
      */
     public GpuResourceReference<GpuPipelineResource> reference(RenderResourceId id) {
         Objects.requireNonNull(id, "id");
-        return new GpuResourceReference<>(id, () -> find(id));
+        return new GpuResourceReference<>(id, () -> findVersioned(id));
     }
 
     public Optional<GpuPipelineResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
+    }
+
+    /** Returns the current realization and its store-local generation, if realized. */
+    public Optional<GpuResourceReference.Resolution<GpuPipelineResource>> findVersioned(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
+        return resources.findVersioned(Objects.requireNonNull(id, "id"))
+            .map(realized -> new GpuResourceReference.Resolution<>(realized.id(), realized.generation(), realized.resource()));
     }
 
     public int size() {

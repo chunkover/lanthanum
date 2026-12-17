@@ -97,13 +97,21 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
      */
     public GpuResourceReference<GpuMaterialResource> reference(RenderResourceId id) {
         Objects.requireNonNull(id, "id");
-        return new GpuResourceReference<>(id, () -> find(id));
+        return new GpuResourceReference<>(id, () -> findVersioned(id));
     }
 
     public Optional<GpuMaterialResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"))
             .filter(GpuMaterialResource::isOpen);
+    }
+
+    /** Returns the current realization and its store-local generation, if realized. */
+    public Optional<GpuResourceReference.Resolution<GpuMaterialResource>> findVersioned(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
+        return resources.findVersioned(Objects.requireNonNull(id, "id"))
+            .filter(realized -> realized.resource().isOpen())
+            .map(realized -> new GpuResourceReference.Resolution<>(realized.id(), realized.generation(), realized.resource()));
     }
     public int size() { RenderSystem.assertOnRenderThread(); return resources.size(); }
     public long revision() { RenderSystem.assertOnRenderThread(); return resources.revision(); }
