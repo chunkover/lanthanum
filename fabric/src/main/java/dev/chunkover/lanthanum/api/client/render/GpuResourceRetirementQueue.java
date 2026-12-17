@@ -3,6 +3,7 @@ package dev.chunkover.lanthanum.api.client.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.commands.CommandEncoder;
+import com.mojang.renderpearl.api.device.GpuDevice;
 
 import java.util.ArrayDeque;
 import java.util.Objects;
@@ -25,9 +26,10 @@ final class GpuResourceRetirementQueue {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(resource, "resource");
 
-        CommandEncoder encoder = RenderSystem.getDevice().createCommandEncoder();
+        GpuDevice device = RenderSystem.getDevice();
+        CommandEncoder encoder = device.createCommandEncoder();
         GpuFence fence = encoder.createFence();
-        PENDING.addLast(new PendingRetirement(fence, resource));
+        PENDING.addLast(new PendingRetirement(device, fence, resource));
     }
 
     static void collect() {
@@ -36,6 +38,7 @@ final class GpuResourceRetirementQueue {
 
         while (!PENDING.isEmpty()) {
             PendingRetirement pending = PENDING.peekFirst();
+            ensureCurrentDevice(pending);
             if (!pending.fence().awaitCompletion(0L)) break;
 
             PENDING.removeFirst();
@@ -74,6 +77,7 @@ final class GpuResourceRetirementQueue {
 
         while (!PENDING.isEmpty()) {
             PendingRetirement pending = PENDING.peekFirst();
+            ensureCurrentDevice(pending);
             if (!pending.fence().awaitCompletion(GpuFence.NO_TIMEOUT)) {
                 throw new IllegalStateException(
                     "GPU retirement fence did not complete despite NO_TIMEOUT; "
@@ -106,13 +110,49 @@ final class GpuResourceRetirementQueue {
         if (failure != null) throw failure;
     }
 
+    /**
+     * Drops bookkeeping for a device that has already been destroyed.
+     * Neither its fences nor its resources may be closed through the replacement
+     * device; native teardown belongs to the lost device's destruction.
+     */
+    static int abandonAfterDeviceLoss(GpuDevice lostDevice) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(lostDevice, "lostDevice");
+        if (RenderSystem.getDevice() == lostDevice) {
+            throw new IllegalStateException(
+                "Cannot abandon GPU retirements while the lost device is still active"
+            );
+        }
+
+        int abandoned = 0;
+        var iterator = PENDING.iterator();
+        while (iterator.hasNext()) {
+            PendingRetirement pending = iterator.next();
+            if (pending.device() == lostDevice) {
+                iterator.remove();
+                abandoned++;
+            }
+        }
+        return abandoned;
+    }
+
+    private static void ensureCurrentDevice(PendingRetirement pending) {
+        if (RenderSystem.getDevice() != pending.device()) {
+            throw new IllegalStateException(
+                "GPU retirement queue contains a fence from a different device; "
+                    + "complete orderly drain or explicitly abandon retirements after device loss"
+            );
+        }
+    }
+
     static int pendingCount() {
         RenderSystem.assertOnRenderThread();
         return PENDING.size();
     }
 
-    private record PendingRetirement(GpuFence fence, AutoCloseable resource) {
+    private record PendingRetirement(GpuDevice device, GpuFence fence, AutoCloseable resource) {
         private PendingRetirement {
+            Objects.requireNonNull(device, "device");
             Objects.requireNonNull(fence, "fence");
             Objects.requireNonNull(resource, "resource");
         }

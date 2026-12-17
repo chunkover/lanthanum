@@ -159,6 +159,10 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     }
 
     private void abandonRealizations() {
+        if (realizedDevice == null) {
+            throw new IllegalStateException("Cannot abandon GPU resources before a device was realized");
+        }
+        GpuResourceRetirementQueue.abandonAfterDeviceLoss(realizedDevice);
         if (materials != null) materials.abandonAfterDeviceLoss();
         pipelines.abandonAfterDeviceLoss();
         textures.abandonAfterDeviceLoss();
