@@ -58,11 +58,16 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     public ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         ensureUsable();
         validate(snapshot);
-        List<RenderResourceId> invalidated = affectedDependents(snapshot);
+        List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
-        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot);
+        if (materials != null && (pipelineResult.changed() || textureResult.changed())) {
+            snapshot.descriptors().stream().filter(dev.chunkover.lanthanum.core.render.resource.MaterialDescriptor.class::isInstance)
+                .map(dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor::id)
+                .forEach(invalidated::add);
+        }
+        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
         return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
     }
