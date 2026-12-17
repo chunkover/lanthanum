@@ -25,14 +25,13 @@ public final class GpuBufferResourceStore implements AutoCloseable {
     private static final class ReplayState {
         private final BufferDescriptor descriptor;
         private final List<BufferUpload> uploads = new ArrayList<>();
+        private GpuBufferResource replayedResource;
         private ReplayState(BufferDescriptor descriptor) { this.descriptor = descriptor; }
     }
 
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
-        Map<RenderResourceId, GpuBufferResource> previous = new HashMap<>();
-        replay.keySet().forEach(id -> resources.find(id).ifPresent(value -> previous.put(id, value)));
         List<RenderResourceDescriptor> buffers = snapshot.descriptors().stream()
             .filter(BufferDescriptor.class::isInstance)
             .toList();
@@ -44,9 +43,12 @@ public final class GpuBufferResourceStore implements AutoCloseable {
             .map(BufferDescriptor.class::cast)
             .noneMatch(entry.getValue().descriptor::equals));
         for (Map.Entry<RenderResourceId, ReplayState> entry : replay.entrySet()) {
+            ReplayState state = entry.getValue();
             GpuBufferResource current = resources.find(entry.getKey()).orElse(null);
-            if (current != null && previous.get(entry.getKey()) != current) {
-                for (BufferUpload upload : entry.getValue().uploads) current.upload(upload);
+            if (current != null && state.replayedResource != current) {
+                // Keep the old marker if an upload fails so the next reconcile retries the full journal.
+                for (BufferUpload upload : state.uploads) current.upload(upload);
+                state.replayedResource = current;
             }
         }
         return result;
@@ -69,6 +71,7 @@ public final class GpuBufferResourceStore implements AutoCloseable {
         }
         resource.upload(upload);
         BufferUpload.appendCompacted(state.uploads, upload);
+        state.replayedResource = resource;
     }
 
     /** Stops retaining/replaying CPU upload data for one resource without changing its GPU contents. */

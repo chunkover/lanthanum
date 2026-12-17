@@ -33,6 +33,7 @@ public final class GpuTextureResourceStore implements AutoCloseable {
     private static final class ReplayState {
         private final TextureDescriptor descriptor;
         private final List<TextureUpload> uploads = new ArrayList<>();
+        private GpuTextureResource replayedResource;
         private ReplayState(TextureDescriptor descriptor) { this.descriptor = descriptor; }
     }
 
@@ -43,8 +44,6 @@ public final class GpuTextureResourceStore implements AutoCloseable {
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
-        Map<RenderResourceId, GpuTextureResource> previous = new HashMap<>();
-        replay.keySet().forEach(id -> resources.find(id).ifPresent(value -> previous.put(id, value)));
         List<RenderResourceDescriptor> textures = snapshot.descriptors().stream()
             .filter(TextureDescriptor.class::isInstance)
             .toList();
@@ -56,9 +55,12 @@ public final class GpuTextureResourceStore implements AutoCloseable {
             .map(TextureDescriptor.class::cast)
             .noneMatch(entry.getValue().descriptor::equals));
         for (Map.Entry<RenderResourceId, ReplayState> entry : replay.entrySet()) {
+            ReplayState state = entry.getValue();
             GpuTextureResource current = resources.find(entry.getKey()).orElse(null);
-            if (current != null && previous.get(entry.getKey()) != current) {
-                for (TextureUpload upload : entry.getValue().uploads) current.upload(upload);
+            if (current != null && state.replayedResource != current) {
+                // Keep the old marker if an upload fails so the next reconcile retries the full journal.
+                for (TextureUpload upload : state.uploads) current.upload(upload);
+                state.replayedResource = current;
             }
         }
         return result;
@@ -81,6 +83,7 @@ public final class GpuTextureResourceStore implements AutoCloseable {
         }
         resource.upload(upload);
         TextureUpload.appendCompacted(state.uploads, upload);
+        state.replayedResource = resource;
     }
 
     /** Stops retaining/replaying CPU upload data for one resource without changing its GPU contents. */
