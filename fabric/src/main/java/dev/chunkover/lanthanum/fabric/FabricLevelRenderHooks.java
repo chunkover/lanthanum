@@ -35,7 +35,7 @@ final class FabricLevelRenderHooks {
     }
 
     static void initialize() {
-        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> GpuTextureResource.drainRetiredResources());
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> GpuTextureResource.shutdownRetiredResources());
         LevelExtractionEvents.END_EXTRACTION.register(FabricLevelRenderHooks::onEndExtraction);
         LevelRenderEvents.COLLECT_SUBMITS.register(FabricLevelRenderHooks::onCollectSubmits);
     }

@@ -67,48 +67,76 @@ final class GpuResourceRetirementQueue {
     }
 
     /**
-     * Waits for every queued retirement to complete. This is intentionally
-     * blocking and is reserved for orderly client shutdown while the GPU
-     * device and render thread are still alive.
+     * Performs a non-blocking final retirement pass before Minecraft destroys
+     * the GPU device. Only already-signaled fences are safe to release here.
+     *
+     * <p>Unsealed retirements are deliberately not fenced: a shutdown callback
+     * may run after the final frame submission, so a newly-created fence could
+     * target a submission that will never be submitted. Incomplete retirements
+     * are left to device teardown, which owns all remaining native allocations.</p>
      */
-    static void drain() {
+    static int shutdown() {
         RenderSystem.assertOnRenderThread();
-        sealPendingRetirements();
         RuntimeException failure = null;
+        int abandoned = 0;
 
         while (!PENDING.isEmpty()) {
-            PendingRetirement pending = PENDING.peekFirst();
-            ensureCurrentDevice(pending);
-            if (!pending.fence().awaitCompletion(GpuFence.NO_TIMEOUT)) {
-                throw new IllegalStateException(
-                    "GPU retirement fence did not complete despite NO_TIMEOUT; "
-                        + PENDING.size() + " retirement(s) remain queued"
-                );
+            PendingRetirement pending = PENDING.removeFirst();
+            GpuFence fence = pending.fenceOrNull();
+            if (fence == null) {
+                abandoned++;
+                continue;
             }
 
-            PENDING.removeFirst();
             try {
-                pending.resource().close();
-            } catch (Exception exception) {
-                if (failure == null) {
-                    failure = new IllegalStateException("Failed to drain a retired GPU resource", exception);
-                } else {
-                    failure.addSuppressed(exception);
+                ensureCurrentDevice(pending);
+                if (!fence.awaitCompletion(0L)) {
+                    abandoned++;
+                    continue;
                 }
-            } finally {
+
                 try {
-                    pending.fence().close();
+                    pending.resource().close();
                 } catch (Exception exception) {
                     if (failure == null) {
-                        failure = new IllegalStateException("Failed to release a GPU retirement fence", exception);
+                        failure = new IllegalStateException(
+                            "Failed to release a completed GPU retirement during shutdown",
+                            exception
+                        );
                     } else {
                         failure.addSuppressed(exception);
                     }
+                } finally {
+                    try {
+                        fence.close();
+                    } catch (Exception exception) {
+                        if (failure == null) {
+                            failure = new IllegalStateException(
+                                "Failed to release a completed GPU retirement fence during shutdown",
+                                exception
+                            );
+                        } else {
+                            failure.addSuppressed(exception);
+                        }
+                    }
+                }
+            } catch (RuntimeException exception) {
+                // Device teardown is now responsible for any allocation/fence
+                // whose completion cannot be established safely.
+                abandoned++;
+                if (failure == null) {
+                    failure = new IllegalStateException(
+                        "Could not safely finalize a GPU retirement during shutdown",
+                        exception
+                    );
+                } else {
+                    failure.addSuppressed(exception);
                 }
             }
         }
 
         if (failure != null) throw failure;
+        return abandoned;
     }
 
     /**

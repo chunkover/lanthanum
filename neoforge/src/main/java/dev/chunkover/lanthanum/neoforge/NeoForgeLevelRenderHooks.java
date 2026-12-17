@@ -40,7 +40,7 @@ final class NeoForgeLevelRenderHooks {
 
     @SubscribeEvent
     static void onClientStopping(ClientStoppingEvent event) {
-        GpuTextureResource.drainRetiredResources();
+        GpuTextureResource.shutdownRetiredResources();
     }
 
     @SubscribeEvent
