@@ -12,6 +12,8 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import java.io.IOException;
 import java.io.StringWriter;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -41,7 +43,7 @@ public final class ShaderSourceResolver {
         String source = output.toString();
         if (source.startsWith("\uFEFF")) source = source.substring(1);
         return new ResolvedShaderSource(
-            descriptor.id(), sourceId, descriptor.stage(), descriptor.entryPoint(),
+            descriptor.id(), sourceId, descriptor.stage(), descriptor.entryPoint(), descriptor.defines(),
             ShaderSourcePreprocessor.injectDefines(source, descriptor.defines())
         );
     }
@@ -122,6 +124,7 @@ public final class ShaderSourceResolver {
         RenderResourceId sourceId,
         ShaderDescriptor.Stage stage,
         String entryPoint,
+        Map<String, String> defines,
         String source
     ) {
         public ResolvedShaderSource {
@@ -129,6 +132,8 @@ public final class ShaderSourceResolver {
             Objects.requireNonNull(sourceId, "sourceId");
             Objects.requireNonNull(stage, "stage");
             Objects.requireNonNull(entryPoint, "entryPoint");
+            Objects.requireNonNull(defines, "defines");
+            defines = Collections.unmodifiableMap(new LinkedHashMap<>(defines));
             Objects.requireNonNull(source, "source");
         }
     }

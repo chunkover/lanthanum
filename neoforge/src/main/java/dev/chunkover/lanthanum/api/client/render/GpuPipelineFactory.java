@@ -12,6 +12,8 @@ import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor;
 import net.minecraft.resources.Identifier;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -78,11 +80,45 @@ public final class GpuPipelineFactory {
             .withCull(descriptor.cullMode() == RenderPipelineDescriptor.CullMode.BACK)
             .withColorTargetState(colorTarget(descriptor.blendMode()))
             .withDepthStencilState(depthStencil(descriptor.depthTest(), descriptor.depthWrite()));
+        applyShaderDefines(builder, shaders);
         customizer.accept(builder);
         RenderPipeline pipeline = Objects.requireNonNull(
             builder.build(), "Native pipeline builder returned null"
         );
         return GpuPipelineResource.wrap(descriptor.id(), pipeline);
+    }
+
+    private static void applyShaderDefines(RenderPipeline.Builder builder, ShaderSourceResolver.ResolvedPipelineShaders shaders) {
+        Map<String, String> defines = new LinkedHashMap<>(shaders.vertex().defines());
+        shaders.fragment().defines().forEach((name, value) -> {
+            String previous = defines.putIfAbsent(name, value);
+            if (previous != null && !previous.equals(value)) {
+                throw new IllegalArgumentException("Vertex and fragment shaders define " + name + " differently: " + previous + " vs " + value);
+            }
+        });
+        defines.forEach((name, value) -> applyShaderDefine(builder, name, value));
+    }
+
+    private static void applyShaderDefine(RenderPipeline.Builder builder, String name, String value) {
+        if (value.isEmpty()) {
+            builder.withShaderDefine(name);
+            return;
+        }
+        try {
+            builder.withShaderDefine(name, Integer.parseInt(value));
+            return;
+        } catch (NumberFormatException ignored) {
+            // Minecraft exposes integer and float valued define overloads.
+        }
+        try {
+            float numericValue = Float.parseFloat(value);
+            if (!Float.isFinite(numericValue)) {
+                throw new IllegalArgumentException("Shader define must be finite: " + name + "=" + value);
+            }
+            builder.withShaderDefine(name, numericValue);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Minecraft RenderPipeline only supports flag, integer, and float shader defines; cannot translate " + name + "=" + value, exception);
+        }
     }
 
     private static Identifier pipelineIdentifier(RenderResourceId id) {
