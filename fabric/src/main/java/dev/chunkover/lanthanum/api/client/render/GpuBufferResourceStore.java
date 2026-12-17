@@ -3,12 +3,16 @@ package dev.chunkover.lanthanum.api.client.render;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import dev.chunkover.lanthanum.core.render.resource.BufferDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.BufferUpload;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceStore;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -16,14 +20,61 @@ import java.util.Optional;
 public final class GpuBufferResourceStore implements AutoCloseable {
     private final RenderResourceStore<GpuBufferResource> resources =
         new RenderResourceStore<>(GpuBufferResourceStore::realize);
+    private final Map<RenderResourceId, ReplayState> replay = new HashMap<>();
+
+    private static final class ReplayState {
+        private final BufferDescriptor descriptor;
+        private final List<BufferUpload> uploads = new ArrayList<>();
+        private ReplayState(BufferDescriptor descriptor) { this.descriptor = descriptor; }
+    }
 
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
+        Map<RenderResourceId, GpuBufferResource> previous = new HashMap<>();
+        replay.keySet().forEach(id -> resources.find(id).ifPresent(value -> previous.put(id, value)));
         List<RenderResourceDescriptor> buffers = snapshot.descriptors().stream()
             .filter(BufferDescriptor.class::isInstance)
             .toList();
-        return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), buffers));
+        RenderResourceStore.ReconcileResult result = resources.reconcile(
+            new RenderResourceCatalog.Snapshot(snapshot.revision(), buffers)
+        );
+        replay.entrySet().removeIf(entry -> buffers.stream()
+            .filter(BufferDescriptor.class::isInstance)
+            .map(BufferDescriptor.class::cast)
+            .noneMatch(entry.getValue().descriptor::equals));
+        for (Map.Entry<RenderResourceId, ReplayState> entry : replay.entrySet()) {
+            GpuBufferResource current = resources.find(entry.getKey()).orElse(null);
+            if (current != null && previous.get(entry.getKey()) != current) {
+                for (BufferUpload upload : entry.getValue().uploads) current.upload(upload);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Uploads data and retains an immutable replay copy until the declaration is
+     * replaced, explicitly cleared, or the store is closed. Retained uploads are
+     * replayed in order whenever this store realizes a new native allocation.
+     */
+    public void upload(BufferUpload upload) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(upload, "upload");
+        GpuBufferResource resource = resources.find(upload.buffer()).orElseThrow(() ->
+            new IllegalArgumentException("No realized buffer for upload target: " + upload.buffer())
+        );
+        ReplayState state = replay.computeIfAbsent(resource.id(), ignored -> new ReplayState(resource.descriptor()));
+        if (!state.descriptor.equals(resource.descriptor())) {
+            throw new IllegalStateException("Replay data belongs to a different buffer declaration");
+        }
+        resource.upload(upload);
+        state.uploads.add(upload);
+    }
+
+    /** Stops retaining/replaying CPU upload data for one resource without changing its GPU contents. */
+    public void clearReplayData(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
+        replay.remove(Objects.requireNonNull(id, "id"));
     }
 
     public Optional<GpuBufferResource> find(RenderResourceId id) {
@@ -46,6 +97,7 @@ public final class GpuBufferResourceStore implements AutoCloseable {
     public void close() {
         RenderSystem.assertOnRenderThread();
         resources.close();
+        replay.clear();
     }
 
     private static GpuBufferResource realize(RenderResourceDescriptor descriptor) {

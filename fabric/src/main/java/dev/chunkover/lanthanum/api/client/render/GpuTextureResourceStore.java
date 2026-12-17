@@ -7,8 +7,12 @@ import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceStore;
 import dev.chunkover.lanthanum.core.render.resource.TextureDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.TextureUpload;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -24,6 +28,13 @@ import java.util.Optional;
 public final class GpuTextureResourceStore implements AutoCloseable {
     private final RenderResourceStore<GpuTextureResource> resources =
         new RenderResourceStore<>(GpuTextureResourceStore::realize);
+    private final Map<RenderResourceId, ReplayState> replay = new HashMap<>();
+
+    private static final class ReplayState {
+        private final TextureDescriptor descriptor;
+        private final List<TextureUpload> uploads = new ArrayList<>();
+        private ReplayState(TextureDescriptor descriptor) { this.descriptor = descriptor; }
+    }
 
     /**
      * Reconciles only {@link TextureDescriptor} entries from the supplied
@@ -32,13 +43,53 @@ public final class GpuTextureResourceStore implements AutoCloseable {
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
+        Map<RenderResourceId, GpuTextureResource> previous = new HashMap<>();
+        replay.keySet().forEach(id -> resources.find(id).ifPresent(value -> previous.put(id, value)));
         List<RenderResourceDescriptor> textures = snapshot.descriptors().stream()
             .filter(TextureDescriptor.class::isInstance)
             .toList();
-        return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), textures));
+        RenderResourceStore.ReconcileResult result = resources.reconcile(
+            new RenderResourceCatalog.Snapshot(snapshot.revision(), textures)
+        );
+        replay.entrySet().removeIf(entry -> textures.stream()
+            .filter(TextureDescriptor.class::isInstance)
+            .map(TextureDescriptor.class::cast)
+            .noneMatch(entry.getValue().descriptor::equals));
+        for (Map.Entry<RenderResourceId, ReplayState> entry : replay.entrySet()) {
+            GpuTextureResource current = resources.find(entry.getKey()).orElse(null);
+            if (current != null && previous.get(entry.getKey()) != current) {
+                for (TextureUpload upload : entry.getValue().uploads) current.upload(upload);
+            }
+        }
+        return result;
     }
 
     /** Returns the realized texture for an ID, if the current snapshot contains it. */
+    /**
+     * Uploads data and retains an immutable replay copy until the declaration is
+     * replaced, explicitly cleared, or the store is closed. Retained uploads are
+     * replayed in order whenever this store realizes a new native allocation.
+     */
+    public void upload(TextureUpload upload) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(upload, "upload");
+        GpuTextureResource resource = resources.find(upload.texture()).orElseThrow(() ->
+            new IllegalArgumentException("No realized texture for upload target: " + upload.texture())
+        );
+        ReplayState state = replay.computeIfAbsent(resource.id(), ignored -> new ReplayState(resource.descriptor()));
+        if (!state.descriptor.equals(resource.descriptor())) {
+            throw new IllegalStateException("Replay data belongs to a different texture declaration");
+        }
+        resource.upload(upload);
+        state.uploads.add(upload);
+    }
+
+    /** Stops retaining/replaying CPU upload data for one resource without changing its GPU contents. */
+    public void clearReplayData(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
+        replay.remove(Objects.requireNonNull(id, "id"));
+    }
+
     public Optional<GpuTextureResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
@@ -65,6 +116,7 @@ public final class GpuTextureResourceStore implements AutoCloseable {
     public void close() {
         RenderSystem.assertOnRenderThread();
         resources.close();
+        replay.clear();
     }
 
     private static GpuTextureResource realize(RenderResourceDescriptor descriptor) {
