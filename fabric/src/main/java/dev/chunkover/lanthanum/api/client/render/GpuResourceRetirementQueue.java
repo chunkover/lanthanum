@@ -2,7 +2,6 @@ package dev.chunkover.lanthanum.api.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.GpuFence;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
 import com.mojang.renderpearl.api.device.GpuDevice;
 
 import java.util.ArrayDeque;
@@ -12,9 +11,11 @@ import java.util.Objects;
  * Render-thread-only retirement queue for GPU objects referenced by submitted
  * Minecraft frame commands.
  *
- * <p>Each retirement records a fence in the current device command encoder.
- * The queue is polled on later frame extraction; resources are released only
- * after the fence reports completion. This avoids blocking the render thread.</p>
+ * <p>Retirement requests are queued immediately, but fences are created later
+ * at the frame-extraction collection boundary. This avoids calling
+ * {@code createFence()} while an application render pass is still open. The
+ * fence captures the current device submission; resources are released only
+ * after that submission completes.</p>
  */
 final class GpuResourceRetirementQueue {
     private static final ArrayDeque<PendingRetirement> PENDING = new ArrayDeque<>();
@@ -27,13 +28,12 @@ final class GpuResourceRetirementQueue {
         Objects.requireNonNull(resource, "resource");
 
         GpuDevice device = RenderSystem.getDevice();
-        CommandEncoder encoder = device.createCommandEncoder();
-        GpuFence fence = encoder.createFence();
-        PENDING.addLast(new PendingRetirement(device, fence, resource));
+        PENDING.addLast(new PendingRetirement(device, resource));
     }
 
     static void collect() {
         RenderSystem.assertOnRenderThread();
+        sealPendingRetirements();
         RuntimeException failure = null;
 
         while (!PENDING.isEmpty()) {
@@ -73,6 +73,7 @@ final class GpuResourceRetirementQueue {
      */
     static void drain() {
         RenderSystem.assertOnRenderThread();
+        sealPendingRetirements();
         RuntimeException failure = null;
 
         while (!PENDING.isEmpty()) {
@@ -136,6 +137,20 @@ final class GpuResourceRetirementQueue {
         return abandoned;
     }
 
+    /**
+     * Inserts completion markers only at the collection/shutdown boundary,
+     * when callers are expected to have closed any active RenderPass.
+     * RenderPearl's device returns its shared frame encoder, so the resulting
+     * fence tracks the submission containing previously recorded commands.
+     */
+    private static void sealPendingRetirements() {
+        for (PendingRetirement pending : PENDING) {
+            if (pending.fenceOrNull() != null) continue;
+            ensureCurrentDevice(pending);
+            pending.fence(RenderSystem.getDevice().createCommandEncoder().createFence());
+        }
+    }
+
     private static void ensureCurrentDevice(PendingRetirement pending) {
         if (RenderSystem.getDevice() != pending.device()) {
             throw new IllegalStateException(
@@ -150,11 +165,23 @@ final class GpuResourceRetirementQueue {
         return PENDING.size();
     }
 
-    private record PendingRetirement(GpuDevice device, GpuFence fence, AutoCloseable resource) {
-        private PendingRetirement {
-            Objects.requireNonNull(device, "device");
-            Objects.requireNonNull(fence, "fence");
-            Objects.requireNonNull(resource, "resource");
+    private static final class PendingRetirement {
+        private final GpuDevice device;
+        private final AutoCloseable resource;
+        private GpuFence fence;
+
+        private PendingRetirement(GpuDevice device, AutoCloseable resource) {
+            this.device = Objects.requireNonNull(device, "device");
+            this.resource = Objects.requireNonNull(resource, "resource");
         }
+
+        private GpuDevice device() { return device; }
+        private AutoCloseable resource() { return resource; }
+        private GpuFence fence() {
+            if (fence == null) throw new IllegalStateException("GPU retirement has not been sealed");
+            return fence;
+        }
+        private GpuFence fenceOrNull() { return fence; }
+        private void fence(GpuFence fence) { this.fence = Objects.requireNonNull(fence, "fence"); }
     }
 }
