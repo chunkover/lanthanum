@@ -93,6 +93,15 @@ public final class GpuTextureResourceStore implements AutoCloseable {
         replay.remove(Objects.requireNonNull(id, "id"));
     }
 
+    /**
+     * Creates a stable logical reference. Resolve it again whenever a resource
+     * is needed; do not retain the returned wrapper across reconciliation.
+     */
+    public GpuResourceReference<GpuTextureResource> reference(RenderResourceId id) {
+        Objects.requireNonNull(id, "id");
+        return new GpuResourceReference<>(id, () -> find(id));
+    }
+
     public Optional<GpuTextureResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
