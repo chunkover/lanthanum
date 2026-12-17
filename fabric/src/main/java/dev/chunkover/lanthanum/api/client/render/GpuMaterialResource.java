@@ -124,6 +124,10 @@ public final class GpuMaterialResource implements AutoCloseable {
         closed = true;
     }
 
+    boolean isOpen() {
+        return !closed;
+    }
+
     private void ensureOpen() {
         if (closed) {
             throw new IllegalStateException("GPU material resource is closed: " + descriptor.id());

@@ -484,4 +484,7 @@ the point of use and do not keep the returned wrapper as long-lived state.
 A reference does not pin a resource, prevent retirement, or make native
 handles safe to retain. It also does not make a missing resource appear:
 `resolve()` returns an empty optional and `require()` throws when the ID
-is not currently realized.
+is not currently realized. Material wrappers invalidated after a failed
+cross-store reconciliation are treated as unavailable by the material
+store's `find()` and logical references, even if their internal cache entry
+is retained until the next successful reconciliation.
