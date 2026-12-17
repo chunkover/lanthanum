@@ -22,6 +22,7 @@ public final class GpuMaterialResource implements AutoCloseable {
     private final List<TextureBinding> textures;
     private final GpuMaterialUniformBlock uniformBlock;
     private final String uniformBlockName;
+    private boolean closed;
 
     private GpuMaterialResource(MaterialDescriptor descriptor, GpuPipelineResource pipeline,
                                 List<TextureBinding> textures,
@@ -103,6 +104,7 @@ public final class GpuMaterialResource implements AutoCloseable {
     /** Binds this material's pipeline, sampled textures, and parameter block. */
     public GpuRenderPass bind(GpuRenderPass pass) {
         RenderSystem.assertOnRenderThread();
+        ensureOpen();
         GpuRenderPass target = Objects.requireNonNull(pass, "pass").bindPipeline(pipeline);
         for (TextureBinding binding : textures) {
             target.bindTexture(binding.slot(), binding.texture());
@@ -111,8 +113,22 @@ public final class GpuMaterialResource implements AutoCloseable {
         return target;
     }
 
-    /** Binding wrappers borrow their dependencies; close never closes application-owned GPU objects. */
-    @Override public void close() { RenderSystem.assertOnRenderThread(); }
+    /**
+     * Invalidates this binding wrapper without closing its borrowed dependencies.
+     * Resource-store replacement and shutdown call this before dependent GPU
+     * resources are retired, preventing stale cached materials from being bound.
+     */
+    @Override
+    public void close() {
+        RenderSystem.assertOnRenderThread();
+        closed = true;
+    }
+
+    private void ensureOpen() {
+        if (closed) {
+            throw new IllegalStateException("GPU material resource is closed: " + descriptor.id());
+        }
+    }
 
     private record TextureBinding(String slot, GpuTextureResource texture) {}
 }
