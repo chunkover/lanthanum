@@ -156,7 +156,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         }
 
         public boolean changed() {
-            return buffers.changed() || textures.changed() || pipelines.changed();
+            return buffers.changed() || textures.changed() || pipelines.changed() || !invalidatedDependents.isEmpty();
         }
     }
 }

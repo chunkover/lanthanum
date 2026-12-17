@@ -392,3 +392,6 @@ that may still be referenced by submitted GPU work.
 The core `RenderResourceDependencyGraph` indexes declaration dependencies: pipelines depend on their vertex/fragment shaders and optional vertex layout; materials depend on their pipeline and sampled textures. When a catalog snapshot changes, `GpuRenderResourceSet.ReconcileResult.invalidatedDependents()` reports the transitive consumers of added, changed, or removed declarations. The result includes consumers discovered from both the previous and new snapshots, so removing a dependency does not erase the information needed to invalidate its former consumers.
 
 This is an invalidation signal, not an implicit material cache. Applications that cache resolved material bindings should discard and resolve the reported material IDs again after reconciliation. The framework does not retain stale GPU handles on behalf of application-owned material caches.
+
+
+A pipeline's internal realization identity also includes the resolved vertex-layout declaration. Changing a layout therefore forces its native pipeline resolver to run again even when the pipeline descriptor continues to reference the same layout ID.

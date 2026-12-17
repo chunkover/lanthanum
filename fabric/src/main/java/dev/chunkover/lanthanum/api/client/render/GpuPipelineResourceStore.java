@@ -10,6 +10,7 @@ import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceStore;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceValidationIssue;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceValidator;
+import dev.chunkover.lanthanum.core.render.resource.VertexLayoutDescriptor;
 import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
@@ -61,7 +62,6 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
      */
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         RenderSystem.assertOnRenderThread();
-        RenderSystem.assertOnRenderThread();
         if (shaderAwareResolver != null) {
             throw new IllegalStateException(
                 "A ResourceManager is required by the source-aware pipeline resolver"
@@ -101,19 +101,16 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
 
     public int size() {
         RenderSystem.assertOnRenderThread();
-        RenderSystem.assertOnRenderThread();
         return resources.size();
     }
 
     public long revision() {
-        RenderSystem.assertOnRenderThread();
         RenderSystem.assertOnRenderThread();
         return resources.revision();
     }
 
     @Override
     public void close() {
-        RenderSystem.assertOnRenderThread();
         RenderSystem.assertOnRenderThread();
         resources.close();
     }
@@ -143,7 +140,11 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
         Objects.requireNonNull(resourceManager, "resourceManager");
         ShaderSourceResolver.ResolvedPipelineShaders shaders =
             ShaderSourceResolver.resolvePipeline(pipeline, snapshot.descriptors(), resourceManager);
-        return new PipelineRealizationDescriptor(pipeline, shaders);
+        VertexLayoutDescriptor vertexLayout = pipeline.vertexLayout()
+            .map(id -> snapshot.find(id).orElseThrow())
+            .map(VertexLayoutDescriptor.class::cast)
+            .orElse(null);
+        return new PipelineRealizationDescriptor(pipeline, shaders, vertexLayout);
     }
 
     private GpuPipelineResource realize(RenderResourceDescriptor descriptor) throws Exception {
@@ -176,7 +177,8 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
      */
     private record PipelineRealizationDescriptor(
         RenderPipelineDescriptor pipeline,
-        ShaderSourceResolver.ResolvedPipelineShaders shaders
+        ShaderSourceResolver.ResolvedPipelineShaders shaders,
+        VertexLayoutDescriptor vertexLayout
     ) implements RenderResourceDescriptor {
         private PipelineRealizationDescriptor {
             Objects.requireNonNull(pipeline, "pipeline");
