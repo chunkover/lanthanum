@@ -70,13 +70,13 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         validate(snapshot);
         ensureDevice();
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
-        Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
+        Map<RenderResourceId, Long> previousPipelineGenerations = pipelineGenerations(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         boolean reconcilingMaterials = false;
         try {
             RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
             RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
-            invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
+            invalidated.addAll(changedPipelineDependents(snapshot, previousPipelineGenerations));
             invalidated = List.copyOf(new LinkedHashSet<>(invalidated));
             RenderResourceStore.ReconcileResult materialResult = null;
             if (materials != null) {
@@ -251,7 +251,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
      */
     private List<RenderResourceId> changedPipelineDependents(
         RenderResourceCatalog.Snapshot snapshot,
-        Map<RenderResourceId, GpuPipelineResource> previousPipelines
+        Map<RenderResourceId, Long> previousPipelineGenerations
     ) {
         var previousGraph = RenderResourceDependencyGraph.from(lastSnapshot);
         var currentGraph = RenderResourceDependencyGraph.from(snapshot);
@@ -259,9 +259,11 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         for (var descriptor : snapshot.descriptors()) {
             if (!(descriptor instanceof dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor)) continue;
             RenderResourceId id = descriptor.id();
-            GpuPipelineResource previous = previousPipelines.get(id);
-            GpuPipelineResource current = pipelines.find(id).orElse(null);
-            if (previous != current) {
+            Long previousGeneration = previousPipelineGenerations.get(id);
+            Long currentGeneration = pipelines.findVersioned(id)
+                .map(GpuResourceReference.Resolution::generation)
+                .orElse(null);
+            if (!Objects.equals(previousGeneration, currentGeneration)) {
                 affected.addAll(previousGraph.dependentsOf(id));
                 affected.addAll(currentGraph.dependentsOf(id));
             }
@@ -269,11 +271,12 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         return List.copyOf(affected);
     }
 
-    private Map<RenderResourceId, GpuPipelineResource> pipelineResources(RenderResourceCatalog.Snapshot snapshot) {
-        Map<RenderResourceId, GpuPipelineResource> result = new LinkedHashMap<>();
+    private Map<RenderResourceId, Long> pipelineGenerations(RenderResourceCatalog.Snapshot snapshot) {
+        Map<RenderResourceId, Long> result = new LinkedHashMap<>();
         for (var descriptor : snapshot.descriptors()) {
             if (descriptor instanceof dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor) {
-                pipelines.find(descriptor.id()).ifPresent(resource -> result.put(descriptor.id(), resource));
+                pipelines.findVersioned(descriptor.id()).ifPresent(
+                    realized -> result.put(descriptor.id(), realized.generation()));
             }
         }
         return result;

@@ -514,6 +514,12 @@ store's `find()` and logical references, even if their internal cache entry
 is retained until the next successful reconciliation.
 
 
+The resource-set coordinator also compares pipeline realization generations,
+not wrapper object references, when deciding whether dependent materials need
+re-resolution. This makes dependency invalidation explicitly follow the
+store's realization identity, including source-aware shader reloads and device
+recreation.
+
 A stable `GpuResourceReference` can now expose this identity without pinning a
 native wrapper. `resolveVersioned()` returns an optional resolution containing
 the logical resource ID, the store-local generation, and the current borrowed
