@@ -72,13 +72,18 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
-        RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
-        RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
-        invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
-        invalidated = List.copyOf(new LinkedHashSet<>(invalidated));
-        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
-        lastSnapshot = snapshot;
-        return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
+        try {
+            RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
+            RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
+            invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
+            invalidated = List.copyOf(new LinkedHashSet<>(invalidated));
+            RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
+            lastSnapshot = snapshot;
+            return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
+        } catch (RuntimeException | Error failure) {
+            invalidateMaterialsAfterFailure(snapshot, failure);
+            throw failure;
+        }
     }
 
     /**
@@ -96,13 +101,18 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
-        RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
-        RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
-        invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
-        invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
-        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
-        lastSnapshot = snapshot;
-        return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
+        try {
+            RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
+            RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
+            invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
+            invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
+            RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
+            lastSnapshot = snapshot;
+            return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
+        } catch (IOException | RuntimeException | Error failure) {
+            invalidateMaterialsAfterFailure(snapshot, failure);
+            throw failure;
+        }
     }
 
     /**
@@ -137,6 +147,15 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         realizedDevice = replacement;
         lastSnapshot = new RenderResourceCatalog.Snapshot(List.of());
         return reconcile(snapshot, resourceManager);
+    }
+
+    private void invalidateMaterialsAfterFailure(RenderResourceCatalog.Snapshot snapshot, Throwable failure) {
+        if (materials == null) return;
+        try {
+            materials.invalidateAll(snapshot, lastSnapshot);
+        } catch (RuntimeException | Error invalidationFailure) {
+            failure.addSuppressed(invalidationFailure);
+        }
     }
 
     private void abandonRealizations() {

@@ -57,6 +57,29 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
         return result;
     }
 
+    /**
+     * Invalidates cached bindings after a coordinated dependency update fails.
+     * Includes declarations from the previous snapshot so removed materials are invalidated too.
+     */
+    public void invalidateAll(RenderResourceCatalog.Snapshot snapshot,
+                              RenderResourceCatalog.Snapshot previousSnapshot) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(snapshot, "snapshot");
+        Objects.requireNonNull(previousSnapshot, "previousSnapshot");
+        java.util.LinkedHashSet<RenderResourceId> ids = new java.util.LinkedHashSet<>();
+        for (RenderResourceCatalog.Snapshot candidate : List.of(snapshot, previousSnapshot)) {
+            for (RenderResourceDescriptor descriptor : candidate.descriptors()) {
+                if (descriptor instanceof MaterialDescriptor material) ids.add(material.id());
+            }
+        }
+        for (RenderResourceId id : ids) {
+            if (snapshot.find(id).filter(MaterialDescriptor.class::isInstance).isPresent()) {
+                invalidationGenerations.merge(id, 1L, Long::sum);
+            }
+            resources.find(id).ifPresent(GpuMaterialResource::close);
+        }
+    }
+
     /** Invalidates cached bindings without retiring allocations from a lost device. */
     public void abandonAfterDeviceLoss() {
         RenderSystem.assertOnRenderThread();
