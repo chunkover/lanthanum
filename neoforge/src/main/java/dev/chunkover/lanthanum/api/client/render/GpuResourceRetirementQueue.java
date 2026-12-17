@@ -63,6 +63,49 @@ final class GpuResourceRetirementQueue {
         if (failure != null) throw failure;
     }
 
+    /**
+     * Waits for every queued retirement to complete. This is intentionally
+     * blocking and is reserved for orderly client shutdown while the GPU
+     * device and render thread are still alive.
+     */
+    static void drain() {
+        RenderSystem.assertOnRenderThread();
+        RuntimeException failure = null;
+
+        while (!PENDING.isEmpty()) {
+            PendingRetirement pending = PENDING.peekFirst();
+            if (!pending.fence().awaitCompletion(GpuFence.NO_TIMEOUT)) {
+                throw new IllegalStateException(
+                    "GPU retirement fence did not complete despite NO_TIMEOUT; "
+                        + PENDING.size() + " retirement(s) remain queued"
+                );
+            }
+
+            PENDING.removeFirst();
+            try {
+                pending.resource().close();
+            } catch (Exception exception) {
+                if (failure == null) {
+                    failure = new IllegalStateException("Failed to drain a retired GPU resource", exception);
+                } else {
+                    failure.addSuppressed(exception);
+                }
+            } finally {
+                try {
+                    pending.fence().close();
+                } catch (Exception exception) {
+                    if (failure == null) {
+                        failure = new IllegalStateException("Failed to release a GPU retirement fence", exception);
+                    } else {
+                        failure.addSuppressed(exception);
+                    }
+                }
+            }
+        }
+
+        if (failure != null) throw failure;
+    }
+
     static int pendingCount() {
         RenderSystem.assertOnRenderThread();
         return PENDING.size();

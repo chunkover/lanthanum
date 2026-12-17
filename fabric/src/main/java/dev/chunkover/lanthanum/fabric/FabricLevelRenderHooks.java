@@ -9,6 +9,7 @@ import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.placement.PlacementContext;
 import dev.chunkover.lanthanum.core.render.SpatialFrameExtractor;
 import dev.chunkover.lanthanum.core.render.SpatialFrameSnapshot;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionContext;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
@@ -34,6 +35,7 @@ final class FabricLevelRenderHooks {
     }
 
     static void initialize() {
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> GpuTextureResource.drainRetiredResources());
         LevelExtractionEvents.END_EXTRACTION.register(FabricLevelRenderHooks::onEndExtraction);
         LevelRenderEvents.COLLECT_SUBMITS.register(FabricLevelRenderHooks::onCollectSubmits);
     }

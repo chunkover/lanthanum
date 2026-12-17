@@ -179,6 +179,15 @@ public final class GpuTextureResource implements AutoCloseable {
         GpuResourceRetirementQueue.collect();
     }
 
+    /**
+     * Waits for pending GPU retirements during orderly client shutdown.
+     * Must run on the render thread before Minecraft destroys its GPU device.
+     */
+    public static void drainRetiredResources() {
+        RenderSystem.assertOnRenderThread();
+        GpuResourceRetirementQueue.drain();
+    }
+
     private void closeNative() {
         RuntimeException failure = null;
         failure = closeCollecting(sampler, failure);

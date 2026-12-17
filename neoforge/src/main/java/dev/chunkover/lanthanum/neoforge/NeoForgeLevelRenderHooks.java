@@ -13,6 +13,7 @@ import net.minecraft.client.Camera;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.lifecycle.ClientStoppingEvent;
 import net.neoforged.neoforge.client.event.ExtractLevelRenderStateEvent;
 import net.neoforged.neoforge.client.event.SubmitCustomGeometryEvent;
 
@@ -35,6 +36,11 @@ final class NeoForgeLevelRenderHooks {
     private static volatile long lastSubmittedFrameSequence;
 
     private NeoForgeLevelRenderHooks() {
+    }
+
+    @SubscribeEvent
+    static void onClientStopping(ClientStoppingEvent event) {
+        GpuTextureResource.drainRetiredResources();
     }
 
     @SubscribeEvent
