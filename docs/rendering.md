@@ -327,14 +327,20 @@ GpuPipelineResourceStore pipelines = GpuPipelineResourceStore.withShaderSources(
 ```
 
 The factory supplies a stable pipeline identifier, resolves the Minecraft
-shader-program identifiers, maps triangle/line/point topology, and applies the
-portable back-face-culling enable/disable intent. The builder customizer owns
-the shader-interface-dependent parts: vertex formats, bind-group layouts,
-color targets and blend state, depth/stencil state, push constants, and any
-other native pipeline features. This is intentional: those values cannot be
-safely inferred from shader filenames or a generic vertex layout alone. The
-portable blend/depth presets are not silently claimed to have been translated
-by this factory yet.
+shader-program identifiers, maps triangle/line/point topology, applies the
+portable back-face-culling intent, and translates the portable blend and depth
+presets into RenderPearl state. Alpha uses Minecraft's translucent blend
+function, additive uses its additive blend function, and multiplicative uses
+a destination-color modulation equation. Depth comparisons map directly to
+RenderPearl compare operations; DISABLED maps to ALWAYS_PASS while preserving
+the separately declared depth-write flag.
+
+The builder customizer owns shader-interface-dependent settings: vertex
+formats, bind-group layouts, attachment formats, color write masks, stencil
+state, push constants, and any other native pipeline features. It runs after
+portable state has been applied, so it can deliberately override those
+defaults. This keeps the convenience descriptor from becoming an expressive
+limit.
 
 Minecraft's pipeline declaration is compiled for a particular render-pass
 subpass when `GpuPipelineResource.compiled(subpass)` is requested. The factory

@@ -1,9 +1,15 @@
 package dev.chunkover.lanthanum.api.client.render;
 
 import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.renderpearl.api.pipeline.BlendFactor;
+import com.mojang.renderpearl.api.pipeline.BlendFunction;
+import com.mojang.renderpearl.api.pipeline.ColorTargetState;
+import com.mojang.renderpearl.api.pipeline.CompareOp;
+import com.mojang.renderpearl.api.pipeline.DepthStencilState;
 import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
+import dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor;
 import net.minecraft.resources.Identifier;
 
 import java.util.Objects;
@@ -13,12 +19,11 @@ import java.util.function.Consumer;
  * Creates a native Minecraft pipeline declaration from a portable pipeline
  * and its already-resolved shader pair.
  *
- * <p>This factory deliberately leaves vertex formats, bind-group layouts,
- * color-target/blend state, depth/stencil state, push constants, and other
- * native features to the supplied builder customizer. Those contracts vary
- * with the actual shader interface and render-pass attachments; guessing
- * them from a portable descriptor would produce pipelines that compile but
- * cannot be bound correctly.</p>
+ * <p>Portable blend and depth intent is translated to RenderPearl state.
+ * Shader-interface-dependent state such as vertex bindings, bind-group
+ * layouts, attachment formats, write masks, and push constants remains
+ * configurable through the native builder callback. This keeps the portable
+ * descriptor useful without turning it into a ceiling on native rendering.</p>
  *
  * <p>The returned pipeline is a declaration, not a compiled GPU object.
  * Minecraft compiles it for the active render-pass subpass when requested
@@ -31,12 +36,8 @@ public final class GpuPipelineFactory {
 
     /**
      * Builds and wraps a native pipeline. The customizer receives the builder
-     * after Lanthanum has applied its stable location, shader identifiers,
-     * primitive topology, and supported culling intent.
-     *
-     * <p>Use the customizer to add the required vertex bindings and color
-     * targets, bind-group layouts, depth/stencil state, and any backend-native
-     * extensions. The callback may further modify any builder setting.</p>
+     * after Lanthanum has applied its portable state. It can replace any
+     * setting or add any native pipeline feature supported by Minecraft.
      */
     public static GpuPipelineResource create(
         RenderPipelineDescriptor descriptor,
@@ -52,8 +53,8 @@ public final class GpuPipelineFactory {
                     + ", not " + descriptor.id()
             );
         }
-        if (shaders.vertex().stage() != dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor.Stage.VERTEX
-            || shaders.fragment().stage() != dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor.Stage.FRAGMENT) {
+        if (shaders.vertex().stage() != ShaderDescriptor.Stage.VERTEX
+            || shaders.fragment().stage() != ShaderDescriptor.Stage.FRAGMENT) {
             throw new IllegalArgumentException("A native Minecraft pipeline requires vertex and fragment shaders");
         }
         if (!"main".equals(shaders.vertex().entryPoint())
@@ -74,7 +75,9 @@ public final class GpuPipelineFactory {
             .withVertexShader(shaderIdentifier(shaders.vertex().sourceId()))
             .withFragmentShader(shaderIdentifier(shaders.fragment().sourceId()))
             .withPrimitiveTopology(topology(descriptor.topology()))
-            .withCull(descriptor.cullMode() == RenderPipelineDescriptor.CullMode.BACK);
+            .withCull(descriptor.cullMode() == RenderPipelineDescriptor.CullMode.BACK)
+            .withColorTargetState(colorTarget(descriptor.blendMode()))
+            .withDepthStencilState(depthStencil(descriptor.depthTest(), descriptor.depthWrite()));
         customizer.accept(builder);
         RenderPipeline pipeline = Objects.requireNonNull(
             builder.build(), "Native pipeline builder returned null"
@@ -98,5 +101,35 @@ public final class GpuPipelineFactory {
             case LINES -> PrimitiveTopology.LINES;
             case POINTS -> PrimitiveTopology.POINTS;
         };
+    }
+
+    private static ColorTargetState colorTarget(RenderPipelineDescriptor.BlendMode mode) {
+        return switch (mode) {
+            case OPAQUE -> ColorTargetState.DEFAULT;
+            case ALPHA -> new ColorTargetState(BlendFunction.TRANSLUCENT);
+            case ADDITIVE -> new ColorTargetState(BlendFunction.ADDITIVE);
+            case MULTIPLICATIVE -> new ColorTargetState(new BlendFunction(
+                BlendFactor.DST_COLOR,
+                BlendFactor.ZERO,
+                BlendFactor.ZERO,
+                BlendFactor.ONE
+            ));
+        };
+    }
+
+    private static DepthStencilState depthStencil(
+        RenderPipelineDescriptor.DepthTest test,
+        boolean writeDepth
+    ) {
+        CompareOp compare = switch (test) {
+            case DISABLED, ALWAYS -> CompareOp.ALWAYS_PASS;
+            case NEVER -> CompareOp.NEVER_PASS;
+            case LESS -> CompareOp.LESS_THAN;
+            case LESS_OR_EQUAL -> CompareOp.LESS_THAN_OR_EQUAL;
+            case EQUAL -> CompareOp.EQUAL;
+            case GREATER_OR_EQUAL -> CompareOp.GREATER_THAN_OR_EQUAL;
+            case GREATER -> CompareOp.GREATER_THAN;
+        };
+        return new DepthStencilState(compare, writeDepth);
     }
 }
