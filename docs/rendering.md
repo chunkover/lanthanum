@@ -466,3 +466,22 @@ contract is the caller's responsibility. If an integration needs to retain
 resource identity across frames or device recreation, retain the
 `RenderResourceId` or application-owned source data and resolve a fresh
 wrapper from the resource store instead of retaining the native handle.
+
+
+## Stable logical GPU resource references
+
+Fabric and NeoForge resource stores expose `reference(RenderResourceId)`
+for buffers, textures, pipelines, and materials. A `GpuResourceReference`
+retains only the backend-neutral resource ID and resolves the store's current
+realization on each `resolve()` or `require()` call. Keep this logical
+reference across ordinary catalog reconciliation and explicit GPU-device
+recreation instead of caching a realized wrapper.
+
+The value returned by `resolve()` or `require()` is still a borrowed
+realization. It can become stale immediately after a later reconciliation,
+resource replacement, store close, or device replacement. Resolve close to
+the point of use and do not keep the returned wrapper as long-lived state.
+A reference does not pin a resource, prevent retirement, or make native
+handles safe to retain. It also does not make a missing resource appear:
+`resolve()` returns an empty optional and `require()` throws when the ID
+is not currently realized.
