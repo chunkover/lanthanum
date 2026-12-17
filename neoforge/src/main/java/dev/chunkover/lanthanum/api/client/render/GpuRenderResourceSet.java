@@ -12,6 +12,9 @@ import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 
 /**
@@ -64,14 +67,11 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         ensureUsable();
         validate(snapshot);
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
+        Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
-        if (materials != null && (pipelineResult.changed() || textureResult.changed())) {
-            snapshot.descriptors().stream().filter(dev.chunkover.lanthanum.core.render.resource.MaterialDescriptor.class::isInstance)
-                .map(dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor::id)
-                .forEach(invalidated::add);
-        }
+        invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
         invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
         RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
@@ -148,6 +148,40 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         return List.copyOf(result);
     }
 
+    /**
+     * Finds material consumers of pipelines whose realized native handle changed.
+     * This also catches source-aware shader reloads where catalog declarations
+     * are unchanged, without invalidating unrelated materials.
+     */
+    private List<RenderResourceId> changedPipelineDependents(
+        RenderResourceCatalog.Snapshot snapshot,
+        Map<RenderResourceId, GpuPipelineResource> previousPipelines
+    ) {
+        var previousGraph = RenderResourceDependencyGraph.from(lastSnapshot);
+        var currentGraph = RenderResourceDependencyGraph.from(snapshot);
+        LinkedHashSet<RenderResourceId> affected = new LinkedHashSet<>();
+        for (var descriptor : snapshot.descriptors()) {
+            if (!(descriptor instanceof dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor)) continue;
+            RenderResourceId id = descriptor.id();
+            GpuPipelineResource previous = previousPipelines.get(id);
+            GpuPipelineResource current = pipelines.find(id).orElse(null);
+            if (previous != current) {
+                affected.addAll(previousGraph.dependentsOf(id));
+                affected.addAll(currentGraph.dependentsOf(id));
+            }
+        }
+        return List.copyOf(affected);
+    }
+
+    private Map<RenderResourceId, GpuPipelineResource> pipelineResources(RenderResourceCatalog.Snapshot snapshot) {
+        Map<RenderResourceId, GpuPipelineResource> result = new LinkedHashMap<>();
+        for (var descriptor : snapshot.descriptors()) {
+            if (descriptor instanceof dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor) {
+                pipelines.find(descriptor.id()).ifPresent(resource -> result.put(descriptor.id(), resource));
+            }
+        }
+        return result;
+    }
     private static void validate(RenderResourceCatalog.Snapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         List<RenderResourceValidationIssue> issues = RenderResourceValidator.validate(snapshot);
