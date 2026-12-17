@@ -230,6 +230,7 @@ public final class GpuTextureResource implements AutoCloseable {
     }
 
     private void ensureOpen() {
+        RenderSystem.assertOnRenderThread();
         if (RenderSystem.getDevice() != ownerDevice) {
             throw new IllegalStateException(
                 "GPU texture belongs to a different device: " + descriptor.id()

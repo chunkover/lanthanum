@@ -59,6 +59,13 @@ public final class GpuBufferResource implements AutoCloseable {
         return descriptor;
     }
 
+    /**
+     * Returns a borrowed slice covering the full buffer.
+     *
+     * <p>The slice is valid only while this resource remains open and its
+     * owning device remains active. Do not retain it across close or device
+     * replacement, or close it independently.</p>
+     */
     public GpuBufferSlice slice() {
         ensureOpen();
         return buffer.slice();
@@ -78,6 +85,13 @@ public final class GpuBufferResource implements AutoCloseable {
         return buffer;
     }
 
+    /**
+     * Returns a borrowed slice of this buffer.
+     *
+     * <p>The slice is valid only while this resource remains open and its
+     * owning device remains active. Do not retain it across close or device
+     * replacement, or close it independently.</p>
+     */
     public GpuBufferSlice slice(long offsetBytes, long sizeBytes) {
         ensureOpen();
         return buffer.slice(offsetBytes, sizeBytes);
@@ -107,6 +121,7 @@ public final class GpuBufferResource implements AutoCloseable {
     }
 
     private void ensureOpen() {
+        RenderSystem.assertOnRenderThread();
         if (RenderSystem.getDevice() != ownerDevice) {
             throw new IllegalStateException(
                 "GPU buffer belongs to a different device: " + descriptor.id()
