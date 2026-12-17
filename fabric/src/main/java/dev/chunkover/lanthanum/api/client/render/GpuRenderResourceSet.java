@@ -67,6 +67,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
                 .map(dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor::id)
                 .forEach(invalidated::add);
         }
+        invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
         RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
         return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
@@ -83,11 +84,18 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         ensureUsable();
         validate(snapshot);
         Objects.requireNonNull(resourceManager, "resourceManager");
-        List<RenderResourceId> invalidated = affectedDependents(snapshot);
+        List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
-        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot);
+        if (materials != null && (pipelineResult.changed() || textureResult.changed())) {
+            snapshot.descriptors().stream()
+                .filter(dev.chunkover.lanthanum.core.render.resource.MaterialDescriptor.class::isInstance)
+                .map(dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor::id)
+                .forEach(invalidated::add);
+        }
+        invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
+        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
         return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
     }
