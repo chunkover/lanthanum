@@ -7,6 +7,8 @@ import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceStore;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -16,6 +18,7 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
     private final GpuTextureResourceStore textures;
     private final MaterialResolver resolver;
     private final RenderResourceStore<GpuMaterialResource> resources;
+    private final Map<RenderResourceId, Long> invalidationGenerations = new HashMap<>();
 
     public GpuMaterialResourceStore(GpuPipelineResourceStore pipelines, GpuTextureResourceStore textures, MaterialResolver resolver) {
         this.pipelines = Objects.requireNonNull(pipelines, "pipelines");
@@ -25,9 +28,26 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
     }
 
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
+        return reconcile(snapshot, List.of());
+    }
+
+    /** Forces bindings that depend on changed pipeline/texture declarations to be resolved again. */
+    public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot,
+                                                           List<RenderResourceId> invalidatedDependents) {
         RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
-        List<RenderResourceDescriptor> declarations = snapshot.descriptors().stream().filter(MaterialDescriptor.class::isInstance).toList();
+        Objects.requireNonNull(invalidatedDependents, "invalidatedDependents");
+        for (RenderResourceId id : invalidatedDependents) {
+            if (snapshot.find(id).filter(MaterialDescriptor.class::isInstance).isPresent()) {
+                invalidationGenerations.merge(id, 1L, Long::sum);
+            }
+        }
+        List<RenderResourceDescriptor> declarations = snapshot.descriptors().stream()
+            .filter(MaterialDescriptor.class::isInstance)
+            .map(MaterialDescriptor.class::cast)
+            .map(material -> new MaterialRealizationDescriptor(
+                material, invalidationGenerations.getOrDefault(material.id(), 0L)))
+            .toList();
         return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), declarations));
     }
 
@@ -40,9 +60,27 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
     @Override public void close() { RenderSystem.assertOnRenderThread(); resources.close(); }
 
     private GpuMaterialResource realize(RenderResourceDescriptor descriptor) throws Exception {
-        if (!(descriptor instanceof MaterialDescriptor material)) throw new IllegalArgumentException("Expected MaterialDescriptor: " + descriptor.id());
+        if (!(descriptor instanceof MaterialRealizationDescriptor realization)) throw new IllegalArgumentException("Expected material realization descriptor: " + descriptor.id());
+        MaterialDescriptor material = realization.material();
         GpuPipelineResource pipeline = pipelines.find(material.pipeline()).orElseThrow(() -> new IllegalStateException("Material pipeline has not been realized: " + material.pipeline()));
-        return Objects.requireNonNull(resolver.resolve(material, pipeline, textures), "Material resolver returned null for " + material.id());
+        GpuMaterialResource resolved = Objects.requireNonNull(
+            resolver.resolve(material, pipeline, textures), "Material resolver returned null for " + material.id());
+        if (!material.id().equals(resolved.id())) {
+            try { resolved.close(); } catch (Exception closeFailure) {
+                throw new IllegalStateException("Resolved material has a mismatched ID and could not be closed", closeFailure);
+            }
+            throw new IllegalStateException("Material resolver returned " + resolved.id() + " for " + material.id());
+        }
+        return resolved;
+    }
+
+    private record MaterialRealizationDescriptor(MaterialDescriptor material, long generation)
+        implements RenderResourceDescriptor {
+        private MaterialRealizationDescriptor {
+            Objects.requireNonNull(material, "material");
+            if (generation < 0) throw new IllegalArgumentException("generation must not be negative");
+        }
+        @Override public RenderResourceId id() { return material.id(); }
     }
 
     @FunctionalInterface public interface MaterialResolver {
