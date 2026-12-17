@@ -57,6 +57,13 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
         return result;
     }
 
+    /** Invalidates cached bindings without retiring allocations from a lost device. */
+    public void abandonAfterDeviceLoss() {
+        RenderSystem.assertOnRenderThread();
+        for (GpuMaterialResource resource : resources.abandonAll()) resource.close();
+        invalidationGenerations.clear();
+    }
+
     boolean uses(GpuPipelineResourceStore pipelineStore, GpuTextureResourceStore textureStore) {
         return pipelines == pipelineStore && textures == textureStore;
     }

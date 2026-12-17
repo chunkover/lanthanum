@@ -55,6 +55,12 @@ public final class GpuTextureResourceStore implements AutoCloseable {
         return resources.revision();
     }
 
+    /** Abandons handles after their owning GPU device has already been destroyed. */
+    public void abandonAfterDeviceLoss() {
+        RenderSystem.assertOnRenderThread();
+        resources.abandonAll();
+    }
+
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();

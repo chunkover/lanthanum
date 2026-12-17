@@ -36,6 +36,12 @@ public final class GpuBufferResourceStore implements AutoCloseable {
     public long revision() {
         RenderSystem.assertOnRenderThread(); return resources.revision(); }
 
+    /** Abandons handles after their owning GPU device has already been destroyed. */
+    public void abandonAfterDeviceLoss() {
+        RenderSystem.assertOnRenderThread();
+        resources.abandonAll();
+    }
+
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();

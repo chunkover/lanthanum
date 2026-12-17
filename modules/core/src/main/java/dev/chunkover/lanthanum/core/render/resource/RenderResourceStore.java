@@ -90,6 +90,15 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
             delta.updated().size(), delta.removed().size());
     }
 
+    /** Drops realized handles without closing them after their owning device has been destroyed. */
+    public synchronized List<R> abandonAll() {
+        ensureOpen();
+        List<R> abandoned = resources.values().stream().map(Entry::resource).toList();
+        resources.clear();
+        revision = 0;
+        return abandoned;
+    }
+
     public synchronized Optional<R> find(RenderResourceId id) {
         ensureOpen();
         Entry<R> entry = resources.get(Objects.requireNonNull(id, "id"));

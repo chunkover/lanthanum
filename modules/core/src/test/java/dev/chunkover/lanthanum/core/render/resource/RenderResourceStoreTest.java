@@ -105,6 +105,29 @@ class RenderResourceStoreTest {
     }
 
     @Test
+    void abandonAllDropsLostDeviceHandlesWithoutRetiringThemAndAllowsRecreation() {
+        List<String> retired = new ArrayList<>();
+        AtomicInteger creations = new AtomicInteger();
+        var store = new RenderResourceStore<TestResource>(descriptor -> {
+            creations.incrementAndGet();
+            return new TestResource(descriptor.id().toString(), retired);
+        });
+        var declaration = texture("example:survivor", 32);
+        store.reconcile(new RenderResourceCatalog.Snapshot(4, List.of(declaration)));
+        TestResource oldHandle = store.find(declaration.id()).orElseThrow();
+        List<TestResource> abandoned = store.abandonAll();
+        assertEquals(List.of(oldHandle), abandoned);
+        assertTrue(retired.isEmpty());
+        assertEquals(0, store.size());
+        assertEquals(0, store.revision());
+        store.reconcile(new RenderResourceCatalog.Snapshot(5, List.of(declaration)));
+        assertNotSame(oldHandle, store.find(declaration.id()).orElseThrow());
+        assertEquals(2, creations.get());
+        store.close();
+        assertEquals(List.of("example:survivor"), retired);
+    }
+
+    @Test
     void closeIsIdempotentAndDisablesFurtherUse() {
         var store = new RenderResourceStore<TestResource>(descriptor ->
             new TestResource(descriptor.id().toString(), new ArrayList<>()));

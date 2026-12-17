@@ -1,6 +1,7 @@
 package dev.chunkover.lanthanum.api.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.renderpearl.api.device.GpuDevice;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceDelta;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceDependencyGraph;
@@ -37,6 +38,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     private final GpuMaterialResourceStore materials;
     private RenderResourceCatalog.Snapshot lastSnapshot = new RenderResourceCatalog.Snapshot(List.of());
     private boolean closed;
+    private GpuDevice realizedDevice;
 
     public GpuRenderResourceSet(
         GpuBufferResourceStore buffers,
@@ -66,6 +68,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     public ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
         ensureUsable();
         validate(snapshot);
+        ensureDevice();
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
@@ -89,6 +92,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         ensureUsable();
         validate(snapshot);
         Objects.requireNonNull(resourceManager, "resourceManager");
+        ensureDevice();
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
@@ -99,6 +103,57 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
         return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
+    }
+
+    /**
+     * Rebuilds all realized resources after Minecraft has replaced a lost GPU device.
+     * Call only after the old device has been destroyed and RenderSystem exposes its replacement.
+     */
+    public ReconcileResult recreateAfterDeviceLoss(RenderResourceCatalog.Snapshot snapshot) {
+        ensureUsable();
+        validate(snapshot);
+        GpuDevice replacement = RenderSystem.getDevice();
+        if (realizedDevice == null || replacement == realizedDevice) {
+            throw new IllegalStateException("A different GPU device must be active before recovery");
+        }
+        abandonRealizations();
+        realizedDevice = replacement;
+        lastSnapshot = new RenderResourceCatalog.Snapshot(List.of());
+        return reconcile(snapshot);
+    }
+
+    /** Source-aware recovery variant for resource-pack shader resolution. */
+    public ReconcileResult recreateAfterDeviceLoss(
+        RenderResourceCatalog.Snapshot snapshot, ResourceManager resourceManager
+    ) throws IOException {
+        ensureUsable();
+        validate(snapshot);
+        Objects.requireNonNull(resourceManager, "resourceManager");
+        GpuDevice replacement = RenderSystem.getDevice();
+        if (realizedDevice == null || replacement == realizedDevice) {
+            throw new IllegalStateException("A different GPU device must be active before recovery");
+        }
+        abandonRealizations();
+        realizedDevice = replacement;
+        lastSnapshot = new RenderResourceCatalog.Snapshot(List.of());
+        return reconcile(snapshot, resourceManager);
+    }
+
+    private void abandonRealizations() {
+        if (materials != null) materials.abandonAfterDeviceLoss();
+        pipelines.abandonAfterDeviceLoss();
+        textures.abandonAfterDeviceLoss();
+        buffers.abandonAfterDeviceLoss();
+    }
+
+    private void ensureDevice() {
+        GpuDevice current = RenderSystem.getDevice();
+        if (realizedDevice == null) realizedDevice = current;
+        else if (realizedDevice != current) {
+            throw new IllegalStateException(
+                "GPU device changed; call recreateAfterDeviceLoss with the current catalog before rendering"
+            );
+        }
     }
 
     public GpuBufferResourceStore buffers() {
