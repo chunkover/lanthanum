@@ -352,3 +352,36 @@ The source-aware resolver continues to validate and track resource-pack shader
 contents; the native pipeline builder references the corresponding Minecraft
 shader-program identifiers, while custom backends can consume the resolved
 source text directly.
+
+
+## Coordinating GPU resource stores
+
+Fabric and NeoForge expose the same `GpuRenderResourceSet` coordinator. It
+owns the buffer, texture, and pipeline stores supplied to its constructor,
+validates the complete immutable catalog snapshot before mutation, and
+reconciles the typed stores in dependency order. The source-aware overload
+also resolves pipeline shader resources against the active Minecraft
+`ResourceManager`:
+
+```java
+GpuRenderResourceSet resources = new GpuRenderResourceSet(
+    new GpuBufferResourceStore(),
+    new GpuTextureResourceStore(),
+    GpuPipelineResourceStore.withShaderSources((descriptor, shaders) ->
+        GpuPipelineFactory.create(descriptor, shaders, nativeVertexFormat).pipeline()
+    )
+);
+
+GpuRenderResourceSet.ReconcileResult result =
+    resources.reconcile(catalog.snapshot(), resourceManager);
+```
+
+The returned result reports changes independently for buffers, textures, and
+pipelines. Complete-catalog validation happens before any store is changed.
+Each typed store retains its own transactional realization behavior; the
+coordinator does not claim a cross-store atomic commit if a later native
+allocation or pipeline resolver fails. Close the set on the render thread:
+it closes pipeline, texture, and buffer stores in reverse dependency order.
+The native buffer and texture allocations still enter the shared fence-backed
+retirement queue, so closing a store does not synchronously destroy resources
+that may still be referenced by submitted GPU work.
