@@ -2,8 +2,8 @@ package dev.chunkover.lanthanum.api.client.render;
 
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.renderpearl.api.commands.RenderPass;
+import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.IndexType;
-import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 
 import java.nio.ByteBuffer;
 import java.util.Objects;
@@ -19,9 +19,11 @@ import java.util.Objects;
  */
 public final class GpuRenderPass {
     private final RenderPass pass;
+    private final GpuDevice device;
 
     private GpuRenderPass(RenderPass pass) {
         this.pass = pass;
+        this.device = RenderSystem.getDevice();
     }
 
     public static GpuRenderPass wrap(RenderPass pass) {
@@ -191,5 +193,10 @@ public final class GpuRenderPass {
 
     private void ensureRenderThread() {
         RenderSystem.assertOnRenderThread();
+        if (RenderSystem.getDevice() != device) {
+            throw new IllegalStateException(
+                "Render pass belongs to a GPU device that is no longer active"
+            );
+        }
     }
 }
