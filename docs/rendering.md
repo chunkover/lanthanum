@@ -387,6 +387,24 @@ retirement queue, so closing a store does not synchronously destroy resources
 that may still be referenced by submitted GPU work.
 
 
+## Coordinator failure boundaries and retries
+
+`GpuRenderResourceSet.reconcile(...)` is an ordered coordinator, not a transaction spanning all GPU stores. A failure in a later stage does not roll back stores that have already committed:
+
+1. Buffers reconcile first.
+2. Textures reconcile next.
+3. Pipelines reconcile after textures.
+4. Materials reconcile last, after dependency invalidation has been calculated.
+
+Each store independently stages additions and replacements before committing its own map. A realization failure leaves that particular store's previous map intact, but earlier stores in the coordinator may already reflect the requested catalog snapshot. A retirement failure is different: the store has already committed its new map, and the exception reports that retirement of one or more old handles failed.
+
+After a coordinator failure, callers should retain the desired immutable catalog snapshot and retry reconciliation against that same snapshot once the underlying failure has been addressed. Store-level reconciliation is designed to be repeatable: stores that already committed the snapshot will see no declaration delta on retry, while stores that did not commit will continue from their own last committed state. Do not infer the commit state of every store from the coordinator's exception type or from `lastSnapshot`; that field tracks the last snapshot completed by the coordinator, not a global GPU transaction.
+
+If a texture, pipeline, or material stage fails, the coordinator invalidates cached material wrappers because their borrowed dependencies may no longer represent a coherent set. A material-stage retirement failure is the exception: the material store has already committed its replacement map, so those newly committed wrappers remain valid and the coordinator advances its snapshot bookkeeping before rethrowing the retirement error.
+
+This behavior intentionally favors explicit partial progress and safe invalidation over pretending that native GPU allocations can be rolled back atomically. Applications should treat reconciliation failure as "the requested snapshot is not yet fully coordinated", not as proof that every underlying store still contains its previous state.
+
+
 ## Dependency invalidation
 
 The core `RenderResourceDependencyGraph` indexes declaration dependencies: pipelines depend on their vertex/fragment shaders and optional vertex layout; materials depend on their pipeline and sampled textures. When a catalog snapshot changes, `GpuRenderResourceSet.ReconcileResult.invalidatedDependents()` reports the transitive consumers of added, changed, or removed declarations. The result includes consumers discovered from both the previous and new snapshots, so removing a dependency does not erase the information needed to invalidate its former consumers.
