@@ -395,3 +395,10 @@ This is an invalidation signal, not an implicit material cache. Applications tha
 
 
 A pipeline's internal realization identity also includes the resolved vertex-layout declaration. Changing a layout therefore forces its native pipeline resolver to run again even when the pipeline descriptor continues to reference the same layout ID.
+
+
+## Catalog-backed material binding cache
+
+Both loader adapters provide `GpuMaterialResourceStore`. Configure it with the pipeline and texture stores and a resolver that returns `GpuMaterialResource.resolve(...)`; pass it to the four-argument `GpuRenderResourceSet` constructor. Reconciliation runs buffers, textures, pipelines, then materials, ensuring material resolution sees current dependencies. The cache rebuilds bindings when material declarations change. Dependency invalidations are also exposed through `ReconcileResult.invalidatedDependents()` for application-owned caches and auxiliary state.
+
+The store owns binding wrappers only. `GpuMaterialResource.close()` does not close borrowed pipelines, textures, or uniform blocks. A resolver that allocates uniform blocks or other auxiliary GPU objects must manage their replacement and retirement itself; shader block names and custom layouts remain application-defined.

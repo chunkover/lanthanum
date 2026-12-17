@@ -31,6 +31,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
     private final GpuBufferResourceStore buffers;
     private final GpuTextureResourceStore textures;
     private final GpuPipelineResourceStore pipelines;
+    private final GpuMaterialResourceStore materials;
     private RenderResourceCatalog.Snapshot lastSnapshot = new RenderResourceCatalog.Snapshot(List.of());
     private boolean closed;
 
@@ -39,9 +40,15 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         GpuTextureResourceStore textures,
         GpuPipelineResourceStore pipelines
     ) {
+        this(buffers, textures, pipelines, null);
+    }
+
+    public GpuRenderResourceSet(GpuBufferResourceStore buffers, GpuTextureResourceStore textures,
+                                GpuPipelineResourceStore pipelines, GpuMaterialResourceStore materials) {
         this.buffers = Objects.requireNonNull(buffers, "buffers");
         this.textures = Objects.requireNonNull(textures, "textures");
         this.pipelines = Objects.requireNonNull(pipelines, "pipelines");
+        this.materials = materials;
     }
 
     /**
@@ -55,8 +62,9 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
+        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot);
         lastSnapshot = snapshot;
-        return new ReconcileResult(bufferResult, textureResult, pipelineResult, invalidated);
+        return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
     }
 
     /**
@@ -74,8 +82,9 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
+        RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot);
         lastSnapshot = snapshot;
-        return new ReconcileResult(bufferResult, textureResult, pipelineResult, invalidated);
+        return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
     }
 
     public GpuBufferResourceStore buffers() {
@@ -93,12 +102,19 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         return pipelines;
     }
 
+    public GpuMaterialResourceStore materials() {
+        ensureUsable();
+        if (materials == null) throw new IllegalStateException("No GpuMaterialResourceStore was configured");
+        return materials;
+    }
+
     @Override
     public void close() {
         RenderSystem.assertOnRenderThread();
         if (closed) return;
         closed = true;
         RuntimeException failure = null;
+        if (materials != null) failure = closeCollecting(materials, failure);
         failure = closeCollecting(pipelines, failure);
         failure = closeCollecting(textures, failure);
         failure = closeCollecting(buffers, failure);
@@ -146,6 +162,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         RenderResourceStore.ReconcileResult buffers,
         RenderResourceStore.ReconcileResult textures,
         RenderResourceStore.ReconcileResult pipelines,
+        RenderResourceStore.ReconcileResult materials,
         List<RenderResourceId> invalidatedDependents
     ) {
         public ReconcileResult {
@@ -156,7 +173,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         }
 
         public boolean changed() {
-            return buffers.changed() || textures.changed() || pipelines.changed() || !invalidatedDependents.isEmpty();
+            return buffers.changed() || textures.changed() || pipelines.changed() || (materials != null && materials.changed()) || !invalidatedDependents.isEmpty();
         }
     }
 }

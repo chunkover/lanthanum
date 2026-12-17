@@ -16,7 +16,7 @@ import java.util.Objects;
  * resource stores, then bind it during a compatible live pass. Applications
  * remain free to bypass this helper and issue arbitrary native commands.</p>
  */
-public final class GpuMaterialResource {
+public final class GpuMaterialResource implements AutoCloseable {
     private final MaterialDescriptor descriptor;
     private final GpuPipelineResource pipeline;
     private final List<TextureBinding> textures;
@@ -110,6 +110,9 @@ public final class GpuMaterialResource {
         uniformBlock.bind(target, uniformBlockName);
         return target;
     }
+
+    /** Binding wrappers borrow their dependencies; close never closes application-owned GPU objects. */
+    @Override public void close() { RenderSystem.assertOnRenderThread(); }
 
     private record TextureBinding(String slot, GpuTextureResource texture) {}
 }
