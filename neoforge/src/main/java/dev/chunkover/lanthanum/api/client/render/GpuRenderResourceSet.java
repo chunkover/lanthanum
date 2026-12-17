@@ -72,7 +72,7 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
         invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
-        invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
+        invalidated = List.copyOf(new LinkedHashSet<>(invalidated));
         RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
         return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
@@ -90,15 +90,11 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         validate(snapshot);
         Objects.requireNonNull(resourceManager, "resourceManager");
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
+        Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
         RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
-        if (materials != null && (pipelineResult.changed() || textureResult.changed())) {
-            snapshot.descriptors().stream()
-                .filter(dev.chunkover.lanthanum.core.render.resource.MaterialDescriptor.class::isInstance)
-                .map(dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor::id)
-                .forEach(invalidated::add);
-        }
+        invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
         invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
         RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
         lastSnapshot = snapshot;
