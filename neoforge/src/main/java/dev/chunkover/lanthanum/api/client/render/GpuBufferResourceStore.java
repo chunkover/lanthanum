@@ -1,5 +1,7 @@
 package dev.chunkover.lanthanum.api.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import dev.chunkover.lanthanum.core.render.resource.BufferDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
@@ -16,6 +18,7 @@ public final class GpuBufferResourceStore implements AutoCloseable {
         new RenderResourceStore<>(GpuBufferResourceStore::realize);
 
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
+        RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
         List<RenderResourceDescriptor> buffers = snapshot.descriptors().stream()
             .filter(BufferDescriptor.class::isInstance)
@@ -24,14 +27,18 @@ public final class GpuBufferResourceStore implements AutoCloseable {
     }
 
     public Optional<GpuBufferResource> find(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
     }
 
-    public int size() { return resources.size(); }
-    public long revision() { return resources.revision(); }
+    public int size() {
+        RenderSystem.assertOnRenderThread(); return resources.size(); }
+    public long revision() {
+        RenderSystem.assertOnRenderThread(); return resources.revision(); }
 
     @Override
     public void close() {
+        RenderSystem.assertOnRenderThread();
         resources.close();
     }
 

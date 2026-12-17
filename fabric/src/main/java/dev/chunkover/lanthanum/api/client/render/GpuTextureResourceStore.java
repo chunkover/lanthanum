@@ -1,5 +1,7 @@
 package dev.chunkover.lanthanum.api.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
@@ -28,6 +30,7 @@ public final class GpuTextureResourceStore implements AutoCloseable {
      * catalog snapshot. Shader, pipeline, and material descriptors are ignored.
      */
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
+        RenderSystem.assertOnRenderThread();
         Objects.requireNonNull(snapshot, "snapshot");
         List<RenderResourceDescriptor> textures = snapshot.descriptors().stream()
             .filter(TextureDescriptor.class::isInstance)
@@ -37,20 +40,24 @@ public final class GpuTextureResourceStore implements AutoCloseable {
 
     /** Returns the realized texture for an ID, if the current snapshot contains it. */
     public Optional<GpuTextureResource> find(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
     }
 
     public int size() {
+        RenderSystem.assertOnRenderThread();
         return resources.size();
     }
 
     /** Revision of the last successfully reconciled texture snapshot. */
     public long revision() {
+        RenderSystem.assertOnRenderThread();
         return resources.revision();
     }
 
     @Override
     public void close() {
+        RenderSystem.assertOnRenderThread();
         resources.close();
     }
 

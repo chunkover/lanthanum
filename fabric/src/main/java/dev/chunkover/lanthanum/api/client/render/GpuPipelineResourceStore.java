@@ -1,5 +1,7 @@
 package dev.chunkover.lanthanum.api.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+
 import com.mojang.blaze3d.pipeline.RenderPipeline;
 import dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceCatalog;
@@ -58,6 +60,8 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
      * shader loading and compilation path.
      */
     public RenderResourceStore.ReconcileResult reconcile(RenderResourceCatalog.Snapshot snapshot) {
+        RenderSystem.assertOnRenderThread();
+        RenderSystem.assertOnRenderThread();
         if (shaderAwareResolver != null) {
             throw new IllegalStateException(
                 "A ResourceManager is required by the source-aware pipeline resolver"
@@ -75,6 +79,7 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
         RenderResourceCatalog.Snapshot snapshot,
         ResourceManager resourceManager
     ) throws IOException {
+        RenderSystem.assertOnRenderThread();
         if (shaderAwareResolver == null) {
             throw new IllegalStateException(
                 "This store was not created with GpuPipelineResourceStore.withShaderSources"
@@ -90,19 +95,26 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
     }
 
     public Optional<GpuPipelineResource> find(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
     }
 
     public int size() {
+        RenderSystem.assertOnRenderThread();
+        RenderSystem.assertOnRenderThread();
         return resources.size();
     }
 
     public long revision() {
+        RenderSystem.assertOnRenderThread();
+        RenderSystem.assertOnRenderThread();
         return resources.revision();
     }
 
     @Override
     public void close() {
+        RenderSystem.assertOnRenderThread();
+        RenderSystem.assertOnRenderThread();
         resources.close();
     }
 
