@@ -405,6 +405,12 @@ If a texture, pipeline, or material stage fails, the coordinator invalidates cac
 This behavior intentionally favors explicit partial progress and safe invalidation over pretending that native GPU allocations can be rolled back atomically. Applications should treat reconciliation failure as "the requested snapshot is not yet fully coordinated", not as proof that every underlying store still contains its previous state.
 
 
+## Store-local realization generations
+
+Each `RenderResourceStore` assigns a monotonically increasing, store-local generation to every newly realized entry. `findVersioned(id)` returns the current ID, generation, and borrowed resource together. An unchanged declaration preserves its generation; replacement and explicit device-loss recreation receive a newer generation. Removing and later re-adding an ID also receives a new generation.
+
+Generations identify realization instances within one store lifetime; they are not catalog revisions, globally unique IDs, or GPU completion fences. They let callers distinguish an old borrowed wrapper from the current realization, but do not extend the wrapper's lifetime. The returned resource remains borrowed and must not be used after replacement, removal, store closure, or device loss. Generation overflow fails explicitly rather than wrapping and accidentally reusing an identity.
+
 ## Dependency invalidation
 
 The core `RenderResourceDependencyGraph` indexes declaration dependencies: pipelines depend on their vertex/fragment shaders and optional vertex layout; materials depend on their pipeline and sampled textures. When a catalog snapshot changes, `GpuRenderResourceSet.ReconcileResult.invalidatedDependents()` reports the transitive consumers of added, changed, or removed declarations. The result includes consumers discovered from both the previous and new snapshots, so removing a dependency does not erase the information needed to invalidate its former consumers.

@@ -105,6 +105,29 @@ class RenderResourceStoreTest {
     }
 
     @Test
+    void versionedLookupChangesGenerationOnlyWhenTheRealizationChanges() {
+        var store = new RenderResourceStore<TestResource>(descriptor ->
+            new TestResource(descriptor.id().toString(), new ArrayList<>()));
+        var declaration = texture("example:versioned", 16);
+        store.reconcile(new RenderResourceCatalog.Snapshot(1, List.of(declaration)));
+        var first = store.findVersioned(declaration.id()).orElseThrow();
+        var unchanged = store.findVersioned(declaration.id()).orElseThrow();
+        assertEquals(first.generation(), unchanged.generation());
+        assertSame(first.resource(), unchanged.resource());
+
+        store.reconcile(new RenderResourceCatalog.Snapshot(2, List.of(texture("example:versioned", 32))));
+        var replacement = store.findVersioned(declaration.id()).orElseThrow();
+        assertTrue(replacement.generation() > first.generation());
+        assertNotSame(first.resource(), replacement.resource());
+
+        store.abandonAll();
+        store.reconcile(new RenderResourceCatalog.Snapshot(3, List.of(texture("example:versioned", 32))));
+        var recreated = store.findVersioned(declaration.id()).orElseThrow();
+        assertTrue(recreated.generation() > replacement.generation());
+        store.close();
+    }
+
+    @Test
     void abandonAllDropsLostDeviceHandlesWithoutRetiringThemAndAllowsRecreation() {
         List<String> retired = new ArrayList<>();
         AtomicInteger creations = new AtomicInteger();

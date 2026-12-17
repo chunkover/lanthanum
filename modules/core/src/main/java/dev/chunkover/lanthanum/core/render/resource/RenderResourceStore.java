@@ -22,6 +22,7 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
     private final ResourceRealizer<R> realizer;
     private final Map<RenderResourceId, Entry<R>> resources = new LinkedHashMap<>();
     private long revision = -1;
+    private long nextGeneration = 1;
     private boolean closed;
 
     public RenderResourceStore(ResourceRealizer<R> realizer) {
@@ -65,7 +66,7 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
             if (replacement != null) {
                 Entry<R> old = resources.get(id);
                 if (old != null) retired.add(old.resource());
-                next.put(id, new Entry<>(descriptor, replacement));
+                next.put(id, new Entry<>(descriptor, replacement, allocateGeneration()));
             } else {
                 Entry<R> existing = resources.get(id);
                 if (existing == null) {
@@ -103,6 +104,21 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
         ensureOpen();
         Entry<R> entry = resources.get(Objects.requireNonNull(id, "id"));
         return entry == null ? Optional.empty() : Optional.of(entry.resource());
+    }
+
+    /** Returns the current realization together with its store-local generation. */
+    public synchronized Optional<RealizedResource<R>> findVersioned(RenderResourceId id) {
+        ensureOpen();
+        Entry<R> entry = resources.get(Objects.requireNonNull(id, "id"));
+        return entry == null ? Optional.empty() : Optional.of(
+            new RealizedResource<>(id, entry.generation(), entry.resource())
+        );
+    }
+
+    private long allocateGeneration() {
+        long generation = nextGeneration;
+        nextGeneration = Math.incrementExact(nextGeneration);
+        return generation;
     }
 
     public synchronized int size() {
@@ -169,7 +185,16 @@ public final class RenderResourceStore<R extends AutoCloseable> implements AutoC
         retireAll(retired);
     }
 
-    private record Entry<R>(RenderResourceDescriptor descriptor, R resource) {
+    private record Entry<R>(RenderResourceDescriptor descriptor, R resource, long generation) {
+    }
+
+    /** A borrowed realization identity; the resource is valid only while its store entry remains current. */
+    public record RealizedResource<R>(RenderResourceId id, long generation, R resource) {
+        public RealizedResource {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(resource, "resource");
+            if (generation <= 0) throw new IllegalArgumentException("generation must be positive");
+        }
     }
 
     @FunctionalInterface
