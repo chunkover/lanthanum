@@ -48,6 +48,11 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         this.buffers = Objects.requireNonNull(buffers, "buffers");
         this.textures = Objects.requireNonNull(textures, "textures");
         this.pipelines = Objects.requireNonNull(pipelines, "pipelines");
+        if (materials != null && !materials.uses(pipelines, textures)) {
+            throw new IllegalArgumentException(
+                "Material store must use the same pipeline and texture stores as this resource set"
+            );
+        }
         this.materials = materials;
     }
 

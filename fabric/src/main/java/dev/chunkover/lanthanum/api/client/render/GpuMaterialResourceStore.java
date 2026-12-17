@@ -48,7 +48,17 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
             .map(material -> new MaterialRealizationDescriptor(
                 material, invalidationGenerations.getOrDefault(material.id(), 0L)))
             .toList();
-        return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), declarations));
+        RenderResourceStore.ReconcileResult result =
+            resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), declarations));
+        java.util.Set<RenderResourceId> liveIds = declarations.stream()
+            .map(RenderResourceDescriptor::id)
+            .collect(java.util.stream.Collectors.toSet());
+        invalidationGenerations.keySet().retainAll(liveIds);
+        return result;
+    }
+
+    boolean uses(GpuPipelineResourceStore pipelineStore, GpuTextureResourceStore textureStore) {
+        return pipelines == pipelineStore && textures == textureStore;
     }
 
     public Optional<GpuMaterialResource> find(RenderResourceId id) {
