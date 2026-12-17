@@ -104,13 +104,29 @@ public final class GpuTextureResource implements AutoCloseable {
         return descriptor;
     }
 
-    /** Returns the owned native texture view for pipeline binding. */
+    /**
+     * Returns a borrowed native texture view for pipeline binding.
+     *
+     * <p>The view is owned by this resource, not by the caller. It is valid
+     * only while this wrapper remains open and its owning GPU device remains
+     * active. Do not retain it beyond the wrapper's lifetime, close it
+     * independently, or use it after device replacement. Raw-handle use
+     * bypasses this wrapper's lifetime and device checks.</p>
+     */
     public GpuTextureView textureView() {
         ensureOpen();
         return textureView;
     }
 
-    /** Returns the owned native sampler for pipeline binding. */
+    /**
+     * Returns a borrowed native sampler for pipeline binding.
+     *
+     * <p>The sampler is owned by this resource, not by the caller. It is
+     * valid only while this wrapper remains open and its owning GPU device
+     * remains active. Do not retain it beyond the wrapper's lifetime, close
+     * it independently, or use it after device replacement. Raw-handle use
+     * bypasses this wrapper's lifetime and device checks.</p>
+     */
     public GpuSampler sampler() {
         ensureOpen();
         if (sampler == null) {

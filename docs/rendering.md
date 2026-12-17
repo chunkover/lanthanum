@@ -441,3 +441,28 @@ Replay data is intentionally opt-in and consumes CPU memory for the bytes needed
 ## Device ownership of resource handles
 
 Lanthanum buffer and texture wrappers retain the identity of the GPU device that created their native allocations. Every operation that exposes or updates a native handle verifies that the same device is still active. A wrapper from a previous device therefore fails fast instead of being passed to the replacement device's command encoder. Device-loss recovery must go through the owning `GpuRenderResourceSet` and its explicit `recreateAfterDeviceLoss` path; callers must not retain native slices, views, or buffers across that boundary.
+
+
+## Borrowed native GPU handles
+
+The native objects returned by `GpuBufferResource.nativeBuffer()`,
+`GpuTextureResource.textureView()`, and `GpuTextureResource.sampler()`
+are borrowed handles. The Lanthanum resource wrapper remains their sole
+owner; callers must not close those native objects independently.
+
+A borrowed handle is valid only while its originating wrapper is open and
+the GPU device that created it is still the active device. Do not cache a raw
+handle beyond that interval, pass it to work recorded against another device,
+or use it after calling `close()`. Closing the wrapper invalidates the
+Lanthanum API immediately and schedules native destruction through the
+retirement queue; fence-deferred destruction does not extend the public
+lifetime of the borrowed handle.
+
+The wrapper can enforce its checks only when callers use wrapper methods.
+Once a raw RenderPearl object has escaped, Lanthanum cannot intercept calls
+made through it or revoke references retained by application code. This
+escape hatch is intentional for advanced integrations, but its lifetime
+contract is the caller's responsibility. If an integration needs to retain
+resource identity across frames or device recreation, retain the
+`RenderResourceId` or application-owned source data and resolve a fresh
+wrapper from the resource store instead of retaining the native handle.
