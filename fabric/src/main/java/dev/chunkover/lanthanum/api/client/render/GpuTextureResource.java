@@ -168,7 +168,7 @@ public final class GpuTextureResource implements AutoCloseable {
     public void close() {
         RenderSystem.assertOnRenderThread();
         if (closed) return;
-        GpuResourceRetirementQueue.retire(this::closeNative);
+        GpuResourceRetirementQueue.retire(ownerDevice, this::closeNative);
         closed = true;
     }
 

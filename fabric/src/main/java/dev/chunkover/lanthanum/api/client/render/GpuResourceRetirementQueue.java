@@ -23,12 +23,18 @@ final class GpuResourceRetirementQueue {
     private GpuResourceRetirementQueue() {
     }
 
-    static void retire(AutoCloseable resource) {
+    static void retire(GpuDevice ownerDevice, AutoCloseable resource) {
         RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(ownerDevice, "ownerDevice");
         Objects.requireNonNull(resource, "resource");
 
-        GpuDevice device = RenderSystem.getDevice();
-        PENDING.addLast(new PendingRetirement(device, resource));
+        GpuDevice activeDevice = RenderSystem.getDevice();
+        if (activeDevice != ownerDevice) {
+            throw new IllegalStateException(
+                "Cannot retire a GPU resource through a different device"
+            );
+        }
+        PENDING.addLast(new PendingRetirement(ownerDevice, resource));
     }
 
     static void collect() {

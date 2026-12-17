@@ -94,7 +94,7 @@ public final class GpuBufferResource implements AutoCloseable {
     public void close() {
         RenderSystem.assertOnRenderThread();
         if (closed) return;
-        GpuResourceRetirementQueue.retire(buffer::close);
+        GpuResourceRetirementQueue.retire(ownerDevice, buffer::close);
         closed = true;
     }
 
