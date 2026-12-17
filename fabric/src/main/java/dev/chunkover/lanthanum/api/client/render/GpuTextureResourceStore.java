@@ -64,7 +64,6 @@ public final class GpuTextureResourceStore implements AutoCloseable {
         return result;
     }
 
-    /** Returns the realized texture for an ID, if the current snapshot contains it. */
     /**
      * Uploads data and retains an immutable replay copy until the declaration is
      * replaced, explicitly cleared, or the store is closed. Retained uploads are
@@ -90,6 +89,7 @@ public final class GpuTextureResourceStore implements AutoCloseable {
         replay.remove(Objects.requireNonNull(id, "id"));
     }
 
+    /** Returns the realized texture for an ID, if the current snapshot contains it. */
     public Optional<GpuTextureResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
