@@ -45,7 +45,7 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
         List<RenderResourceDescriptor> declarations = snapshot.descriptors().stream()
             .filter(MaterialDescriptor.class::isInstance)
             .map(MaterialDescriptor.class::cast)
-            .map(material -> new MaterialRealizationDescriptor(
+            .<RenderResourceDescriptor>map(material -> new MaterialRealizationDescriptor(
                 material, invalidationGenerations.getOrDefault(material.id(), 0L)))
             .toList();
         RenderResourceStore.ReconcileResult result =
