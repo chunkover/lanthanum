@@ -303,3 +303,46 @@ Both loader modules expose ShaderSourceResolver.resolvePipeline. It accepts a Re
 ### Source-aware pipeline realization
 
 `GpuPipelineResourceStore.withShaderSources(...)` creates a source-aware realization path in both loader modules. Its `reconcile(snapshot, resourceManager)` resolves and validates the vertex/fragment source pair from the same catalog snapshot, then passes that immutable pair to the supplied `ShaderAwarePipelineResolver`. The resolver owns the native Minecraft pipeline registration/compilation strategy. Resolved source content participates in an internal realization descriptor's equality, so a resource-pack edit invalidates and rebuilds the affected pipeline even when the public `RenderPipelineDescriptor` did not change. The ordinary `PipelineResolver` path remains available for integrations that own shader loading themselves. The source-aware path does not claim to compile arbitrary shader languages: the callback must translate the source pair using a supported native or external compiler path and return a registered Minecraft `RenderPipeline`.
+
+
+## Creating native Minecraft pipelines
+
+Both loader modules expose the same `GpuPipelineFactory`. It turns a validated
+`RenderPipelineDescriptor` and its source-resolved shader pair into a native
+Minecraft `RenderPipeline` declaration, then wraps it as a
+`GpuPipelineResource`:
+
+```java
+GpuPipelineResourceStore pipelines = GpuPipelineResourceStore.withShaderSources(
+    (descriptor, shaders) -> GpuPipelineFactory.create(
+        descriptor,
+        shaders,
+        builder -> builder
+            .withVertexBinding(0, myVertexFormat)
+            .withColorTargetState(myColorTargetState)
+            .withDepthStencilState(myDepthStencilState)
+            .withBindGroupLayout(myBindGroupLayout)
+    ).pipeline()
+);
+```
+
+The factory supplies a stable pipeline identifier, resolves the Minecraft
+shader-program identifiers, maps triangle/line/point topology, and applies the
+portable back-face-culling enable/disable intent. The builder customizer owns
+the shader-interface-dependent parts: vertex formats, bind-group layouts,
+color targets and blend state, depth/stencil state, push constants, and any
+other native pipeline features. This is intentional: those values cannot be
+safely inferred from shader filenames or a generic vertex layout alone. The
+portable blend/depth presets are not silently claimed to have been translated
+by this factory yet.
+
+Minecraft's pipeline declaration is compiled for a particular render-pass
+subpass when `GpuPipelineResource.compiled(subpass)` is requested. The factory
+does not register the declaration in a loader-global pipeline registry or
+precompile it during resource reload. Callers must ensure the native pipeline
+location is unique within their application and should arrange compilation
+outside latency-sensitive rendering where their integration permits it.
+The source-aware resolver continues to validate and track resource-pack shader
+contents; the native pipeline builder references the corresponding Minecraft
+shader-program identifiers, while custom backends can consume the resolved
+source text directly.
