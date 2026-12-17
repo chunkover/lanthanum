@@ -33,14 +33,16 @@ import java.util.OptionalDouble;
  */
 public final class GpuTextureResource implements AutoCloseable {
     private final TextureDescriptor descriptor;
+    private final GpuDevice ownerDevice;
     private final GpuTexture texture;
     private final GpuTextureView textureView;
     private final GpuSampler sampler;
     private boolean closed;
 
-    private GpuTextureResource(TextureDescriptor descriptor, GpuTexture texture,
-                               GpuTextureView textureView, GpuSampler sampler) {
+    private GpuTextureResource(TextureDescriptor descriptor, GpuDevice ownerDevice,
+                               GpuTexture texture, GpuTextureView textureView, GpuSampler sampler) {
         this.descriptor = descriptor;
+        this.ownerDevice = ownerDevice;
         this.texture = texture;
         this.textureView = textureView;
         this.sampler = sampler;
@@ -85,7 +87,7 @@ public final class GpuTextureResource implements AutoCloseable {
                         : OptionalDouble.empty()
                 );
             }
-            return new GpuTextureResource(descriptor, texture, view, sampler);
+            return new GpuTextureResource(descriptor, device, texture, view, sampler);
         } catch (RuntimeException | Error failure) {
             closeQuietly(sampler);
             closeQuietly(view);
@@ -198,10 +200,15 @@ public final class GpuTextureResource implements AutoCloseable {
 
     private GpuDevice device() {
         ensureOpen();
-        return RenderSystem.getDevice();
+        return ownerDevice;
     }
 
     private void ensureOpen() {
+        if (RenderSystem.getDevice() != ownerDevice) {
+            throw new IllegalStateException(
+                "GPU texture belongs to a different device: " + descriptor.id()
+            );
+        }
         if (closed || texture.isClosed() || textureView.isClosed()
             || (sampler != null && sampler.isClosed())) {
             throw new IllegalStateException("GPU texture resource is closed: " + descriptor.id());

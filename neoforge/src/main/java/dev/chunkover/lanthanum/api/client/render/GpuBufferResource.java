@@ -21,11 +21,13 @@ import java.util.Objects;
  */
 public final class GpuBufferResource implements AutoCloseable {
     private final BufferDescriptor descriptor;
+    private final GpuDevice ownerDevice;
     private final GpuBuffer buffer;
     private boolean closed;
 
-    private GpuBufferResource(BufferDescriptor descriptor, GpuBuffer buffer) {
+    private GpuBufferResource(BufferDescriptor descriptor, GpuDevice ownerDevice, GpuBuffer buffer) {
         this.descriptor = descriptor;
+        this.ownerDevice = ownerDevice;
         this.buffer = buffer;
     }
 
@@ -46,7 +48,7 @@ public final class GpuBufferResource implements AutoCloseable {
             usage,
             descriptor.sizeBytes()
         );
-        return new GpuBufferResource(descriptor, nativeBuffer);
+        return new GpuBufferResource(descriptor, device, nativeBuffer);
     }
 
     public RenderResourceId id() {
@@ -97,6 +99,11 @@ public final class GpuBufferResource implements AutoCloseable {
     }
 
     private void ensureOpen() {
+        if (RenderSystem.getDevice() != ownerDevice) {
+            throw new IllegalStateException(
+                "GPU buffer belongs to a different device: " + descriptor.id()
+            );
+        }
         if (closed || buffer.isClosed()) {
             throw new IllegalStateException("GPU buffer resource is closed: " + descriptor.id());
         }
