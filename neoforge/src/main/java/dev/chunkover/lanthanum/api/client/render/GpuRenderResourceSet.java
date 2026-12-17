@@ -72,16 +72,27 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
+        boolean reconcilingMaterials = false;
         try {
             RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
             RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot);
             invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
             invalidated = List.copyOf(new LinkedHashSet<>(invalidated));
-            RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
+            RenderResourceStore.ReconcileResult materialResult = null;
+            if (materials != null) {
+                reconcilingMaterials = true;
+                materialResult = materials.reconcile(snapshot, invalidated);
+            }
             lastSnapshot = snapshot;
             return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
         } catch (RuntimeException | Error failure) {
-            invalidateMaterialsAfterFailure(snapshot, failure);
+            if (reconcilingMaterials && failure instanceof RenderResourceStore.ResourceRetirementException) {
+                // RenderResourceStore commits its new map before reporting retirement failures.
+                // Keep the newly committed material wrappers alive and advance the snapshot.
+                lastSnapshot = snapshot;
+            } else {
+                invalidateMaterialsAfterFailure(snapshot, failure);
+            }
             throw failure;
         }
     }
@@ -101,16 +112,27 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
         Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
+        boolean reconcilingMaterials = false;
         try {
             RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
             RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
             invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
             invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
-            RenderResourceStore.ReconcileResult materialResult = materials == null ? null : materials.reconcile(snapshot, invalidated);
+            RenderResourceStore.ReconcileResult materialResult = null;
+            if (materials != null) {
+                reconcilingMaterials = true;
+                materialResult = materials.reconcile(snapshot, invalidated);
+            }
             lastSnapshot = snapshot;
             return new ReconcileResult(bufferResult, textureResult, pipelineResult, materialResult, invalidated);
         } catch (IOException | RuntimeException | Error failure) {
-            invalidateMaterialsAfterFailure(snapshot, failure);
+            if (reconcilingMaterials && failure instanceof RenderResourceStore.ResourceRetirementException) {
+                // RenderResourceStore commits its new map before reporting retirement failures.
+                // Keep the newly committed material wrappers alive and advance the snapshot.
+                lastSnapshot = snapshot;
+            } else {
+                invalidateMaterialsAfterFailure(snapshot, failure);
+            }
             throw failure;
         }
     }
