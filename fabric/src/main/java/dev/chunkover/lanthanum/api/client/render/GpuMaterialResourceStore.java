@@ -91,6 +91,15 @@ public final class GpuMaterialResourceStore implements AutoCloseable {
         return pipelines == pipelineStore && textures == textureStore;
     }
 
+    /**
+     * Creates a stable logical reference that resolves the current realization
+     * on demand. The returned resource wrapper remains borrowed.
+     */
+    public GpuResourceReference<GpuMaterialResource> reference(RenderResourceId id) {
+        Objects.requireNonNull(id, "id");
+        return new GpuResourceReference<>(id, () -> find(id));
+    }
+
     public Optional<GpuMaterialResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));

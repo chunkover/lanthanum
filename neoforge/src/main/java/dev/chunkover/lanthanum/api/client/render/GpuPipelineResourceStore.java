@@ -94,6 +94,15 @@ public final class GpuPipelineResourceStore implements AutoCloseable {
         return resources.reconcile(new RenderResourceCatalog.Snapshot(snapshot.revision(), resolved));
     }
 
+    /**
+     * Creates a stable logical reference that resolves the current realization
+     * on demand. The returned resource wrapper remains borrowed.
+     */
+    public GpuResourceReference<GpuPipelineResource> reference(RenderResourceId id) {
+        Objects.requireNonNull(id, "id");
+        return new GpuResourceReference<>(id, () -> find(id));
+    }
+
     public Optional<GpuPipelineResource> find(RenderResourceId id) {
         RenderSystem.assertOnRenderThread();
         return resources.find(Objects.requireNonNull(id, "id"));
