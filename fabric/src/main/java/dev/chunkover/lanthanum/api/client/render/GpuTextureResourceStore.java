@@ -80,7 +80,16 @@ public final class GpuTextureResourceStore implements AutoCloseable {
             throw new IllegalStateException("Replay data belongs to a different texture declaration");
         }
         resource.upload(upload);
-        state.uploads.add(upload);
+        appendCompacted(state.uploads, upload);
+    }
+
+    /** Keeps only the latest full write for an identical mip/rectangle. */
+    private static void appendCompacted(List<TextureUpload> journal, TextureUpload next) {
+        journal.removeIf(existing -> existing.mipLevel() == next.mipLevel()
+            && existing.x() == next.x() && existing.y() == next.y()
+            && existing.width() == next.width() && existing.height() == next.height()
+            && existing.format() == next.format());
+        journal.add(next);
     }
 
     /** Stops retaining/replaying CPU upload data for one resource without changing its GPU contents. */

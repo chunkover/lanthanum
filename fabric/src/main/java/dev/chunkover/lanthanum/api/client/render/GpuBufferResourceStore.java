@@ -68,7 +68,50 @@ public final class GpuBufferResourceStore implements AutoCloseable {
             throw new IllegalStateException("Replay data belongs to a different buffer declaration");
         }
         resource.upload(upload);
-        state.uploads.add(upload);
+        appendCompacted(state.uploads, upload);
+    }
+
+    /** Merges overlapping/adjacent byte ranges so repeated dynamic writes do not grow the journal indefinitely. */
+    private static void appendCompacted(List<BufferUpload> journal, BufferUpload next) {
+        long start = next.offsetBytes();
+        long end = Math.addExact(start, next.sizeBytes());
+        List<BufferUpload> merged = new ArrayList<>();
+        boolean expanded;
+        do {
+            expanded = false;
+            for (BufferUpload existing : journal) {
+                if (merged.contains(existing)) continue;
+                long existingStart = existing.offsetBytes();
+                long existingEnd = Math.addExact(existingStart, existing.sizeBytes());
+                if (existingStart <= end && existingEnd >= start) {
+                    merged.add(existing);
+                    long newStart = Math.min(start, existingStart);
+                    long newEnd = Math.max(end, existingEnd);
+                    if (newStart != start || newEnd != end) expanded = true;
+                    start = newStart;
+                    end = newEnd;
+                }
+            }
+        } while (expanded);
+
+        if (merged.isEmpty()) {
+            journal.add(next);
+            return;
+        }
+        int length = Math.toIntExact(end - start);
+        byte[] bytes = new byte[length];
+        for (BufferUpload existing : journal) {
+            if (merged.contains(existing)) copy(existing, start, bytes);
+        }
+        copy(next, start, bytes);
+        journal.removeAll(merged);
+        journal.add(new BufferUpload(next.buffer(), start, ByteBuffer.wrap(bytes)));
+    }
+
+    private static void copy(BufferUpload upload, long baseOffset, byte[] target) {
+        ByteBuffer source = upload.data();
+        int destination = Math.toIntExact(upload.offsetBytes() - baseOffset);
+        source.get(target, destination, source.remaining());
     }
 
     /** Stops retaining/replaying CPU upload data for one resource without changing its GPU contents. */
