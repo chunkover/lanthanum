@@ -11,10 +11,13 @@ import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
 import dev.chunkover.lanthanum.core.render.resource.RenderPipelineDescriptor;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 import dev.chunkover.lanthanum.core.render.resource.ShaderDescriptor;
+import dev.chunkover.lanthanum.core.render.resource.VertexLayoutDescriptor;
 import net.minecraft.resources.Identifier;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -68,6 +71,54 @@ public final class GpuPipelineFactory {
         });
     }
 
+    /**
+     * Builds a pipeline from a portable multi-binding vertex layout and the
+     * corresponding native Minecraft formats. The native formats are supplied
+     * per binding because Minecraft owns the concrete element encoding while
+     * Lanthanum's layout remains backend-neutral.
+     */
+    public static GpuPipelineResource create(
+        RenderPipelineDescriptor descriptor,
+        ShaderSourceResolver.ResolvedPipelineShaders shaders,
+        VertexLayoutDescriptor layout,
+        Map<Integer, VertexFormat> vertexFormats
+    ) {
+        return create(descriptor, shaders, layout, vertexFormats, builder -> { });
+    }
+
+    /**
+     * Multi-binding variant with full native pipeline customization.
+     */
+    public static GpuPipelineResource create(
+        RenderPipelineDescriptor descriptor,
+        ShaderSourceResolver.ResolvedPipelineShaders shaders,
+        VertexLayoutDescriptor layout,
+        Map<Integer, VertexFormat> vertexFormats,
+        Consumer<RenderPipeline.Builder> customizer
+    ) {
+        Objects.requireNonNull(descriptor, "descriptor");
+        Objects.requireNonNull(layout, "layout");
+        Objects.requireNonNull(vertexFormats, "vertexFormats");
+        Objects.requireNonNull(customizer, "customizer");
+        if (descriptor.vertexLayout().isEmpty() || !descriptor.vertexLayout().get().equals(layout.id())) {
+            throw new IllegalArgumentException("Vertex layout " + layout.id()
+                + " does not match pipeline reference " + descriptor.vertexLayout());
+        }
+        Map<Integer, VertexFormat> formats = Map.copyOf(vertexFormats);
+        Set<Integer> expectedBindings = layout.bindings().stream()
+            .map(VertexLayoutDescriptor.Binding::index).collect(Collectors.toSet());
+        if (!formats.keySet().equals(expectedBindings)) {
+            throw new IllegalArgumentException("Native vertex format binding indices " + formats.keySet()
+                + " do not match portable layout bindings " + expectedBindings);
+        }
+        formats.forEach((index, format) -> {
+            Objects.requireNonNull(format, "vertex format for binding " + index);
+        });
+        return create(descriptor, shaders, builder -> {
+            formats.forEach(builder::withVertexBinding);
+            customizer.accept(builder);
+        });
+    }
     /**
      * Builds and wraps a native pipeline. The customizer receives the builder
      * after Lanthanum has applied its portable state. It can replace any
