@@ -35,6 +35,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private final Map<SpatialInstance, InstanceState> states = new IdentityHashMap<>();
     private InstanceState activeState;
     private Set<PointerButton> previousButtons = Set.of();
+    private final EnumSet<PointerButton> activeButtons = EnumSet.noneOf(PointerButton.class);
     private boolean closed;
 
     public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
@@ -94,11 +95,12 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
         if (activeState != null) {
             for (PointerButton previous : PointerButton.values()) {
-                if (previous != PointerButton.NONE && previousButtons.contains(previous)
+                if (previous != PointerButton.NONE && activeButtons.contains(previous)
                     && !currentButtons.contains(previous)) {
                     activeState.router.release(
                         activeState.instance.scene(), POINTER_ID, currentRay, previous
                     );
+                    activeButtons.remove(previous);
                 }
             }
             for (PointerButton current : PointerButton.values()) {
@@ -107,6 +109,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                     activeState.router.press(
                         activeState.instance.scene(), POINTER_ID, currentRay, current
                     );
+                    activeButtons.add(current);
                 }
             }
         }
@@ -166,7 +169,10 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         for (SpatialInstance existing : List.copyOf(states.keySet())) {
             if (!current.contains(existing) || existing.isDisposed()) {
                 InstanceState removed = states.remove(existing);
-                if (removed == activeState) activeState = null;
+                if (removed == activeState) {
+                    activeState = null;
+                    activeButtons.clear();
+                }
                 removed.close();
             }
         }
@@ -194,6 +200,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private void cancelActive() {
         if (activeState != null) activeState.router.cancel(POINTER_ID);
         activeState = null;
+        activeButtons.clear();
     }
 
     private void ensureOpen() {
