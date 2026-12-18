@@ -42,8 +42,7 @@ final class FabricSpatialInput {
     }
 
     private static void onEndClientTick(Minecraft client) {
-        if (client.level == null || client.player == null || client.screen != null
-            || !client.mouseHandler.isMouseGrabbed()) {
+        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
             pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
             return;
         }
@@ -60,7 +59,7 @@ final class FabricSpatialInput {
             new Vec3(position.x, position.y, position.z),
             new Vec3(forward.x(), forward.y(), forward.z())
         );
-        PointerButton button = client.mouseHandler.isLeftPressed()
+        PointerButton button = client.options.keyAttack.isDown()
             ? PointerButton.PRIMARY
             : PointerButton.NONE;
         pointerOverUi = ROUTER.update(Optional.of(ray), button);
