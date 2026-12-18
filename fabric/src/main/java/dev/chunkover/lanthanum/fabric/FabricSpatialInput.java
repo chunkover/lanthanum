@@ -12,7 +12,9 @@ import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Fabric input bridge for the first-person spatial pointer.
@@ -53,10 +55,15 @@ final class FabricSpatialInput {
             return;
         }
 
-        PointerButton button = client.options.keyAttack.isDown()
-            ? PointerButton.PRIMARY
-            : PointerButton.NONE;
-        pointerOverUi = ROUTER.update(ray, button);
+        pointerOverUi = ROUTER.update(ray, heldButtons(client));
+    }
+
+    private static Set<PointerButton> heldButtons(Minecraft client) {
+        EnumSet<PointerButton> buttons = EnumSet.noneOf(PointerButton.class);
+        if (client.options.keyAttack.isDown()) buttons.add(PointerButton.PRIMARY);
+        if (client.options.keyUse.isDown()) buttons.add(PointerButton.SECONDARY);
+        if (client.options.keyPickItem.isDown()) buttons.add(PointerButton.MIDDLE);
+        return buttons;
     }
 
     private static Optional<Ray3> currentRay(Minecraft client) {
