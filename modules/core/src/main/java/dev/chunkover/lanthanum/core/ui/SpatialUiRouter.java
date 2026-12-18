@@ -7,6 +7,7 @@ import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.scene.SpatialScene;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
 
 import java.util.HashMap;
@@ -80,11 +81,18 @@ public final class SpatialUiRouter implements AutoCloseable {
     }
 
     public Optional<RayHit> move(SpatialScene scene, int pointerId, Ray3 ray) {
+        return move(scene, pointerId, ray, PointerSource.MOUSE);
+    }
+
+    public Optional<RayHit> move(
+        SpatialScene scene, int pointerId, Ray3 ray, PointerSource source
+    ) {
+        Objects.requireNonNull(source, "source");
         Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
         if (resolved == null) return Optional.empty();
         pointerRouter.move(
             resolved.surface.root,
-            PointerEventData.position(pointerId, resolved.x, resolved.y)
+            PointerEventData.position(pointerId, source, resolved.x, resolved.y)
         );
         return Optional.of(resolved.hit);
     }
@@ -92,11 +100,18 @@ public final class SpatialUiRouter implements AutoCloseable {
     public Optional<RayHit> press(
         SpatialScene scene, int pointerId, Ray3 ray, PointerButton button
     ) {
+        return press(scene, pointerId, ray, button, PointerSource.MOUSE);
+    }
+
+    public Optional<RayHit> press(
+        SpatialScene scene, int pointerId, Ray3 ray, PointerButton button, PointerSource source
+    ) {
+        Objects.requireNonNull(source, "source");
         Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
         if (resolved == null) return Optional.empty();
         pointerRouter.press(
             resolved.surface.root,
-            PointerEventData.button(pointerId, resolved.x, resolved.y, button)
+            PointerEventData.button(pointerId, source, resolved.x, resolved.y, button)
         );
         return Optional.of(resolved.hit);
     }
@@ -104,6 +119,13 @@ public final class SpatialUiRouter implements AutoCloseable {
     public Optional<RayHit> release(
         SpatialScene scene, int pointerId, Ray3 ray, PointerButton button
     ) {
+        return release(scene, pointerId, ray, button, PointerSource.MOUSE);
+    }
+
+    public Optional<RayHit> release(
+        SpatialScene scene, int pointerId, Ray3 ray, PointerButton button, PointerSource source
+    ) {
+        Objects.requireNonNull(source, "source");
         Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
         if (resolved == null) return Optional.empty();
         pointerRouter.release(
@@ -116,11 +138,23 @@ public final class SpatialUiRouter implements AutoCloseable {
     public Optional<RayHit> scroll(
         SpatialScene scene, int pointerId, Ray3 ray, double scrollX, double scrollY
     ) {
+        return scroll(scene, pointerId, ray, scrollX, scrollY, PointerSource.MOUSE);
+    }
+
+    public Optional<RayHit> scroll(
+        SpatialScene scene,
+        int pointerId,
+        Ray3 ray,
+        double scrollX,
+        double scrollY,
+        PointerSource source
+    ) {
+        Objects.requireNonNull(source, "source");
         Resolved resolved = resolve(scene, pointerId, ray).orElse(null);
         if (resolved == null) return Optional.empty();
         pointerRouter.scroll(
             resolved.surface.root,
-            PointerEventData.scroll(pointerId, resolved.x, resolved.y, scrollX, scrollY)
+            PointerEventData.scroll(pointerId, source, resolved.x, resolved.y, scrollX, scrollY)
         );
         return Optional.of(resolved.hit);
     }
