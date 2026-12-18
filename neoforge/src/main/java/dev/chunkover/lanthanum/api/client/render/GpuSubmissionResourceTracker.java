@@ -44,10 +44,11 @@ public final class GpuSubmissionResourceTracker {
         ensureOpen();
         Objects.requireNonNull(pass, "pass");
 
+        Map<RenderResourceId, GpuRenderPass.ResourceUse> staged = new LinkedHashMap<>(resources);
         for (GpuRenderPass.ResourceUse use : pass.referencedResources()) {
-            GpuRenderPass.ResourceUse previous = resources.get(use.id());
+            GpuRenderPass.ResourceUse previous = staged.get(use.id());
             if (previous == null) {
-                resources.put(use.id(), use);
+                staged.put(use.id(), use);
                 continue;
             }
 
@@ -65,12 +66,14 @@ public final class GpuSubmissionResourceTracker {
             }
 
             if (previousGeneration.isEmpty() || currentGeneration.isEmpty()) {
-                resources.put(use.id(), new GpuRenderPass.ResourceUse(
+                staged.put(use.id(), new GpuRenderPass.ResourceUse(
                     use.id(),
                     OptionalLong.empty()
                 ));
             }
         }
+        resources.clear();
+        resources.putAll(staged);
         return this;
     }
 
