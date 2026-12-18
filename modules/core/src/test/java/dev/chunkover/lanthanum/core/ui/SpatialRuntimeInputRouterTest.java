@@ -18,6 +18,7 @@ import dev.chunkover.lanthanum.core.ui.layout.Size2;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -121,6 +122,40 @@ class SpatialRuntimeInputRouterTest {
         }
 
         assertEquals(1, scrollEvents.get());
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void tracksSimultaneousHeldButtonsWithoutOverwritingTransitions() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton button = new UiButton("multi-button", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        AtomicInteger clicks = new AtomicInteger();
+        button.setOnClick(clicks::incrementAndGet);
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray),
+                Set.of(PointerButton.PRIMARY, PointerButton.SECONDARY)));
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.SECONDARY)));
+            assertEquals(1, clicks.get());
+            assertTrue(router.update(Optional.of(ray), Set.of()));
+            assertEquals(2, clicks.get());
+            assertThrows(IllegalArgumentException.class,
+                () -> router.update(Optional.of(ray), Set.of(PointerButton.NONE)));
+        }
+
         runtime.close();
         root.close();
     }
