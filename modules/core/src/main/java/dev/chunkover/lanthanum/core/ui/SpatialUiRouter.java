@@ -130,7 +130,7 @@ public final class SpatialUiRouter implements AutoCloseable {
         if (resolved == null) return Optional.empty();
         pointerRouter.release(
             resolved.surface.root,
-            PointerEventData.button(pointerId, resolved.x, resolved.y, button)
+            PointerEventData.button(pointerId, source, resolved.x, resolved.y, button)
         );
         return Optional.of(resolved.hit);
     }
