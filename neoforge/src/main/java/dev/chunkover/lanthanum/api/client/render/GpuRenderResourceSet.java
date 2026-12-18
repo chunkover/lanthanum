@@ -110,13 +110,13 @@ public final class GpuRenderResourceSet implements AutoCloseable {
         Objects.requireNonNull(resourceManager, "resourceManager");
         ensureDevice();
         List<RenderResourceId> invalidated = new java.util.ArrayList<>(affectedDependents(snapshot));
-        Map<RenderResourceId, GpuPipelineResource> previousPipelines = pipelineResources(lastSnapshot);
+        Map<RenderResourceId, Long> previousPipelineGenerations = pipelineGenerations(lastSnapshot);
         RenderResourceStore.ReconcileResult bufferResult = buffers.reconcile(snapshot);
         boolean reconcilingMaterials = false;
         try {
             RenderResourceStore.ReconcileResult textureResult = textures.reconcile(snapshot);
             RenderResourceStore.ReconcileResult pipelineResult = pipelines.reconcile(snapshot, resourceManager);
-            invalidated.addAll(changedPipelineDependents(snapshot, previousPipelines));
+            invalidated.addAll(changedPipelineDependents(snapshot, previousPipelineGenerations));
             invalidated = List.copyOf(new java.util.LinkedHashSet<>(invalidated));
             RenderResourceStore.ReconcileResult materialResult = null;
             if (materials != null) {
