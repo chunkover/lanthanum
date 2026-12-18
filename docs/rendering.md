@@ -565,3 +565,27 @@ the borrowed wrapper. Resolve again after reconciliation or device recreation.
 ## Render-pass resource-use inventory
 
 `GpuRenderPass.referencedResourceIds()` returns distinct logical resource IDs successfully bound through the facade, preserving first-use order. `referencedResources()` additionally returns `ResourceUse` entries containing the ID and, when that ID was included in the tracked dependency snapshot, its captured store-local realization generation. An empty generation means the resource was not captured (for example, an application-owned binding). This is a pass-local inventory intended for diagnostics and application-level submission bookkeeping. It contains logical identity only: it does not retain wrappers, prevent resource replacement, pin native allocations, or establish that a GPU submission has completed. Repeated bindings appear once, at their first successful bind; the inventory does not attribute resources to individual draw calls. Bindings issued through `nativePass()` are intentionally invisible to the inventory. Do not use this list as a substitute for fence-backed retirement or as proof that a resource is safe to destroy.
+
+## Submission-group resource inventory
+
+Fabric and NeoForge expose `GpuSubmissionResourceTracker` for applications that
+need to aggregate the logical resource inventories of several
+`GpuRenderPass` instances into one host-defined submission group. Create a
+tracker on the render thread, call `record(pass)` for each pass contributing
+commands to that group, and call `finish()` to obtain an immutable
+`Snapshot`. Resource IDs are deduplicated in first-use order.
+
+When a logical ID is observed with two different captured generations,
+`record` rejects the pass rather than silently describing a mixed
+realization. If any observation for an ID has no captured generation, the
+aggregate generation is reported as unknown. Recording is atomic per pass: a
+generation conflict does not partially add that pass's inventory. A tracker
+belongs to the GPU device active at construction and cannot cross device
+replacement; create a new tracker for the replacement device.
+
+The grouping boundary is supplied by the host application. The tracker does
+not submit commands, inspect Minecraft's internal submission scheduler, create
+GPU fences, retain native resources, or establish GPU completion. Its snapshot
+is diagnostic/application bookkeeping only. Continue to use the fence-backed
+retirement queue for native allocation lifetime, and do not treat a recorded
+resource ID or generation as proof that a resource is safe to destroy.
