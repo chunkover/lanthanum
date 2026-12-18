@@ -171,7 +171,7 @@ public final class PointerInputQueue {
         overflowedPointers.add(pointerId);
         long sequence = nextSequence++;
         overflowCancels.put(pointerId, new PointerInputEvent(
-            sequence, PointerInputEvent.Type.CANCEL, pointerId, source,
+            sequence, PointerInputEvent.Type.OVERFLOW_CANCEL, pointerId, source,
             Optional.empty(), PointerButton.NONE
         ));
     }
@@ -194,6 +194,6 @@ public final class PointerInputQueue {
             Objects.requireNonNull(button, "button");
         }
 
-        public enum Type { MOVE, PRESS, RELEASE, CANCEL }
+        public enum Type { MOVE, PRESS, RELEASE, CANCEL, OVERFLOW_CANCEL }
     }
 }
