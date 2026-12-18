@@ -54,7 +54,8 @@ public final class GpuRenderPass {
      * It does not pin resources or protect calls made through {@link #nativePass()}.
      */
     public GpuRenderPass trackDependencies(GpuResourceDependencySnapshot dependencies) {
-        ensureRenderThread();
+        RenderSystem.assertOnRenderThread();
+        ensureDevice();
         this.dependencies = Objects.requireNonNull(dependencies, "dependencies").requireCurrent();
         return this;
     }
@@ -215,13 +216,17 @@ public final class GpuRenderPass {
 
     private void ensureRenderThread() {
         RenderSystem.assertOnRenderThread();
+        ensureDevice();
+        if (dependencies != null) {
+            dependencies.requireCurrent();
+        }
+    }
+
+    private void ensureDevice() {
         if (RenderSystem.getDevice() != device) {
             throw new IllegalStateException(
                 "Render pass belongs to a GPU device that is no longer active"
             );
-        }
-        if (dependencies != null) {
-            dependencies.requireCurrent();
         }
     }
 }
