@@ -42,7 +42,7 @@ The planned complete route is:
 
 ## Keyboard and text input
 
-The core `FocusManager` currently provides focus ownership, depth-first traversal with wrapping, focus gained/lost events, and dispatch of key events to the focused element. Text input is distinct from key presses to support platform text composition and input methods. The Minecraft adapter is responsible for integrating with the selected version's keyboard/text input lifecycle.
+The core `FocusManager` provides focus ownership for one retained UI subtree, depth-first traversal with wrapping, focus gained/lost events, and dispatch of key events to the focused element. `SpatialRuntimeFocusManager` extends this to one keyboard-focus owner across all interactive UI roots in a spatial runtime. It discovers roots from scene nodes, traverses focusable elements deterministically across roots, releases focus when a root is removed or disposed, and routes key-down, key-up, and text-input payloads independently. Tab and Shift+Tab can be represented with `FocusTraversalKey` and are handled as global focus traversal, including when no element currently owns focus. Text input is distinct from key presses so platform adapters can pass committed text or IME composition data without synthesizing key events. This is a platform-neutral core API; Fabric/NeoForge keyboard and IME lifecycle integration is not yet implemented or verified.
 
 ## Multiple pointers
 
