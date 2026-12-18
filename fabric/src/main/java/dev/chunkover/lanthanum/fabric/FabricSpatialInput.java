@@ -5,6 +5,9 @@ import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.ui.SpatialRuntimeInputRouter;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent.Type;
+import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
@@ -19,14 +22,22 @@ import java.util.Set;
 /**
  * Fabric input bridge for the first-person spatial pointer.
  *
- * <p>The locked first-person camera direction is the pointer ray. The primary
- * mouse button is routed to the nearest interactive spatial UI surface and
- * vanilla attack handling is cancelled while that surface is under the
- * crosshair. Free-cursor and screen input are intentionally left to Minecraft.</p>
+ * <p>Discrete mouse transitions are captured by the Fabric-only MouseHandler
+ * mixin and handed to the runtime through {@link PointerInputQueue}. Per-tick
+ * movement and held-key snapshots remain as compatibility and recovery paths.</p>
  */
 final class FabricSpatialInput {
+    private static final int ACTION_RELEASE = 0;
+    private static final int ACTION_PRESS = 1;
+    private static final int MOUSE_BUTTON_LEFT = 0;
+    private static final int MOUSE_BUTTON_RIGHT = 1;
+    private static final int MOUSE_BUTTON_MIDDLE = 2;
+    private static final int MOUSE_BUTTON_4 = 3;
+    private static final int MOUSE_BUTTON_5 = 4;
+
     private static final SpatialRuntimeInputRouter ROUTER =
         new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
+    private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
 
     private static volatile boolean pointerOverUi;
 
@@ -44,18 +55,58 @@ final class FabricSpatialInput {
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             pointerOverUi = false;
+            INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
+            ROUTER.processQueuedInput(INPUT_QUEUE);
             ROUTER.close();
         });
     }
 
+    /**
+     * Called by the Fabric-only mixin at the head of MouseHandler.onButton.
+     * This method only captures immutable input data; routing is deferred to
+     * the client tick.
+     */
+    static void onMouseButton(int buttonCode, int action) {
+        Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+        if (ray.isEmpty()) return;
+
+        PointerButton button = logicalButton(buttonCode);
+        if (button == PointerButton.NONE) return;
+
+        if (action == ACTION_PRESS) {
+            INPUT_QUEUE.enqueue(Type.PRESS, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray, button);
+        } else if (action == ACTION_RELEASE) {
+            INPUT_QUEUE.enqueue(Type.RELEASE, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray, button);
+        }
+    }
+
     private static void onEndClientTick(Minecraft client) {
         Optional<Ray3> ray = currentRay(client);
-        if (ray.isEmpty()) {
-            pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
-            return;
+        if (ray.isPresent()) {
+            INPUT_QUEUE.enqueueMove(SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray);
+        } else {
+            INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         }
 
+        ROUTER.processQueuedInput(INPUT_QUEUE);
+        // Keep polling as a recovery path for focus changes and missed native callbacks.
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
+    }
+
+    private static PointerButton logicalButton(int button) {
+        return switch (button) {
+            case MOUSE_BUTTON_LEFT -> PointerButton.PRIMARY;
+            case MOUSE_BUTTON_RIGHT -> PointerButton.SECONDARY;
+            case MOUSE_BUTTON_MIDDLE -> PointerButton.MIDDLE;
+            case MOUSE_BUTTON_4 -> PointerButton.AUXILIARY_1;
+            case MOUSE_BUTTON_5 -> PointerButton.AUXILIARY_2;
+            default -> PointerButton.NONE;
+        };
     }
 
     private static Set<PointerButton> heldButtons(Minecraft client) {
