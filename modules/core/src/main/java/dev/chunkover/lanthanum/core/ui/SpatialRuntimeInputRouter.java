@@ -9,6 +9,7 @@ import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,55 +18,65 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Routes one platform pointer across every available scene in a spatial runtime.
+ * Routes independent platform pointers across every available scene in a spatial runtime.
  *
- * <p>The nearest scene surface wins globally, so a nearer surface without a UI
- * root still occludes interactive surfaces behind it. Platform adapters supply
- * the current world ray and complete logical held-button set; this class owns scene/UI
- * registration and pointer routing.</p>
+ * <p>The nearest scene surface wins globally for each pointer, so a nearer
+ * surface without a UI root still occludes interactive surfaces behind it.
+ * Platform adapters supply world rays and complete held-button sets; this
+ * class owns scene/UI registration and pointer routing.</p>
  *
  * <p>Call from the same client/runtime thread that mutates the runtime and UI.
  * This class does not read platform input, perform camera projection, or own
  * the runtime and its scenes.</p>
  */
 public final class SpatialRuntimeInputRouter implements AutoCloseable {
-    private static final int POINTER_ID = 0;
+    /** Conventional ID retained for single-pointer platform adapters. */
+    public static final int DEFAULT_POINTER_ID = 0;
 
     private final SpatialRuntime runtime;
-    private final Map<SpatialInstance, InstanceState> states = new IdentityHashMap<>();
-    private InstanceState activeState;
-    private Set<PointerButton> previousButtons = Set.of();
-    private final EnumSet<PointerButton> activeButtons = EnumSet.noneOf(PointerButton.class);
+    private final Map<SpatialInstance, InstanceState> instances = new IdentityHashMap<>();
+    private final Map<Integer, RuntimePointerState> pointers = new HashMap<>();
     private boolean closed;
 
     public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
     }
 
-    /**
-     * Compatibility overload for adapters that expose one logical button.
-     */
+    /** Compatibility overload for a single pointer and one logical button. */
     public boolean update(Optional<Ray3> ray, PointerButton button) {
+        return update(DEFAULT_POINTER_ID, ray, button);
+    }
+
+    /** Compatibility overload for a single pointer and one logical button. */
+    public boolean update(int pointerId, Optional<Ray3> ray, PointerButton button) {
         Objects.requireNonNull(button, "button");
-        return update(ray, button == PointerButton.NONE ? Set.of() : Set.of(button));
+        return update(pointerId, ray, button == PointerButton.NONE ? Set.of() : Set.of(button));
+    }
+
+    /** Updates the default pointer using its complete set of held logical buttons. */
+    public boolean update(Optional<Ray3> ray, Set<PointerButton> buttons) {
+        return update(DEFAULT_POINTER_ID, ray, buttons);
     }
 
     /**
-     * Updates pointer position and the complete set of currently held buttons.
+     * Updates one pointer and its complete set of currently held buttons.
      *
      * <p>Button transitions are diffed independently. Releases are delivered
-     * before presses in enum order, preventing one button from overwriting the
-     * lifecycle of another button held by the same pointer.</p>
+     * before presses in enum order. A button already held during a scene change
+     * is cancelled on the old scene and is not synthetically pressed or
+     * released on the new scene.</p>
      *
-     * @param ray current world-space pointer ray, or empty when no camera/input
-     *            ray is available (which cancels any active pointer sequence)
-     * @param buttons complete set of held logical buttons; {@code NONE} is not
-     *                a valid member
+     * @param pointerId non-negative logical pointer identifier
+     * @param ray current world-space pointer ray, or empty when no ray is available
+     * @param buttons complete set of held logical buttons; {@code NONE} is invalid
+     * @return true when the nearest surface under this pointer is a registered UI surface
      */
-    public boolean update(Optional<Ray3> ray, Set<PointerButton> buttons) {
+    public boolean update(int pointerId, Optional<Ray3> ray, Set<PointerButton> buttons) {
         ensureOpen();
+        requirePointerId(pointerId);
         Objects.requireNonNull(ray, "ray");
         Objects.requireNonNull(buttons, "buttons");
+
         EnumSet<PointerButton> currentButtons = EnumSet.noneOf(PointerButton.class);
         for (PointerButton button : buttons) {
             Objects.requireNonNull(button, "button");
@@ -77,56 +88,58 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         Set<PointerButton> snapshot = Set.copyOf(currentButtons);
 
         synchronizeInstances();
+        RuntimePointerState pointer = pointers.computeIfAbsent(pointerId, ignored -> new RuntimePointerState());
         if (ray.isEmpty()) {
-            cancelActive();
-            previousButtons = snapshot;
+            cancelActive(pointerId, pointer);
+            pointer.previousButtons = snapshot;
             return false;
         }
 
         Ray3 currentRay = ray.get();
         InstanceState nextState = nearestState(currentRay);
-        if (nextState != activeState) {
-            cancelActive();
-            activeState = nextState;
+        if (nextState != pointer.activeState) {
+            cancelActive(pointerId, pointer);
+            pointer.activeState = nextState;
         }
 
-        boolean overUiSurface = activeState != null
-            && activeState.router.move(activeState.instance.scene(), POINTER_ID, currentRay).isPresent();
+        boolean overUiSurface = pointer.activeState != null
+            && pointer.activeState.router.move(
+                pointer.activeState.instance.scene(), pointerId, currentRay
+            ).isPresent();
 
-        if (activeState != null) {
+        if (pointer.activeState != null) {
             for (PointerButton previous : PointerButton.values()) {
-                if (previous != PointerButton.NONE && activeButtons.contains(previous)
+                if (previous != PointerButton.NONE && pointer.activeButtons.contains(previous)
                     && !currentButtons.contains(previous)) {
-                    activeState.router.release(
-                        activeState.instance.scene(), POINTER_ID, currentRay, previous
+                    pointer.activeState.router.release(
+                        pointer.activeState.instance.scene(), pointerId, currentRay, previous
                     );
-                    activeButtons.remove(previous);
+                    pointer.activeButtons.remove(previous);
                 }
             }
             for (PointerButton current : PointerButton.values()) {
                 if (current != PointerButton.NONE && currentButtons.contains(current)
-                    && !previousButtons.contains(current)) {
-                    activeState.router.press(
-                        activeState.instance.scene(), POINTER_ID, currentRay, current
+                    && !pointer.previousButtons.contains(current)) {
+                    pointer.activeState.router.press(
+                        pointer.activeState.instance.scene(), pointerId, currentRay, current
                     );
-                    activeButtons.add(current);
+                    pointer.activeButtons.add(current);
                 }
             }
         }
-        previousButtons = snapshot;
+        pointer.previousButtons = snapshot;
         return overUiSurface;
     }
 
-    /**
-     * Routes a scroll sample to the nearest registered UI surface.
-     *
-     * <p>The current ray is used to update hover state before the scroll event.
-     * Scroll samples do not alter the held-button state.</p>
-     *
-     * @return true when the ray intersects a registered UI surface
-     */
+    /** Scrolls the default pointer. */
     public boolean scroll(Optional<Ray3> ray, double scrollX, double scrollY) {
+        return scroll(DEFAULT_POINTER_ID, ray, scrollX, scrollY);
+    }
+
+    /** Routes one pointer's scroll sample to its nearest registered UI surface. */
+    public boolean scroll(int pointerId, Optional<Ray3> ray, double scrollX, double scrollY) {
         ensureOpen();
+        requirePointerId(pointerId);
         Objects.requireNonNull(ray, "ray");
         if (!Double.isFinite(scrollX) || !Double.isFinite(scrollY)) {
             throw new IllegalArgumentException("Scroll deltas must be finite");
@@ -134,51 +147,65 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         if (ray.isEmpty() || (scrollX == 0.0 && scrollY == 0.0)) return false;
 
         synchronizeInstances();
+        RuntimePointerState pointer = pointers.computeIfAbsent(
+            pointerId, ignored -> new RuntimePointerState()
+        );
         InstanceState nextState = nearestState(ray.get());
-        if (nextState != activeState) {
-            cancelActive();
-            activeState = nextState;
+        if (nextState != pointer.activeState) {
+            cancelActive(pointerId, pointer);
+            pointer.activeState = nextState;
         }
-        if (activeState == null) return false;
+        if (pointer.activeState == null) return false;
 
-        activeState.router.move(activeState.instance.scene(), POINTER_ID, ray.get());
-        return activeState.router.scroll(
-            activeState.instance.scene(), POINTER_ID, ray.get(), scrollX, scrollY
+        pointer.activeState.router.move(pointer.activeState.instance.scene(), pointerId, ray.get());
+        return pointer.activeState.router.scroll(
+            pointer.activeState.instance.scene(), pointerId, ray.get(), scrollX, scrollY
         ).isPresent();
     }
 
-    /** Cancels any active pointer sequence and resets the sampled button state. */
+    /** Cancels and forgets one pointer's active state. */
+    public boolean cancel(int pointerId) {
+        ensureOpen();
+        requirePointerId(pointerId);
+        RuntimePointerState pointer = pointers.remove(pointerId);
+        if (pointer == null) return false;
+        cancelActive(pointerId, pointer);
+        return true;
+    }
+
+    /** Cancels and forgets all active pointers. */
     public void cancel() {
         ensureOpen();
-        cancelActive();
-        previousButtons = Set.of();
+        for (Integer pointerId : List.copyOf(pointers.keySet())) cancel(pointerId);
     }
 
     @Override
     public void close() {
         if (closed) return;
-        for (InstanceState state : states.values()) state.close();
-        states.clear();
-        activeState = null;
-        activeButtons.clear();
-        previousButtons = Set.of();
+        for (InstanceState state : instances.values()) state.close();
+        instances.clear();
+        pointers.clear();
         closed = true;
     }
 
     private void synchronizeInstances() {
         List<SpatialInstance> current = runtime.instances();
-        for (SpatialInstance existing : List.copyOf(states.keySet())) {
+        for (SpatialInstance existing : List.copyOf(instances.keySet())) {
             if (!current.contains(existing) || existing.isDisposed()) {
-                InstanceState removed = states.remove(existing);
-                if (removed == activeState) {
-                    activeState = null;
-                    activeButtons.clear();
+                InstanceState removed = instances.remove(existing);
+                for (Map.Entry<Integer, RuntimePointerState> entry : pointers.entrySet()) {
+                    RuntimePointerState pointer = entry.getValue();
+                    if (pointer.activeState == removed) {
+                        removed.router.cancel(entry.getKey());
+                        pointer.activeState = null;
+                        pointer.activeButtons.clear();
+                    }
                 }
                 removed.close();
             }
         }
         for (SpatialInstance instance : current) {
-            states.computeIfAbsent(instance, InstanceState::new).refreshRegistrations();
+            instances.computeIfAbsent(instance, InstanceState::new).refreshRegistrations();
         }
     }
 
@@ -187,7 +214,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (SpatialInstance instance : runtime.instances()) {
             if (!instance.isAvailable() || instance.isDisposed()) continue;
-            InstanceState state = states.get(instance);
+            InstanceState state = instances.get(instance);
             if (state == null) continue;
             Optional<RayHit> hit = instance.scene().hitTest(ray);
             if (hit.isPresent() && hit.get().distance() < nearestDistance) {
@@ -198,14 +225,26 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         return nearest;
     }
 
-    private void cancelActive() {
-        if (activeState != null) activeState.router.cancel(POINTER_ID);
-        activeState = null;
-        activeButtons.clear();
+    private static void cancelActive(int pointerId, RuntimePointerState pointer) {
+        if (pointer.activeState != null) {
+            pointer.activeState.router.cancel(pointerId);
+        }
+        pointer.activeState = null;
+        pointer.activeButtons.clear();
+    }
+
+    private static void requirePointerId(int pointerId) {
+        if (pointerId < 0) throw new IllegalArgumentException("Pointer ID must be non-negative");
     }
 
     private void ensureOpen() {
         if (closed) throw new IllegalStateException("SpatialRuntimeInputRouter has been closed");
+    }
+
+    private static final class RuntimePointerState {
+        private InstanceState activeState;
+        private Set<PointerButton> previousButtons = Set.of();
+        private final EnumSet<PointerButton> activeButtons = EnumSet.noneOf(PointerButton.class);
     }
 
     private static final class InstanceState implements AutoCloseable {
