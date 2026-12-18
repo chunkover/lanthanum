@@ -9,11 +9,13 @@ import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Routes one platform pointer across every available scene in a spatial runtime.
@@ -33,7 +35,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private final SpatialRuntime runtime;
     private final Map<SpatialInstance, InstanceState> states = new IdentityHashMap<>();
     private InstanceState activeState;
-    private PointerButton previousButton = PointerButton.NONE;
+    private Set<PointerButton> previousButtons = Set.of();
     private boolean closed;
 
     public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
@@ -41,21 +43,43 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     }
 
     /**
-     * Updates pointer position and button state.
+     * Compatibility overload for adapters that expose one logical button.
+     */
+    public boolean update(Optional<Ray3> ray, PointerButton button) {
+        Objects.requireNonNull(button, "button");
+        return update(ray, button == PointerButton.NONE ? Set.of() : Set.of(button));
+    }
+
+    /**
+     * Updates pointer position and the complete set of currently held buttons.
+     *
+     * <p>Button transitions are diffed independently. Releases are delivered
+     * before presses in enum order, preventing one button from overwriting the
+     * lifecycle of another button held by the same pointer.</p>
      *
      * @param ray current world-space pointer ray, or empty when no camera/input
      *            ray is available (which cancels any active pointer sequence)
-     * @param button the single currently held logical button, or {@link PointerButton#NONE}
+     * @param buttons complete set of held logical buttons; {@code NONE} is not
+     *                a valid member
      */
-    public boolean update(Optional<Ray3> ray, PointerButton button) {
+    public boolean update(Optional<Ray3> ray, Set<PointerButton> buttons) {
         ensureOpen();
         Objects.requireNonNull(ray, "ray");
-        Objects.requireNonNull(button, "button");
+        Objects.requireNonNull(buttons, "buttons");
+        EnumSet<PointerButton> currentButtons = EnumSet.noneOf(PointerButton.class);
+        for (PointerButton button : buttons) {
+            Objects.requireNonNull(button, "button");
+            if (button == PointerButton.NONE) {
+                throw new IllegalArgumentException("Held button set must not contain NONE");
+            }
+            currentButtons.add(button);
+        }
+        Set<PointerButton> snapshot = Set.copyOf(currentButtons);
 
         synchronizeInstances();
         if (ray.isEmpty()) {
             cancelActive();
-            previousButton = button;
+            previousButtons = snapshot;
             return false;
         }
 
@@ -69,19 +93,25 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         boolean overUiSurface = activeState != null
             && activeState.router.move(activeState.instance.scene(), POINTER_ID, currentRay).isPresent();
 
-        if (button != previousButton) {
-            if (previousButton != PointerButton.NONE && activeState != null) {
-                activeState.router.release(
-                    activeState.instance.scene(), POINTER_ID, currentRay, previousButton
-                );
+        if (activeState != null) {
+            for (PointerButton previous : PointerButton.values()) {
+                if (previous != PointerButton.NONE && previousButtons.contains(previous)
+                    && !currentButtons.contains(previous)) {
+                    activeState.router.release(
+                        activeState.instance.scene(), POINTER_ID, currentRay, previous
+                    );
+                }
             }
-            if (button != PointerButton.NONE && activeState != null) {
-                activeState.router.press(
-                    activeState.instance.scene(), POINTER_ID, currentRay, button
-                );
+            for (PointerButton current : PointerButton.values()) {
+                if (current != PointerButton.NONE && currentButtons.contains(current)
+                    && !previousButtons.contains(current)) {
+                    activeState.router.press(
+                        activeState.instance.scene(), POINTER_ID, currentRay, current
+                    );
+                }
             }
-            previousButton = button;
         }
+        previousButtons = snapshot;
         return overUiSurface;
     }
 
@@ -119,7 +149,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     public void cancel() {
         ensureOpen();
         cancelActive();
-        previousButton = PointerButton.NONE;
+        previousButtons = Set.of();
     }
 
     @Override
