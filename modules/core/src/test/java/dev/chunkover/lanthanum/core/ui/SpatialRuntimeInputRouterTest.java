@@ -12,6 +12,8 @@ import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent;
 import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
@@ -51,6 +53,48 @@ class SpatialRuntimeInputRouterTest {
             router.update(Optional.of(ray), PointerButton.NONE);
             assertEquals(1, clicks.get());
             router.update(Optional.empty(), PointerButton.NONE);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void queuedPressAndReleaseBetweenTicksAreBothDispatchedInOrder() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton button = new UiButton("queued", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        AtomicInteger clicks = new AtomicInteger();
+        List<UiEventType> transitions = new ArrayList<>();
+        button.setOnClick(clicks::incrementAndGet);
+        button.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> transitions.add(UiEventType.POINTER_DOWN));
+        button.addEventListener(UiEventType.POINTER_UP, false,
+            event -> transitions.add(UiEventType.POINTER_UP));
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        PointerInputQueue queue = new PointerInputQueue();
+        queue.enqueue(PointerInputEvent.Type.PRESS, 0, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY);
+        queue.enqueue(PointerInputEvent.Type.RELEASE, 0, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY);
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertEquals(2, router.processQueuedInput(queue));
+            assertTrue(queue.isEmpty());
+            assertEquals(List.of(UiEventType.POINTER_DOWN, UiEventType.POINTER_UP), transitions);
+            assertEquals(1, clicks.get());
+            assertEquals(0, router.processQueuedInput(queue));
         }
 
         runtime.close();
