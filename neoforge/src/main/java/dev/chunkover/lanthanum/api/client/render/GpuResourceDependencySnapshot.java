@@ -69,7 +69,8 @@ public final class GpuResourceDependencySnapshot {
 
     /**
      * Validates the supplied realization when its logical ID is part of this
-     * snapshot. Uncaptured IDs remain allowed for application-owned resources.
+     * snapshot. Uncaptured IDs are allowed so callers can mix catalog-managed
+     * resources with application-owned resources such as standalone uniform blocks.
      *
      * @throws IllegalStateException if the captured realization is stale or the
      *                                supplied wrapper is not that realization
