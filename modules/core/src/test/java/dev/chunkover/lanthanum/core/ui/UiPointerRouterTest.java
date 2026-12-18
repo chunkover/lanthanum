@@ -269,6 +269,45 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void simultaneousButtonsKeepIndependentPressAndClickLifecycles() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primaryTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement secondaryTarget = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(primaryTarget).addChild(secondaryTarget);
+        List<String> events = new ArrayList<>();
+        for (UiEventType type : List.of(
+            UiEventType.POINTER_DOWN, UiEventType.POINTER_UP, UiEventType.CLICK
+        )) {
+            primaryTarget.addEventListener(type, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("primary:" + type + ":" + data.button());
+            });
+            secondaryTarget.addEventListener(type, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("secondary:" + type + ":" + data.button());
+            });
+        }
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(0, 60, 10, PointerButton.SECONDARY));
+            router.release(root, PointerEventData.button(0, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(0, 60, 10, PointerButton.SECONDARY));
+        }
+
+        assertEquals(List.of(
+            "primary:POINTER_DOWN:PRIMARY",
+            "secondary:POINTER_DOWN:SECONDARY",
+            "primary:POINTER_UP:PRIMARY",
+            "primary:CLICK:PRIMARY",
+            "secondary:POINTER_UP:SECONDARY",
+            "secondary:CLICK:SECONDARY"
+        ), events);
+        root.close();
+    }
+
+    @Test
     void tracksPointersIndependently() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
