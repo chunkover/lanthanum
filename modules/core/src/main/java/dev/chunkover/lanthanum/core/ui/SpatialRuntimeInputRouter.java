@@ -186,6 +186,15 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         List<PointerInputEvent> events = queue.drain();
         for (PointerInputEvent event : events) {
             int pointerId = event.pointerId();
+            if (overflowQuarantinedPointers.contains(pointerId)
+                && (event.type() == PointerInputEvent.Type.MOVE
+                    || event.type() == PointerInputEvent.Type.PRESS
+                    || event.type() == PointerInputEvent.Type.RELEASE)) {
+                // Queued transitions do not contain a complete held-button
+                // snapshot. Only update(..., completeHeldButtons) may release
+                // an overflow quarantine.
+                continue;
+            }
             switch (event.type()) {
                 case MOVE -> {
                     RuntimePointerState pointer = pointers.get(pointerId);
