@@ -137,7 +137,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                 if (previous != PointerButton.NONE && pointer.activeButtons.contains(previous)
                     && !currentButtons.contains(previous)) {
                     pointer.activeState.router.release(
-                        pointer.activeState.instance.scene(), pointerId, currentRay, previous
+                        pointer.activeState.instance.scene(), pointerId, currentRay, previous, source
                     );
                     pointer.activeButtons.remove(previous);
                 }
@@ -146,7 +146,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                 if (current != PointerButton.NONE && currentButtons.contains(current)
                     && !pointer.previousButtons.contains(current)) {
                     pointer.activeState.router.press(
-                        pointer.activeState.instance.scene(), pointerId, currentRay, current
+                        pointer.activeState.instance.scene(), pointerId, currentRay, current, source
                     );
                     pointer.activeButtons.add(current);
                 }
