@@ -248,7 +248,7 @@ public final class UiPointerRouter implements AutoCloseable {
     }
 
     private static PointerEventData withButton(PointerEventData data, PointerButton button) {
-        return PointerEventData.button(data.pointerId(), data.x(), data.y(), button);
+        return PointerEventData.button(data.pointerId(), data.source(), data.x(), data.y(), button);
     }
 
     private static boolean isDescendantOrSelf(UiElement root, UiElement target) {
