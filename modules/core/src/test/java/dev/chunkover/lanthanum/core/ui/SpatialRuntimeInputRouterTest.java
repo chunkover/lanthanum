@@ -201,6 +201,57 @@ class SpatialRuntimeInputRouterTest {
         root.close();
     }
 
+
+    @Test
+    void overflowCancellationQuarantinesPointerUntilAllButtonsAreReleased() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton button = new UiButton("overflow", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        AtomicInteger clicks = new AtomicInteger();
+        button.setOnClick(clicks::incrementAndGet);
+        button.addEventListener(UiEventType.POINTER_DOWN, false, event -> downs.incrementAndGet());
+        button.addEventListener(UiEventType.POINTER_CANCEL, false, event -> cancels.incrementAndGet());
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        PointerInputQueue queue = new PointerInputQueue();
+        queue.enqueue(PointerInputEvent.Type.PRESS, 0, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY);
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertEquals(1, router.processQueuedInput(queue));
+            queue.enqueue(PointerInputEvent.Type.OVERFLOW_CANCEL, 0, PointerSource.MOUSE,
+                Optional.empty(), PointerButton.NONE);
+            assertEquals(1, router.processQueuedInput(queue));
+
+            // A still-held physical button must not immediately recreate the cancelled press.
+            router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY));
+            assertEquals(1, downs.get());
+            assertEquals(1, cancels.get());
+
+            // Once all buttons are released, a fresh interaction can begin.
+            router.update(Optional.of(ray), Set.of());
+            router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY));
+            router.update(Optional.of(ray), Set.of());
+        }
+
+        assertEquals(2, downs.get());
+        assertEquals(1, cancels.get());
+        assertEquals(1, clicks.get());
+        runtime.close();
+        root.close();
+    }
+
     @Test
     void nearerSurfaceWithoutUiOccludesInteractiveSurfaceInAnotherScene() {
         SpatialRuntime runtime = new SpatialRuntime();
