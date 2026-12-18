@@ -103,6 +103,32 @@ class PointerInputQueueTest {
         );
     }
 
+
+    @Test
+    void permitsSourceReuseOnlyAfterAnExplicitQueuedCancel() {
+        PointerInputQueue queue = new PointerInputQueue();
+        Ray3 ray = new Ray3(new Vec3(0, 0, 0), new Vec3(0, 0, -1));
+
+        queue.enqueue(PointerInputQueue.PointerInputEvent.Type.PRESS, 9, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY);
+        queue.enqueue(PointerInputQueue.PointerInputEvent.Type.CANCEL, 9, PointerSource.MOUSE,
+            Optional.empty(), PointerButton.NONE);
+        assertDoesNotThrow(() -> queue.enqueue(
+            PointerInputQueue.PointerInputEvent.Type.PRESS, 9, PointerSource.PEN,
+            Optional.of(ray), PointerButton.PRIMARY
+        ));
+        assertThrows(IllegalStateException.class, () -> queue.enqueue(
+            PointerInputQueue.PointerInputEvent.Type.PRESS, 9, PointerSource.CONTROLLER,
+            Optional.of(ray), PointerButton.SECONDARY
+        ));
+
+        List<PointerInputQueue.PointerInputEvent> events = queue.drain();
+        assertEquals(3, events.size());
+        assertEquals(PointerSource.MOUSE, events.get(0).source());
+        assertEquals(PointerInputQueue.PointerInputEvent.Type.CANCEL, events.get(1).type());
+        assertEquals(PointerSource.PEN, events.get(2).source());
+    }
+
     @Test
     void rejectsInvalidButtonPayloads() {
         PointerInputQueue queue = new PointerInputQueue();
