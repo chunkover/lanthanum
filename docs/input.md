@@ -38,7 +38,7 @@ The planned complete route is:
 
 ## Discrete input hand-off
 
-`PointerInputQueue` is the core hand-off primitive for platform callbacks that run outside the runtime update phase. It records immutable `MOVE`, `PRESS`, `RELEASE`, and `CANCEL` events with a monotonically increasing sequence and drains them in FIFO order. This preserves a press/release pair that occurs between two ticks. The queue is thread-safe and deliberately does not coalesce movement samples or discard button transitions. It is currently a core primitive; the Fabric and NeoForge adapters still use their existing tick-sampled held-button path, so event-driven delivery is not yet enabled end-to-end.
+`PointerInputQueue` is the thread-safe hand-off for platform callbacks that run outside the runtime update phase. It records immutable `MOVE`, `PRESS`, `RELEASE`, and `CANCEL` events with a monotonically increasing sequence and drains them in FIFO order. `SpatialRuntimeInputRouter.processQueuedInput(queue)` consumes that snapshot on the runtime/UI thread and applies each transition in order, sharing per-pointer held-button state with the polling API. A press/release pair between ticks therefore produces both events instead of disappearing in a sampled snapshot. Button transitions require a world-space ray captured by the platform callback; `MOVE` may carry an empty ray to indicate that no pointer ray is currently available. The queue deliberately does not coalesce movement samples or discard button transitions. This is now connected within the core runtime, but the Fabric and NeoForge adapters still use their existing tick-sampled held-button path; event-driven delivery is not yet enabled end-to-end.
 
 ## Keyboard and text input
 
