@@ -45,7 +45,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             if (!discovered.contains(root) || root.isDisposed()) {
                 FocusManager removed = managers.remove(root);
                 if (focusedRoot == root) {
-                    removed.clearFocus();
+                    if (!root.isDisposed()) removed.clearFocus();
                     focusedRoot = null;
                 }
                 removed.close();
@@ -132,11 +132,12 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private boolean dispatch(UiEventType type, Object payload) {
         ensureOpen();
         synchronize();
+        if (type == UiEventType.KEY_DOWN && payload instanceof FocusTraversalKey traversal
+            && traversal.tab()) {
+            return moveFocus(!traversal.shift());
+        }
         UiElement target = focused().orElse(null);
         if (target == null) return false;
-        if (type == UiEventType.KEY_DOWN && payload instanceof FocusTraversalKey traversal) {
-            if (traversal.tab()) return moveFocus(!traversal.shift());
-        }
         return managers.get(focusedRoot).dispatchToFocused(new UiEvent(type, payload));
     }
 
