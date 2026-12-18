@@ -43,6 +43,7 @@ final class NeoForgeSpatialInput {
     private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
 
     private static volatile boolean pointerOverUi;
+    private static volatile boolean rayWasAvailable;
 
     private NeoForgeSpatialInput() {
     }
@@ -51,6 +52,7 @@ final class NeoForgeSpatialInput {
     static void onMouseButton(InputEvent.MouseButton.Pre event) {
         Optional<Ray3> ray = currentRay(Minecraft.getInstance());
         if (ray.isEmpty()) return;
+        rayWasAvailable = true;
 
         PointerButton button = logicalButton(event.getButton());
         if (button == PointerButton.NONE) return;
@@ -69,9 +71,11 @@ final class NeoForgeSpatialInput {
         Minecraft client = Minecraft.getInstance();
         Optional<Ray3> ray = currentRay(client);
         if (ray.isPresent()) {
+            rayWasAvailable = true;
             INPUT_QUEUE.enqueueMove(SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, ray);
-        } else {
+        } else if (rayWasAvailable) {
+            rayWasAvailable = false;
             INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         }
@@ -134,6 +138,7 @@ final class NeoForgeSpatialInput {
 
     static void shutdown() {
         pointerOverUi = false;
+        rayWasAvailable = false;
         INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
             PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         ROUTER.processQueuedInput(INPUT_QUEUE);
