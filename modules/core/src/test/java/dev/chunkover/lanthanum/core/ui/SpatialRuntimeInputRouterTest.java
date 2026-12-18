@@ -208,8 +208,8 @@ class SpatialRuntimeInputRouterTest {
         nearRoot.addChild(nearButton);
         SpatialNode nearSurface = new SpatialNode()
             .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
-            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE))
-            .setUiRoot(nearRoot);
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE));
+        nearSurface.setUiRoot(nearRoot);
         nearInstance.scene().root().addChild(nearSurface);
 
         UiElement farRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
@@ -219,8 +219,8 @@ class SpatialRuntimeInputRouterTest {
         farRoot.addChild(farButton);
         SpatialNode farSurface = new SpatialNode()
             .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
-            .setLocalTransform(new Transform3(new Vec3(0, 0, 0), Quaternion.IDENTITY, Vec3.ONE))
-            .setUiRoot(farRoot);
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0), Quaternion.IDENTITY, Vec3.ONE));
+        farSurface.setUiRoot(farRoot);
         farInstance.scene().root().addChild(farSurface);
 
         AtomicInteger farUps = new AtomicInteger();
