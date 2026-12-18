@@ -1,0 +1,193 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.math.Ray3;
+import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
+import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
+import dev.chunkover.lanthanum.core.scene.RayHit;
+import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Routes one platform pointer across every available scene in a spatial runtime.
+ *
+ * <p>The nearest scene surface wins globally, so a nearer surface without a UI
+ * root still occludes interactive surfaces behind it. Platform adapters supply
+ * the current world ray and logical button state; this class owns scene/UI
+ * registration and pointer routing.</p>
+ *
+ * <p>Call from the same client/runtime thread that mutates the runtime and UI.
+ * This class does not read platform input, perform camera projection, or own
+ * the runtime and its scenes.</p>
+ */
+public final class SpatialRuntimeInputRouter implements AutoCloseable {
+    private static final int POINTER_ID = 0;
+
+    private final SpatialRuntime runtime;
+    private final Map<SpatialInstance, InstanceState> states = new IdentityHashMap<>();
+    private InstanceState activeState;
+    private PointerButton previousButton = PointerButton.NONE;
+    private boolean closed;
+
+    public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
+        this.runtime = Objects.requireNonNull(runtime, "runtime");
+    }
+
+    /**
+     * Updates pointer position and button state.
+     *
+     * @param ray current world-space pointer ray, or empty when no camera/input
+     *            ray is available (which cancels any active pointer sequence)
+     * @param button the single currently held logical button, or {@link PointerButton#NONE}
+     */
+    public void update(Optional<Ray3> ray, PointerButton button) {
+        ensureOpen();
+        Objects.requireNonNull(ray, "ray");
+        Objects.requireNonNull(button, "button");
+
+        synchronizeInstances();
+        if (ray.isEmpty()) {
+            cancelActive();
+            previousButton = button;
+            return;
+        }
+
+        Ray3 currentRay = ray.get();
+        InstanceState nextState = nearestState(currentRay);
+        if (nextState != activeState) {
+            cancelActive();
+            activeState = nextState;
+        }
+
+        if (activeState != null) {
+            activeState.router.move(activeState.instance.scene(), POINTER_ID, currentRay);
+        }
+
+        if (button != previousButton) {
+            if (previousButton != PointerButton.NONE && activeState != null) {
+                activeState.router.release(
+                    activeState.instance.scene(), POINTER_ID, currentRay, previousButton
+                );
+            }
+            if (button != PointerButton.NONE && activeState != null) {
+                activeState.router.press(
+                    activeState.instance.scene(), POINTER_ID, currentRay, button
+                );
+            }
+            previousButton = button;
+        }
+    }
+
+    /** Cancels any active pointer sequence and resets the sampled button state. */
+    public void cancel() {
+        ensureOpen();
+        cancelActive();
+        previousButton = PointerButton.NONE;
+    }
+
+    @Override
+    public void close() {
+        if (closed) return;
+        for (InstanceState state : states.values()) state.close();
+        states.clear();
+        activeState = null;
+        previousButton = PointerButton.NONE;
+        closed = true;
+    }
+
+    private void synchronizeInstances() {
+        List<SpatialInstance> current = runtime.instances();
+        for (SpatialInstance existing : List.copyOf(states.keySet())) {
+            if (!current.contains(existing) || existing.isDisposed()) {
+                InstanceState removed = states.remove(existing);
+                if (removed == activeState) activeState = null;
+                removed.close();
+            }
+        }
+        for (SpatialInstance instance : current) {
+            states.computeIfAbsent(instance, InstanceState::new).refreshRegistrations();
+        }
+    }
+
+    private InstanceState nearestState(Ray3 ray) {
+        InstanceState nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        for (SpatialInstance instance : runtime.instances()) {
+            if (!instance.isAvailable() || instance.isDisposed()) continue;
+            InstanceState state = states.get(instance);
+            if (state == null) continue;
+            Optional<RayHit> hit = instance.scene().hitTest(ray);
+            if (hit.isPresent() && hit.get().distance() < nearestDistance) {
+                nearest = state;
+                nearestDistance = hit.get().distance();
+            }
+        }
+        return nearest;
+    }
+
+    private void cancelActive() {
+        if (activeState != null) activeState.router.cancel(POINTER_ID);
+        activeState = null;
+    }
+
+    private void ensureOpen() {
+        if (closed) throw new IllegalStateException("SpatialRuntimeInputRouter has been closed");
+    }
+
+    private static final class InstanceState implements AutoCloseable {
+        private final SpatialInstance instance;
+        private final SpatialUiRouter router = new SpatialUiRouter();
+        private final Map<SpatialNode, UiElement> registered = new IdentityHashMap<>();
+        private boolean closed;
+
+        private InstanceState(SpatialInstance instance) {
+            this.instance = instance;
+        }
+
+        private void refreshRegistrations() {
+            if (closed || instance.isDisposed()) return;
+            Map<SpatialNode, UiElement> discovered = new IdentityHashMap<>();
+            collect(instance.scene().root(), discovered);
+
+            for (Map.Entry<SpatialNode, UiElement> entry : discovered.entrySet()) {
+                UiElement previous = registered.get(entry.getKey());
+                if (previous != entry.getValue()) {
+                    if (previous != null) router.unregister(entry.getKey());
+                    Bounds2 bounds = entry.getValue().bounds();
+                    router.register(entry.getKey(), entry.getValue(), bounds.width(), bounds.height());
+                    registered.put(entry.getKey(), entry.getValue());
+                }
+            }
+
+            for (SpatialNode existing : List.copyOf(registered.keySet())) {
+                if (!discovered.containsKey(existing)) {
+                    router.unregister(existing);
+                    registered.remove(existing);
+                }
+            }
+        }
+
+        private static void collect(SpatialNode node, Map<SpatialNode, UiElement> output) {
+            if (!node.isVisible()) return;
+            if (node.isInteractive() && node.surfaceGeometry().isPresent()) {
+                node.uiRoot().ifPresent(root -> output.put(node, root));
+            }
+            for (SpatialNode child : node.children()) collect(child, output);
+        }
+
+        @Override
+        public void close() {
+            if (closed) return;
+            router.close();
+            registered.clear();
+            closed = true;
+        }
+    }
+}
