@@ -1,5 +1,6 @@
 package dev.chunkover.lanthanum.api.client.render;
 
+import com.mojang.blaze3d.systems.RenderSystem;
 import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
 
 import java.util.ArrayList;
@@ -33,7 +34,23 @@ public final class GpuResourceDependencySnapshot {
 
     /** Returns true only while every captured realization is still current. */
     public boolean isCurrent() {
+        RenderSystem.assertOnRenderThread();
         return staleDependencies().isEmpty();
+    }
+
+    /**
+     * Requires every captured realization to remain current.
+     *
+     * @return this snapshot for fluent validation at a render-use boundary
+     * @throws IllegalStateException when one or more dependencies were replaced,
+     *                                removed, or invalidated
+     */
+    public GpuResourceDependencySnapshot requireCurrent() {
+        List<RenderResourceId> stale = staleDependencies();
+        if (!stale.isEmpty()) {
+            throw new IllegalStateException("GPU resource dependencies are stale: " + stale);
+        }
+        return this;
     }
 
     /**
@@ -42,6 +59,7 @@ public final class GpuResourceDependencySnapshot {
      * validation; it is not a lock or a lifetime guarantee.
      */
     public List<RenderResourceId> staleDependencies() {
+        RenderSystem.assertOnRenderThread();
         List<RenderResourceId> stale = new ArrayList<>();
         for (Dependency dependency : dependencies) {
             if (!dependency.isCurrent()) stale.add(dependency.id());
@@ -87,6 +105,7 @@ public final class GpuResourceDependencySnapshot {
          * @throws IllegalArgumentException if this ID was already captured
          */
         public <R> Builder capture(GpuResourceReference<R> reference) {
+            RenderSystem.assertOnRenderThread();
             Objects.requireNonNull(reference, "reference");
             GpuResourceReference.Resolution<R> resolution = reference.requireVersioned();
             Dependency dependency = new CapturedDependency<>(reference, resolution);
