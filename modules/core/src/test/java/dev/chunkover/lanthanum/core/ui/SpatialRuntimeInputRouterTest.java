@@ -195,6 +195,55 @@ class SpatialRuntimeInputRouterTest {
     }
 
     @Test
+    void surfaceChangeWhileButtonHeldDoesNotLeakReleaseToNewSurface() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance nearInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        SpatialInstance farInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(2, runtime.update(PlacementContext.empty()));
+
+        UiElement nearRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton nearButton = new UiButton("near", new Size2(20, 20));
+        nearButton.setBounds(new Bounds2(40, 40, 60, 60));
+        nearRoot.addChild(nearButton);
+        SpatialNode nearSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE))
+            .setUiRoot(nearRoot);
+        nearInstance.scene().root().addChild(nearSurface);
+
+        UiElement farRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton farButton = new UiButton("far", new Size2(20, 20));
+        farButton.setBounds(new Bounds2(40, 40, 60, 60));
+        farRoot.addChild(farButton);
+        SpatialNode farSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0), Quaternion.IDENTITY, Vec3.ONE))
+            .setUiRoot(farRoot);
+        farInstance.scene().root().addChild(farSurface);
+
+        AtomicInteger farUps = new AtomicInteger();
+        AtomicInteger farClicks = new AtomicInteger();
+        farButton.addEventListener(UiEventType.POINTER_UP, false, event -> farUps.incrementAndGet());
+        farButton.addEventListener(UiEventType.CLICK, false, event -> farClicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 3), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            nearSurface.setVisible(false);
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+        }
+
+        assertEquals(0, farUps.get());
+        assertEquals(0, farClicks.get());
+        runtime.close();
+        nearRoot.close();
+        farRoot.close();
+    }
+
+    @Test
     void removedInstancesAreDroppedFromInputRouting() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
