@@ -85,6 +85,36 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         return overUiSurface;
     }
 
+    /**
+     * Routes a scroll sample to the nearest registered UI surface.
+     *
+     * <p>The current ray is used to update hover state before the scroll event.
+     * Scroll samples do not alter the held-button state.</p>
+     *
+     * @return true when the ray intersects a registered UI surface
+     */
+    public boolean scroll(Optional<Ray3> ray, double scrollX, double scrollY) {
+        ensureOpen();
+        Objects.requireNonNull(ray, "ray");
+        if (!Double.isFinite(scrollX) || !Double.isFinite(scrollY)) {
+            throw new IllegalArgumentException("Scroll deltas must be finite");
+        }
+        if (ray.isEmpty() || (scrollX == 0.0 && scrollY == 0.0)) return false;
+
+        synchronizeInstances();
+        InstanceState nextState = nearestState(ray.get());
+        if (nextState != activeState) {
+            cancelActive();
+            activeState = nextState;
+        }
+        if (activeState == null) return false;
+
+        activeState.router.move(activeState.instance.scene(), POINTER_ID, ray.get());
+        return activeState.router.scroll(
+            activeState.instance.scene(), POINTER_ID, ray.get(), scrollX, scrollY
+        ).isPresent();
+    }
+
     /** Cancels any active pointer sequence and resets the sampled button state. */
     public void cancel() {
         ensureOpen();
