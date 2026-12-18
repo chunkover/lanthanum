@@ -26,7 +26,7 @@ import java.util.Set;
  * mixin and handed to the runtime through {@link PointerInputQueue}. Per-tick
  * movement and held-key snapshots remain as compatibility and recovery paths.</p>
  */
-final class FabricSpatialInput {
+public final class FabricSpatialInput {
     private static final int ACTION_RELEASE = 0;
     private static final int ACTION_PRESS = 1;
     private static final int MOUSE_BUTTON_LEFT = 0;
@@ -67,7 +67,7 @@ final class FabricSpatialInput {
      * This method only captures immutable input data; routing is deferred to
      * the client tick.
      */
-    static void onMouseButton(int buttonCode, int action) {
+    public static void onMouseButton(int buttonCode, int action) {
         Optional<Ray3> ray = currentRay(Minecraft.getInstance());
         if (ray.isEmpty()) return;
 
