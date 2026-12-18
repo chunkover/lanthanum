@@ -239,6 +239,10 @@ class SpatialRuntimeInputRouterTest {
                 Optional.empty(), PointerButton.NONE);
             assertEquals(1, router.processQueuedInput(queue));
 
+            // Queued movement has no authoritative button snapshot and must not lift quarantine.
+            queue.enqueueMove(0, PointerSource.MOUSE, Optional.of(ray));
+            assertEquals(1, router.processQueuedInput(queue));
+
             // A still-held physical button must not immediately recreate the cancelled press.
             router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY));
             assertEquals(1, downs.get());
