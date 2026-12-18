@@ -13,6 +13,7 @@ import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,6 +40,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private final SpatialRuntime runtime;
     private final Map<SpatialInstance, InstanceState> instances = new IdentityHashMap<>();
     private final Map<Integer, RuntimePointerState> pointers = new HashMap<>();
+    private final Set<Integer> overflowQuarantinedPointers = new HashSet<>();
     private boolean closed;
 
     public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
@@ -116,6 +118,16 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         synchronizeInstances();
         RuntimePointerState pointer = pointers.computeIfAbsent(pointerId, ignored -> new RuntimePointerState());
         requireStableSource(pointer, source);
+        if (overflowQuarantinedPointers.contains(pointerId)) {
+            if (snapshot.isEmpty()) {
+                overflowQuarantinedPointers.remove(pointerId);
+                pointer.previousButtons = Set.of();
+            } else {
+                cancelActive(pointerId, pointer);
+                pointer.previousButtons = snapshot;
+                return false;
+            }
+        }
         if (ray.isEmpty()) {
             cancelActive(pointerId, pointer);
             pointer.previousButtons = snapshot;
@@ -195,6 +207,10 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                     updateInternal(pointerId, event.source(), event.ray(), held);
                 }
                 case CANCEL -> cancel(pointerId);
+                case OVERFLOW_CANCEL -> {
+                    cancel(pointerId);
+                    overflowQuarantinedPointers.add(pointerId);
+                }
             }
         }
         return events.size();
@@ -246,6 +262,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     public boolean cancel(int pointerId) {
         ensureOpen();
         requirePointerId(pointerId);
+        overflowQuarantinedPointers.remove(pointerId);
         RuntimePointerState pointer = pointers.remove(pointerId);
         if (pointer == null) return false;
         cancelActive(pointerId, pointer);
@@ -264,6 +281,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         for (InstanceState state : instances.values()) state.close();
         instances.clear();
         pointers.clear();
+        overflowQuarantinedPointers.clear();
         closed = true;
     }
 
