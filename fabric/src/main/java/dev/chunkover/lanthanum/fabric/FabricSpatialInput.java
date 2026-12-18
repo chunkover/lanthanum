@@ -32,8 +32,6 @@ public final class FabricSpatialInput {
     private static final int MOUSE_BUTTON_LEFT = 0;
     private static final int MOUSE_BUTTON_RIGHT = 1;
     private static final int MOUSE_BUTTON_MIDDLE = 2;
-    private static final int MOUSE_BUTTON_4 = 3;
-    private static final int MOUSE_BUTTON_5 = 4;
 
     private static final SpatialRuntimeInputRouter ROUTER =
         new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
@@ -108,8 +106,6 @@ public final class FabricSpatialInput {
             case MOUSE_BUTTON_LEFT -> PointerButton.PRIMARY;
             case MOUSE_BUTTON_RIGHT -> PointerButton.SECONDARY;
             case MOUSE_BUTTON_MIDDLE -> PointerButton.MIDDLE;
-            case MOUSE_BUTTON_4 -> PointerButton.AUXILIARY_1;
-            case MOUSE_BUTTON_5 -> PointerButton.AUXILIARY_2;
             default -> PointerButton.NONE;
         };
     }
