@@ -127,6 +127,7 @@ public final class GpuRenderPass {
                                            long offsetBytes, long sizeBytes) {
         ensureRenderThread();
         GpuBufferResource resource = Objects.requireNonNull(buffer, "buffer");
+        requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.UNIFORM, "uniform");
         pass.setUniform(Objects.requireNonNull(name, "name"), resource.slice(offsetBytes, sizeBytes));
         return this;
@@ -196,6 +197,7 @@ public final class GpuRenderPass {
         ensureRenderThread();
         requireNonNegative(drawCount, "drawCount");
         GpuBufferResource resource = Objects.requireNonNull(commands, "commands");
+        requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.INDIRECT, "indirect");
         pass.drawIndexedIndirect(resource.slice(offsetBytes, sizeBytes), drawCount);
         return this;
