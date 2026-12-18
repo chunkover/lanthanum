@@ -39,6 +39,8 @@ public final class FabricSpatialInput {
 
     private static volatile boolean pointerOverUi;
     private static volatile boolean rayWasAvailable;
+    private static boolean windowFocusKnown;
+    private static boolean windowWasFocused;
 
     private FabricSpatialInput() {
     }
@@ -49,7 +51,9 @@ public final class FabricSpatialInput {
             (client, player, clickCount) -> pointerOverUi
         );
         ClientHotbarScrollEvents.ALLOW.register((inventory, currentSlot, newSlot, scrollX, scrollY) -> {
-            Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+            Minecraft client = Minecraft.getInstance();
+            if (!client.isWindowActive()) return true;
+            Optional<Ray3> ray = currentRay(client);
             return ray.isEmpty() || !ROUTER.scroll(ray, scrollX, scrollY);
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
@@ -68,7 +72,9 @@ public final class FabricSpatialInput {
      * the client tick.
      */
     public static void onMouseButton(int buttonCode, int action) {
-        Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return;
+        Optional<Ray3> ray = currentRay(client);
         if (ray.isEmpty()) return;
         rayWasAvailable = true;
 
@@ -85,6 +91,12 @@ public final class FabricSpatialInput {
     }
 
     private static void onEndClientTick(Minecraft client) {
+        if (!synchronizeWindowFocus(client)) {
+            pointerOverUi = false;
+            rayWasAvailable = false;
+            return;
+        }
+
         Optional<Ray3> ray = currentRay(client);
         if (ray.isPresent()) {
             rayWasAvailable = true;
@@ -99,6 +111,19 @@ public final class FabricSpatialInput {
         ROUTER.processQueuedInput(INPUT_QUEUE);
         // Keep polling as a recovery path for focus changes and missed native callbacks.
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
+    }
+
+    private static boolean synchronizeWindowFocus(Minecraft client) {
+        boolean focused = client.isWindowActive();
+        if (windowFocusKnown && windowWasFocused && !focused) {
+            INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
+            ROUTER.processQueuedInput(INPUT_QUEUE);
+            ROUTER.quarantine(SpatialRuntimeInputRouter.DEFAULT_POINTER_ID);
+        }
+        windowWasFocused = focused;
+        windowFocusKnown = true;
+        return focused;
     }
 
     private static PointerButton logicalButton(int button) {
@@ -119,7 +144,8 @@ public final class FabricSpatialInput {
     }
 
     private static Optional<Ray3> currentRay(Minecraft client) {
-        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
+        if (!client.isWindowActive() || client.level == null || client.player == null
+            || !client.mouseHandler.isMouseGrabbed()) {
             return Optional.empty();
         }
 
