@@ -121,5 +121,46 @@ public final class GpuSubmissionResourceTracker {
         public boolean isEmpty() {
             return resources.isEmpty();
         }
+
+        /**
+         * Returns resource IDs whose captured generation is absent from or differs
+         * from the supplied current dependency snapshot. Entries without a
+         * captured generation cannot be checked and are reported separately by
+         * {@link #unverifiedResources()}.
+         */
+        public List<RenderResourceId> staleResources(
+            GpuResourceDependencySnapshot currentDependencies
+        ) {
+            GpuResourceDependencySnapshot current = Objects.requireNonNull(
+                currentDependencies, "currentDependencies"
+            ).requireCurrent();
+            List<RenderResourceId> stale = new ArrayList<>();
+            for (GpuRenderPass.ResourceUse use : resources) {
+                OptionalLong expected = use.generation();
+                if (expected.isEmpty()) continue;
+                OptionalLong actual = current.generationOf(use.id());
+                if (actual.isEmpty() || actual.getAsLong() != expected.getAsLong()) {
+                    stale.add(use.id());
+                }
+            }
+            return List.copyOf(stale);
+        }
+
+        /** Returns IDs whose pass inventory did not capture a store-local generation. */
+        public List<RenderResourceId> unverifiedResources() {
+            List<RenderResourceId> unverified = new ArrayList<>();
+            for (GpuRenderPass.ResourceUse use : resources) {
+                if (use.generation().isEmpty()) unverified.add(use.id());
+            }
+            return List.copyOf(unverified);
+        }
+
+        /**
+         * Returns true only when every resource has a captured generation and
+         * every generation still matches the supplied current dependency snapshot.
+         */
+        public boolean isFullyCurrentAgainst(GpuResourceDependencySnapshot currentDependencies) {
+            return staleResources(currentDependencies).isEmpty() && unverifiedResources().isEmpty();
+        }
     }
 }
