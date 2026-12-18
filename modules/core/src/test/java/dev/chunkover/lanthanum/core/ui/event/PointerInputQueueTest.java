@@ -13,7 +13,7 @@ class PointerInputQueueTest {
     @Test
     void preservesPressAndReleaseThatOccurBeforeDrain() {
         PointerInputQueue queue = new PointerInputQueue();
-        Ray3 ray = new Ray3(Vec3.ZERO, new Vec3(0, 0, -1));
+        Ray3 ray = new Ray3(new Vec3(0, 0, 0), new Vec3(0, 0, -1));
 
         assertEquals(0, queue.enqueue(
             PointerInputQueue.PointerInputEvent.Type.PRESS, 4, PointerSource.MOUSE,
