@@ -47,7 +47,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
      *            ray is available (which cancels any active pointer sequence)
      * @param button the single currently held logical button, or {@link PointerButton#NONE}
      */
-    public void update(Optional<Ray3> ray, PointerButton button) {
+    public boolean update(Optional<Ray3> ray, PointerButton button) {
         ensureOpen();
         Objects.requireNonNull(ray, "ray");
         Objects.requireNonNull(button, "button");
@@ -56,7 +56,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         if (ray.isEmpty()) {
             cancelActive();
             previousButton = button;
-            return;
+            return false;
         }
 
         Ray3 currentRay = ray.get();
@@ -66,9 +66,8 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             activeState = nextState;
         }
 
-        if (activeState != null) {
-            activeState.router.move(activeState.instance.scene(), POINTER_ID, currentRay);
-        }
+        boolean overUiSurface = activeState != null
+            && activeState.router.move(activeState.instance.scene(), POINTER_ID, currentRay).isPresent();
 
         if (button != previousButton) {
             if (previousButton != PointerButton.NONE && activeState != null) {
@@ -83,6 +82,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             }
             previousButton = button;
         }
+        return overUiSurface;
     }
 
     /** Cancels any active pointer sequence and resets the sampled button state. */
