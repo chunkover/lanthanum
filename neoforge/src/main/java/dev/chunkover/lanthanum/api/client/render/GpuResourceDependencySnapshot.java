@@ -67,9 +67,34 @@ public final class GpuResourceDependencySnapshot {
         return List.copyOf(stale);
     }
 
+    /**
+     * Validates the supplied realization when its logical ID is part of this
+     * snapshot. Uncaptured IDs remain allowed for application-owned resources.
+     *
+     * @throws IllegalStateException if the captured realization is stale or the
+     *                                supplied wrapper is not that realization
+     */
+    public void requireResource(RenderResourceId id, Object resource) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(resource, "resource");
+        requireCurrent();
+        for (Dependency dependency : dependencies) {
+            if (dependency.id().equals(id)) {
+                if (!dependency.matches(resource)) {
+                    throw new IllegalStateException(
+                        "GPU resource does not match the captured realization: " + id
+                    );
+                }
+                return;
+            }
+        }
+    }
+
     private interface Dependency {
         RenderResourceId id();
         boolean isCurrent();
+        boolean matches(Object resource);
     }
 
     private record CapturedDependency<R>(
@@ -89,6 +114,11 @@ public final class GpuResourceDependencySnapshot {
         @Override
         public boolean isCurrent() {
             return reference.isCurrent(resolution);
+        }
+
+        @Override
+        public boolean matches(Object resource) {
+            return resolution.resource() == resource;
         }
     }
 
