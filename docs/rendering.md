@@ -583,6 +583,14 @@ generation conflict does not partially add that pass's inventory. A tracker
 belongs to the GPU device active at construction and cannot cross device
 replacement; create a new tracker for the replacement device.
 
+A finished snapshot can be compared with a current
+`GpuResourceDependencySnapshot` using `staleResources(...)` and
+`isFullyCurrentAgainst(...)`. This checks captured generations against the
+current realized dependencies; `unverifiedResources()` lists application-owned
+or otherwise uncaptured bindings. A snapshot is fully current only when there
+are no stale or unverified entries. This is a point-in-time validation, not a
+lease, and it does not prevent a later reconciliation.
+
 The grouping boundary is supplied by the host application. The tracker does
 not submit commands, inspect Minecraft's internal submission scheduler, create
 GPU fences, retain native resources, or establish GPU completion. Its snapshot
