@@ -15,9 +15,9 @@ import java.util.Optional;
  * thread drains them in arrival order. Unlike polling a held-button snapshot,
  * this preserves a press and release that both occur between two ticks.</p>
  *
- * <p>Movement samples are intentionally not coalesced here. A caller that
- * wants move coalescing should do so separately and must never coalesce
- * button transitions or cancellation.</p>
+ * <p>Adjacent movement samples for the same pointer/source may be coalesced
+ * through {@link #enqueueMove}. Button transitions and cancellation are never
+ * coalesced, and a movement sample never crosses a transition in FIFO order.</p>
  */
 public final class PointerInputQueue {
     private final ArrayDeque<PointerInputEvent> events = new ArrayDeque<>();
@@ -50,6 +50,30 @@ public final class PointerInputQueue {
         }
         long sequence = nextSequence++;
         events.addLast(new PointerInputEvent(sequence, type, pointerId, source, ray, button));
+        return sequence;
+    }
+
+    /**
+     * Enqueues a movement sample, replacing only an adjacent trailing MOVE for
+     * the same pointer/source. This bounds stale movement backlog without
+     * changing the relative order of any discrete transition.
+     */
+    public synchronized long enqueueMove(
+        int pointerId, PointerSource source, Optional<Ray3> ray
+    ) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(ray, "ray");
+        if (pointerId < 0) throw new IllegalArgumentException("Pointer ID must be non-negative");
+
+        long sequence = nextSequence++;
+        PointerInputEvent tail = events.peekLast();
+        if (tail != null && tail.type() == PointerInputEvent.Type.MOVE
+            && tail.pointerId() == pointerId && tail.source() == source) {
+            events.removeLast();
+        }
+        events.addLast(new PointerInputEvent(
+            sequence, PointerInputEvent.Type.MOVE, pointerId, source, ray, PointerButton.NONE
+        ));
         return sequence;
     }
 
