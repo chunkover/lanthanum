@@ -18,7 +18,7 @@ import java.util.Set;
  *
  * <p>Adjacent movement samples for the same pointer/source are coalesced.
  * If the bounded queue fills, the affected pointer's pending events are
- * replaced by an out-of-band CANCEL marker. Further events for that pointer
+ * replaced by an out-of-band OVERFLOW_CANCEL marker. Further events for that pointer
  * are rejected until the next drain. This deliberately fails closed: an
  * overflow can lose a click, but cannot leave a pressed UI interaction stuck.</p>
  */
