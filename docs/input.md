@@ -42,7 +42,7 @@ The core `FocusManager` currently provides focus ownership, depth-first traversa
 
 ## Multiple pointers
 
-The model should not assume one pointer forever. Pointer IDs and source types are included from the beginning, even if the first implementation only supports one mouse-derived pointer.
+The model does not assume one pointer forever. Core routing supports independent pointer IDs and per-pointer state now; the initial Minecraft adapters still expose only the mouse-derived pointer. Controller, tracked-device, and multi-touch source adapters remain future integrations.
 
 ## Input safety
 
