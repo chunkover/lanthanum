@@ -82,6 +82,14 @@ final class NeoForgeSpatialInput {
 
 
     @SubscribeEvent
+    static void onInteractionKeyMapping(InputEvent.InteractionKeyMappingTriggered event) {
+        if (pointerOverUi && event.isAttack()) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+        }
+    }
+
+    @SubscribeEvent
     static void onMouseScrolling(InputEvent.MouseScrollingEvent event) {
         Optional<Ray3> ray = currentRay(Minecraft.getInstance());
         if (ROUTER.scroll(ray, event.getScrollDeltaX(), event.getScrollDeltaY())) {
