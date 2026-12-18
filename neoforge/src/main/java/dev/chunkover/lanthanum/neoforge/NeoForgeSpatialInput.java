@@ -42,13 +42,17 @@ final class NeoForgeSpatialInput {
 
     private static volatile boolean pointerOverUi;
     private static volatile boolean rayWasAvailable;
+    private static boolean windowFocusKnown;
+    private static boolean windowWasFocused;
 
     private NeoForgeSpatialInput() {
     }
 
     @SubscribeEvent
     static void onMouseButton(InputEvent.MouseButton.Pre event) {
-        Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return;
+        Optional<Ray3> ray = currentRay(client);
         if (ray.isEmpty()) return;
         rayWasAvailable = true;
 
@@ -67,6 +71,12 @@ final class NeoForgeSpatialInput {
     @SubscribeEvent
     static void onClientTick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
+        if (!synchronizeWindowFocus(client)) {
+            pointerOverUi = false;
+            rayWasAvailable = false;
+            return;
+        }
+
         Optional<Ray3> ray = currentRay(client);
         if (ray.isPresent()) {
             rayWasAvailable = true;
@@ -93,10 +103,25 @@ final class NeoForgeSpatialInput {
 
     @SubscribeEvent
     static void onMouseScrolling(InputEvent.MouseScrollingEvent event) {
-        Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return;
+        Optional<Ray3> ray = currentRay(client);
         if (ROUTER.scroll(ray, event.getScrollDeltaX(), event.getScrollDeltaY())) {
             event.setCanceled(true);
         }
+    }
+
+    private static boolean synchronizeWindowFocus(Minecraft client) {
+        boolean focused = client.isWindowActive();
+        if (windowFocusKnown && windowWasFocused && !focused) {
+            INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
+            ROUTER.processQueuedInput(INPUT_QUEUE);
+            ROUTER.quarantine(SpatialRuntimeInputRouter.DEFAULT_POINTER_ID);
+        }
+        windowWasFocused = focused;
+        windowFocusKnown = true;
+        return focused;
     }
 
     private static PointerButton logicalButton(int button) {
@@ -117,7 +142,8 @@ final class NeoForgeSpatialInput {
     }
 
     private static Optional<Ray3> currentRay(Minecraft client) {
-        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
+        if (!client.isWindowActive() || client.level == null || client.player == null
+            || !client.mouseHandler.isMouseGrabbed()) {
             return Optional.empty();
         }
 
