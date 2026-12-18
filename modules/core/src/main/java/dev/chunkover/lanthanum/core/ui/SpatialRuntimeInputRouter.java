@@ -8,7 +8,6 @@ import dev.chunkover.lanthanum.core.scene.RayHit;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -158,7 +157,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         for (InstanceState state : states.values()) state.close();
         states.clear();
         activeState = null;
-        previousButton = PointerButton.NONE;
+        previousButtons = Set.of();
         closed = true;
     }
 
