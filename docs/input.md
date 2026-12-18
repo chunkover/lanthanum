@@ -36,6 +36,10 @@ The planned complete route is:
 7. update focus only according to explicit focus rules;
 8. cancel active interactions when the scene closes, target is disposed, or source disconnects.
 
+## Discrete input hand-off
+
+`PointerInputQueue` is the core hand-off primitive for platform callbacks that run outside the runtime update phase. It records immutable `MOVE`, `PRESS`, `RELEASE`, and `CANCEL` events with a monotonically increasing sequence and drains them in FIFO order. This preserves a press/release pair that occurs between two ticks. The queue is thread-safe and deliberately does not coalesce movement samples or discard button transitions. It is currently a core primitive; the Fabric and NeoForge adapters still use their existing tick-sampled held-button path, so event-driven delivery is not yet enabled end-to-end.
+
 ## Keyboard and text input
 
 The core `FocusManager` currently provides focus ownership, depth-first traversal with wrapping, focus gained/lost events, and dispatch of key events to the focused element. Text input is distinct from key presses to support platform text composition and input methods. The Minecraft adapter is responsible for integrating with the selected version's keyboard/text input lifecycle.
