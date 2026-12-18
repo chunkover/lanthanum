@@ -560,3 +560,8 @@ the logical resource ID, the store-local generation, and the current borrowed
 wrapper; `requireVersioned()` provides the throwing form. The existing
 `resolve()` and `require()` methods remain convenience APIs that return only
 the borrowed wrapper. Resolve again after reconciliation or device recreation.
+
+
+## Render-pass resource-use inventory
+
+`GpuRenderPass.referencedResourceIds()` returns the distinct logical resource IDs successfully bound through the facade, preserving first-use order. This is a pass-local inventory intended for diagnostics and for application-level submission bookkeeping. It contains IDs only: it does not retain wrappers, prevent resource replacement, pin native allocations, or establish that a GPU submission has completed. Bindings issued through `nativePass()` are intentionally invisible to the inventory. Do not use this list as a substitute for fence-backed retirement or as proof that a resource is safe to destroy.
