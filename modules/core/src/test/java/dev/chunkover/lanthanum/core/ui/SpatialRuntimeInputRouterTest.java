@@ -102,6 +102,64 @@ class SpatialRuntimeInputRouterTest {
     }
 
     @Test
+    void queuedPointersRemainIndependentAndCancellationEndsSourceOwnership() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton button = new UiButton("multi-pointer-queued", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        AtomicInteger clicks = new AtomicInteger();
+        List<UiEventType> events = new ArrayList<>();
+        button.setOnClick(clicks::incrementAndGet);
+        for (UiEventType type : List.of(
+            UiEventType.POINTER_DOWN, UiEventType.POINTER_UP, UiEventType.POINTER_CANCEL
+        )) {
+            button.addEventListener(type, false, event -> events.add(type));
+        }
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        PointerInputQueue queue = new PointerInputQueue();
+        queue.enqueue(PointerInputEvent.Type.PRESS, 21, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY);
+        queue.enqueue(PointerInputEvent.Type.PRESS, 22, PointerSource.CONTROLLER,
+            Optional.of(ray), PointerButton.SECONDARY);
+        queue.enqueue(PointerInputEvent.Type.CANCEL, 21, PointerSource.MOUSE,
+            Optional.empty(), PointerButton.NONE);
+        queue.enqueue(PointerInputEvent.Type.RELEASE, 22, PointerSource.CONTROLLER,
+            Optional.of(ray), PointerButton.SECONDARY);
+        queue.enqueue(PointerInputEvent.Type.PRESS, 21, PointerSource.PEN,
+            Optional.of(ray), PointerButton.PRIMARY);
+        queue.enqueue(PointerInputEvent.Type.RELEASE, 21, PointerSource.PEN,
+            Optional.of(ray), PointerButton.PRIMARY);
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertEquals(6, router.processQueuedInput(queue));
+            assertTrue(queue.isEmpty());
+        }
+
+        assertEquals(2, clicks.get());
+        assertEquals(List.of(
+            UiEventType.POINTER_DOWN,
+            UiEventType.POINTER_DOWN,
+            UiEventType.POINTER_CANCEL,
+            UiEventType.POINTER_UP,
+            UiEventType.POINTER_DOWN,
+            UiEventType.POINTER_UP
+        ), events);
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
     void nearerSurfaceWithoutUiOccludesInteractiveSurfaceInAnotherScene() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance interactive = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
