@@ -6,6 +6,7 @@ import dev.chunkover.lanthanum.core.ui.event.UiEvent;
 import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -14,10 +15,8 @@ import java.util.Optional;
 /**
  * Routes logical pointer samples to a retained UI tree.
  *
- * This is a core-level 2D router. A platform adapter must first convert its
- * input (for example, a world-space camera ray) into root-local UI coordinates.
- * Pointer capture routes move/up events to an explicitly captured element while
- * hover and click eligibility continue to follow actual hit testing.
+ * <p>Each pointer tracks every held button independently. Pointer capture is
+ * pointer-wide, while press, click, and drag lifecycles are button-specific.</p>
  */
 public final class UiPointerRouter implements AutoCloseable {
     private final UiHitTester hitTester;
@@ -55,7 +54,7 @@ public final class UiPointerRouter implements AutoCloseable {
         updateHover(state, target.orElse(null), data);
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
-        updateDrag(state, data, true);
+        updateDrags(state, data, true);
         return target;
     }
 
@@ -66,19 +65,15 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
-        if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
-            dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, data);
+
+        PressState previous = state.presses.remove(data.button());
+        if (previous != null) {
+            cancelPress(previous, data);
+            if (state.presses.isEmpty()) state.capturedTarget = null;
         }
-        if (state.capturedTarget != null && state.capturedTarget != state.pressedTarget
-            && !state.capturedTarget.isDisposed()) {
-            dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, data);
-        }
-        state.capturedTarget = null;
-        state.pressedTarget = target.orElse(null);
-        state.pressedButton = data.button();
-        state.pressX = data.x();
-        state.pressY = data.y();
-        state.dragging = false;
+
+        PressState current = new PressState(target.orElse(null), data.x(), data.y());
+        state.presses.put(data.button(), current);
         target.ifPresent(element -> dispatch(element, UiEventType.POINTER_DOWN, data));
         return target;
     }
@@ -90,24 +85,26 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
-        updateDrag(state, data, false);
+
+        PressState press = state.presses.get(data.button());
+        if (press != null) updateDrag(press, data, false, data.button());
 
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_UP, data);
-        if (state.dragging && state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
-            UiElement dragTarget = validCapture(state) ? state.capturedTarget : state.pressedTarget;
-            dispatch(dragTarget, UiEventType.DRAG_END, data);
+
+        if (press != null) {
+            if (press.dragging && press.target != null && !press.target.isDisposed()) {
+                UiElement dragTarget = validCapture(state) ? state.capturedTarget : press.target;
+                dispatch(dragTarget, UiEventType.DRAG_END, withButton(data, data.button()));
+            }
+            if (!press.dragging && press.target != null
+                && press.target == target.orElse(null)
+                && !press.target.isDisposed()) {
+                dispatch(press.target, UiEventType.CLICK, data);
+            }
+            state.presses.remove(data.button());
         }
-        if (!state.dragging && state.pressedTarget != null
-            && state.pressedTarget == target.orElse(null)
-            && state.pressedButton == data.button()
-            && !state.pressedTarget.isDisposed()) {
-            dispatch(state.pressedTarget, UiEventType.CLICK, data);
-        }
-        state.pressedTarget = null;
-        state.pressedButton = PointerButton.NONE;
-        state.capturedTarget = null;
-        state.dragging = false;
+        if (state.presses.isEmpty()) state.capturedTarget = null;
         return target;
     }
 
@@ -127,7 +124,7 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(target, "target");
         PointerState state = pointers.get(pointerId);
-        if (state == null || state.pressedTarget == null
+        if (state == null || state.presses.isEmpty()
             || !isDescendantOrSelf(state.root, target)
             || !target.isEffectivelyVisibleAndEnabled()) return false;
         state.capturedTarget = target;
@@ -142,18 +139,12 @@ public final class UiPointerRouter implements AutoCloseable {
         return true;
     }
 
-    /** Cancels pressed/hover state for one pointer, even if its root was disposed. */
+    /** Cancels all held buttons and hover state for one pointer. */
     public boolean cancel(int pointerId) {
         ensureOpen();
         PointerState state = pointers.remove(pointerId);
         if (state == null) return false;
-        if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
-            dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
-        }
-        if (state.capturedTarget != null && state.capturedTarget != state.pressedTarget
-            && !state.capturedTarget.isDisposed()) {
-            dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, state.lastData);
-        }
+        cancelPresses(state, state.lastData);
         if (state.hovered != null && !state.hovered.isDisposed()) {
             dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
         }
@@ -162,9 +153,7 @@ public final class UiPointerRouter implements AutoCloseable {
 
     public void cancelAll() {
         ensureOpen();
-        for (Integer pointerId : pointers.keySet().toArray(Integer[]::new)) {
-            cancel(pointerId);
-        }
+        for (Integer pointerId : pointers.keySet().toArray(Integer[]::new)) cancel(pointerId);
     }
 
     @Override
@@ -172,13 +161,7 @@ public final class UiPointerRouter implements AutoCloseable {
         if (closed) return;
         closed = true;
         for (PointerState state : pointers.values()) {
-            if (state.pressedTarget != null && !state.pressedTarget.isDisposed()) {
-                dispatch(state.pressedTarget, UiEventType.POINTER_CANCEL, state.lastData);
-            }
-            if (state.capturedTarget != null && state.capturedTarget != state.pressedTarget
-                && !state.capturedTarget.isDisposed()) {
-                dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, state.lastData);
-            }
+            cancelPresses(state, state.lastData);
             if (state.hovered != null && !state.hovered.isDisposed()) {
                 dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
             }
@@ -188,6 +171,7 @@ public final class UiPointerRouter implements AutoCloseable {
 
     private PointerState stateFor(UiElement root, int pointerId) {
         Objects.requireNonNull(root, "root");
+        if (root.isDisposed()) throw new IllegalArgumentException("Pointer root has been disposed");
         PointerState state = pointers.get(pointerId);
         if (state != null && state.root != root) {
             cancel(pointerId);
@@ -200,20 +184,62 @@ public final class UiPointerRouter implements AutoCloseable {
         return state;
     }
 
-    private void updateDrag(PointerState state, PointerEventData data, boolean emitMove) {
-        if (state.pressedTarget == null || state.pressedTarget.isDisposed()
-            || !state.pressedTarget.isEffectivelyVisibleAndEnabled()) return;
-        double dx = data.x() - state.pressX;
-        double dy = data.y() - state.pressY;
-        if (!state.dragging && dx * dx + dy * dy >= dragThreshold * dragThreshold) {
-            state.dragging = true;
-            UiElement dragTarget = validCapture(state) ? state.capturedTarget : state.pressedTarget;
-            dispatch(dragTarget, UiEventType.DRAG_START, data);
+    private void updateDrags(PointerState state, PointerEventData data, boolean emitMove) {
+        for (Map.Entry<PointerButton, PressState> entry : state.presses.entrySet()) {
+            updateDrag(entry.getValue(), data, emitMove, entry.getKey());
         }
-        if (state.dragging && emitMove) {
-            UiElement dragTarget = validCapture(state) ? state.capturedTarget : state.pressedTarget;
-            dispatch(dragTarget, UiEventType.DRAG_MOVE, data);
+    }
+
+    private void updateDrag(
+        PressState press,
+        PointerEventData data,
+        boolean emitMove,
+        PointerButton button
+    ) {
+        if (press.target == null || press.target.isDisposed()
+            || !press.target.isEffectivelyVisibleAndEnabled()) return;
+        double dx = data.x() - press.pressX;
+        double dy = data.y() - press.pressY;
+        PointerEventData buttonData = withButton(data, button);
+        if (!press.dragging && dx * dx + dy * dy >= dragThreshold * dragThreshold) {
+            press.dragging = true;
+            dispatch(capturedOr(press.target, pointers.get(data.pointerId())), UiEventType.DRAG_START, buttonData);
         }
+        if (press.dragging && emitMove) {
+            PointerState state = pointers.get(data.pointerId());
+            dispatch(capturedOr(press.target, state), UiEventType.DRAG_MOVE, buttonData);
+        }
+    }
+
+    private static UiElement capturedOr(UiElement fallback, PointerState state) {
+        return state != null && state.capturedTarget != null
+            && !state.capturedTarget.isDisposed()
+            && state.capturedTarget.isEffectivelyVisibleAndEnabled()
+            ? state.capturedTarget
+            : fallback;
+    }
+
+    private void cancelPresses(PointerState state, PointerEventData data) {
+        for (Map.Entry<PointerButton, PressState> entry : state.presses.entrySet()) {
+            cancelPress(entry.getValue(), withButton(data, entry.getKey()));
+        }
+        if (state.capturedTarget != null
+            && state.presses.values().stream().noneMatch(p -> p.target == state.capturedTarget)
+            && !state.capturedTarget.isDisposed()) {
+            dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, data);
+        }
+        state.presses.clear();
+        state.capturedTarget = null;
+    }
+
+    private void cancelPress(PressState press, PointerEventData data) {
+        if (press.target != null && !press.target.isDisposed()) {
+            dispatch(press.target, UiEventType.POINTER_CANCEL, data);
+        }
+    }
+
+    private static PointerEventData withButton(PointerEventData data, PointerButton button) {
+        return PointerEventData.button(data.pointerId(), data.x(), data.y(), button);
     }
 
     private static boolean isDescendantOrSelf(UiElement root, UiElement target) {
@@ -236,11 +262,7 @@ public final class UiPointerRouter implements AutoCloseable {
         return true;
     }
 
-    private void updateHover(
-        PointerState state,
-        UiElement next,
-        PointerEventData data
-    ) {
+    private void updateHover(PointerState state, UiElement next, PointerEventData data) {
         if (state.hovered == next) return;
         if (state.hovered != null && !state.hovered.isDisposed()) {
             dispatch(state.hovered, UiEventType.POINTER_EXIT, data);
@@ -265,17 +287,24 @@ public final class UiPointerRouter implements AutoCloseable {
 
     private static final class PointerState {
         private final UiElement root;
+        private final Map<PointerButton, PressState> presses = new EnumMap<>(PointerButton.class);
         private UiElement hovered;
-        private UiElement pressedTarget;
         private UiElement capturedTarget;
-        private double pressX;
-        private double pressY;
-        private boolean dragging;
-        private PointerButton pressedButton = PointerButton.NONE;
         private PointerEventData lastData = PointerEventData.position(0, 0, 0);
 
-        private PointerState(UiElement root) {
-            this.root = root;
+        private PointerState(UiElement root) { this.root = root; }
+    }
+
+    private static final class PressState {
+        private final UiElement target;
+        private final double pressX;
+        private final double pressY;
+        private boolean dragging;
+
+        private PressState(UiElement target, double pressX, double pressY) {
+            this.target = target;
+            this.pressX = pressX;
+            this.pressY = pressY;
         }
     }
 }
