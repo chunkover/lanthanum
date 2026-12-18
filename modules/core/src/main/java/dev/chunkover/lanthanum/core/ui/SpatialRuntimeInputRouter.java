@@ -206,7 +206,13 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                     held.remove(event.button());
                     updateInternal(pointerId, event.source(), event.ray(), held);
                 }
-                case CANCEL -> cancel(pointerId);
+                case CANCEL -> {
+                    RuntimePointerState cancelled = pointers.remove(pointerId);
+                    if (cancelled != null) cancelActive(pointerId, cancelled);
+                    // Ordinary cancellation ends the current source stream but
+                    // must not clear an overflow quarantine established earlier
+                    // in this same drained batch.
+                }
                 case OVERFLOW_CANCEL -> {
                     cancel(pointerId);
                     overflowQuarantinedPointers.add(pointerId);
