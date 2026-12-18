@@ -143,7 +143,8 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
     private static void collect(SpatialNode node, List<UiElement> roots) {
         if (!node.isVisible()) return;
-        if (node.isInteractive() && node.uiRoot().filter(root -> !root.isDisposed()).isPresent()) {
+        if (node.isInteractive() && node.surfaceGeometry().isPresent()
+            && node.uiRoot().filter(root -> !root.isDisposed()).isPresent()) {
             roots.add(node.uiRoot().orElseThrow());
         }
         for (SpatialNode child : node.children()) collect(child, roots);
