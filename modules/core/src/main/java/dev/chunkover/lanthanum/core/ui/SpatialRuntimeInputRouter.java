@@ -182,17 +182,15 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                 }
                 case PRESS -> {
                     RuntimePointerState pointer = pointers.get(pointerId);
-                    EnumSet<PointerButton> held = pointer == null
-                        ? EnumSet.noneOf(PointerButton.class)
-                        : EnumSet.copyOf(pointer.previousButtons);
+                    EnumSet<PointerButton> held = EnumSet.noneOf(PointerButton.class);
+                    if (pointer != null) held.addAll(pointer.previousButtons);
                     held.add(event.button());
                     updateInternal(pointerId, event.source(), event.ray(), held);
                 }
                 case RELEASE -> {
                     RuntimePointerState pointer = pointers.get(pointerId);
-                    EnumSet<PointerButton> held = pointer == null
-                        ? EnumSet.noneOf(PointerButton.class)
-                        : EnumSet.copyOf(pointer.previousButtons);
+                    EnumSet<PointerButton> held = EnumSet.noneOf(PointerButton.class);
+                    if (pointer != null) held.addAll(pointer.previousButtons);
                     held.remove(event.button());
                     updateInternal(pointerId, event.source(), event.ray(), held);
                 }
