@@ -36,35 +36,40 @@ final class NeoForgeSpatialInput {
     @SubscribeEvent
     static void onClientTick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
+        Optional<Ray3> ray = currentRay(client);
+        if (ray.isEmpty()) {
             pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
             return;
         }
 
-        Camera camera = client.gameRenderer.mainCamera();
-        if (camera == null || !camera.isInitialized()) {
-            pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
-            return;
-        }
-
-        var position = camera.position();
-        var forward = camera.forwardVector();
-        Ray3 ray = new Ray3(
-            new Vec3(position.x, position.y, position.z),
-            new Vec3(forward.x(), forward.y(), forward.z())
-        );
         PointerButton button = client.options.keyAttack.isDown()
             ? PointerButton.PRIMARY
             : PointerButton.NONE;
-        pointerOverUi = ROUTER.update(Optional.of(ray), button);
+        pointerOverUi = ROUTER.update(ray, button);
     }
 
     @SubscribeEvent
-    static void onInteractionKey(InputEvent.InteractionKeyMappingTriggered event) {
-        if (pointerOverUi && event.isAttack()) {
+    static void onMouseScrolling(InputEvent.MouseScrollingEvent event) {
+        Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+        if (ROUTER.scroll(ray, event.getScrollDeltaX(), event.getScrollDeltaY())) {
             event.setCanceled(true);
-            event.setSwingHand(false);
         }
+    }
+
+    private static Optional<Ray3> currentRay(Minecraft client) {
+        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
+            return Optional.empty();
+        }
+
+        Camera camera = client.gameRenderer.mainCamera();
+        if (camera == null || !camera.isInitialized()) return Optional.empty();
+
+        var position = camera.position();
+        var forward = camera.forwardVector();
+        return Optional.of(new Ray3(
+            new Vec3(position.x, position.y, position.z),
+            new Vec3(forward.x(), forward.y(), forward.z())
+        ));
     }
 
     static void shutdown() {
