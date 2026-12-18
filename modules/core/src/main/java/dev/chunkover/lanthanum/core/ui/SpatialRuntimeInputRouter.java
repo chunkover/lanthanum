@@ -144,7 +144,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private static final class InstanceState implements AutoCloseable {
         private final SpatialInstance instance;
         private final SpatialUiRouter router = new SpatialUiRouter();
-        private final Map<SpatialNode, UiElement> registered = new IdentityHashMap<>();
+        private final Map<SpatialNode, Registration> registered = new IdentityHashMap<>();
         private boolean closed;
 
         private InstanceState(SpatialInstance instance) {
@@ -153,16 +153,18 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
         private void refreshRegistrations() {
             if (closed || instance.isDisposed()) return;
-            Map<SpatialNode, UiElement> discovered = new IdentityHashMap<>();
+            Map<SpatialNode, Registration> discovered = new IdentityHashMap<>();
             collect(instance.scene().root(), discovered);
 
-            for (Map.Entry<SpatialNode, UiElement> entry : discovered.entrySet()) {
-                UiElement previous = registered.get(entry.getKey());
-                if (previous != entry.getValue()) {
+            for (Map.Entry<SpatialNode, Registration> entry : discovered.entrySet()) {
+                Registration previous = registered.get(entry.getKey());
+                Registration current = entry.getValue();
+                if (!current.equals(previous)) {
                     if (previous != null) router.unregister(entry.getKey());
-                    Bounds2 bounds = entry.getValue().bounds();
-                    router.register(entry.getKey(), entry.getValue(), bounds.width(), bounds.height());
-                    registered.put(entry.getKey(), entry.getValue());
+                    router.register(
+                        entry.getKey(), current.root(), current.logicalWidth(), current.logicalHeight()
+                    );
+                    registered.put(entry.getKey(), current);
                 }
             }
 
@@ -174,13 +176,18 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             }
         }
 
-        private static void collect(SpatialNode node, Map<SpatialNode, UiElement> output) {
+        private static void collect(SpatialNode node, Map<SpatialNode, Registration> output) {
             if (!node.isVisible()) return;
             if (node.isInteractive() && node.surfaceGeometry().isPresent()) {
-                node.uiRoot().ifPresent(root -> output.put(node, root));
+                node.uiRoot().filter(root -> !root.isDisposed()).ifPresent(root -> {
+                    Bounds2 bounds = root.bounds();
+                    output.put(node, new Registration(root, bounds.width(), bounds.height()));
+                });
             }
             for (SpatialNode child : node.children()) collect(child, output);
         }
+
+        private record Registration(UiElement root, double logicalWidth, double logicalHeight) {}
 
         @Override
         public void close() {
