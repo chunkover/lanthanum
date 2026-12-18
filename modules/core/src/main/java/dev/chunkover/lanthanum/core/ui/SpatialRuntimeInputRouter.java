@@ -251,7 +251,8 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         if (!Double.isFinite(scrollX) || !Double.isFinite(scrollY)) {
             throw new IllegalArgumentException("Scroll deltas must be finite");
         }
-        if (ray.isEmpty() || (scrollX == 0.0 && scrollY == 0.0)) return false;
+        if (ray.isEmpty() || (scrollX == 0.0 && scrollY == 0.0)
+            || overflowQuarantinedPointers.contains(pointerId)) return false;
 
         synchronizeInstances();
         RuntimePointerState pointer = pointers.computeIfAbsent(
@@ -298,10 +299,17 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         overflowQuarantinedPointers.add(pointerId);
     }
 
-    /** Cancels and forgets all active pointers. */
+    /**
+     * Cancels and forgets all active pointers and clears every quarantine.
+     *
+     * <p>This is a full input-session reset for lifecycle boundaries where the
+     * platform has already discarded the old physical input state. It must not
+     * be used for transient focus loss; use {@link #quarantine(int)} instead.</p>
+     */
     public void cancel() {
         ensureOpen();
         for (Integer pointerId : List.copyOf(pointers.keySet())) cancel(pointerId);
+        overflowQuarantinedPointers.clear();
     }
 
     @Override
