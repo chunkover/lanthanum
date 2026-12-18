@@ -7,6 +7,8 @@ import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.RayHit;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent;
 import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 
 import java.util.EnumSet;
@@ -154,6 +156,50 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         }
         pointer.previousButtons = snapshot;
         return overUiSurface;
+    }
+
+    /**
+     * Drains and applies discrete pointer transitions in their original FIFO order.
+     *
+     * <p>Run this on the runtime/UI thread. A press and release queued between
+     * two ticks are dispatched as two distinct transitions rather than being
+     * lost in a sampled held-button snapshot. Button state is shared with the
+     * regular {@link #update(Optional, Set)} path.</p>
+     *
+     * @return number of events drained and processed
+     */
+    public int processQueuedInput(PointerInputQueue queue) {
+        ensureOpen();
+        Objects.requireNonNull(queue, "queue");
+        List<PointerInputEvent> events = queue.drain();
+        for (PointerInputEvent event : events) {
+            int pointerId = event.pointerId();
+            switch (event.type()) {
+                case MOVE -> {
+                    RuntimePointerState pointer = pointers.get(pointerId);
+                    Set<PointerButton> held = pointer == null ? Set.of() : pointer.previousButtons;
+                    updateInternal(pointerId, event.source(), event.ray(), held);
+                }
+                case PRESS -> {
+                    RuntimePointerState pointer = pointers.get(pointerId);
+                    EnumSet<PointerButton> held = pointer == null
+                        ? EnumSet.noneOf(PointerButton.class)
+                        : EnumSet.copyOf(pointer.previousButtons);
+                    held.add(event.button());
+                    updateInternal(pointerId, event.source(), event.ray(), held);
+                }
+                case RELEASE -> {
+                    RuntimePointerState pointer = pointers.get(pointerId);
+                    EnumSet<PointerButton> held = pointer == null
+                        ? EnumSet.noneOf(PointerButton.class)
+                        : EnumSet.copyOf(pointer.previousButtons);
+                    held.remove(event.button());
+                    updateInternal(pointerId, event.source(), event.ray(), held);
+                }
+                case CANCEL -> cancel(pointerId);
+            }
+        }
+        return events.size();
     }
 
     /** Scrolls the default pointer. */
