@@ -5,20 +5,22 @@ import com.mojang.renderpearl.api.commands.GpuFence;
 import com.mojang.renderpearl.api.device.GpuDevice;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 /**
  * Render-thread-only retirement queue for GPU objects referenced by submitted
  * Minecraft frame commands.
  *
- * <p>Retirement requests are queued immediately, but fences are created later
- * at the frame-extraction collection boundary. This avoids calling
- * {@code createFence()} while an application render pass is still open. The
- * fence captures the current device submission; resources are released only
- * after that submission completes.</p>
+ * <p>Retirement requests are queued immediately, then sealed together at the
+ * next frame-extraction collection boundary. One fence covers every resource
+ * retired for the same device at that boundary, avoiding redundant completion
+ * markers while preserving the submission lifetime of every allocation.</p>
  */
 final class GpuResourceRetirementQueue {
-    private static final ArrayDeque<PendingRetirement> PENDING = new ArrayDeque<>();
+    private static final ArrayDeque<PendingRetirement> UNSEALED = new ArrayDeque<>();
+    private static final ArrayDeque<RetirementBatch> SEALED = new ArrayDeque<>();
 
     private GpuResourceRetirementQueue() {
     }
@@ -28,13 +30,12 @@ final class GpuResourceRetirementQueue {
         Objects.requireNonNull(ownerDevice, "ownerDevice");
         Objects.requireNonNull(resource, "resource");
 
-        GpuDevice activeDevice = RenderSystem.getDevice();
-        if (activeDevice != ownerDevice) {
+        if (RenderSystem.getDevice() != ownerDevice) {
             throw new IllegalStateException(
                 "Cannot retire a GPU resource through a different device"
             );
         }
-        PENDING.addLast(new PendingRetirement(ownerDevice, resource));
+        UNSEALED.addLast(new PendingRetirement(ownerDevice, resource));
     }
 
     static void collect() {
@@ -42,31 +43,13 @@ final class GpuResourceRetirementQueue {
         sealPendingRetirements();
         RuntimeException failure = null;
 
-        while (!PENDING.isEmpty()) {
-            PendingRetirement pending = PENDING.peekFirst();
-            ensureCurrentDevice(pending);
-            if (!pending.fence().awaitCompletion(0L)) break;
+        while (!SEALED.isEmpty()) {
+            RetirementBatch batch = SEALED.peekFirst();
+            ensureCurrentDevice(batch.device());
+            if (!batch.fence().awaitCompletion(0L)) break;
 
-            PENDING.removeFirst();
-            try {
-                pending.resource().close();
-            } catch (Exception exception) {
-                if (failure == null) {
-                    failure = new IllegalStateException("Failed to retire a GPU resource", exception);
-                } else {
-                    failure.addSuppressed(exception);
-                }
-            } finally {
-                try {
-                    pending.fence().close();
-                } catch (Exception exception) {
-                    if (failure == null) {
-                        failure = new IllegalStateException("Failed to release a GPU retirement fence", exception);
-                    } else {
-                        failure.addSuppressed(exception);
-                    }
-                }
-            }
+            SEALED.removeFirst();
+            failure = closeBatch(batch, failure, "Failed to retire GPU resources");
         }
 
         if (failure != null) throw failure;
@@ -74,70 +57,36 @@ final class GpuResourceRetirementQueue {
 
     /**
      * Performs a non-blocking final retirement pass before Minecraft destroys
-     * the GPU device. Only already-signaled fences are safe to release here.
-     *
-     * <p>Unsealed retirements are deliberately not fenced: a shutdown callback
-     * may run after the final frame submission, so a newly-created fence could
-     * target a submission that will never be submitted. Incomplete retirements
-     * are left to device teardown, which owns all remaining native allocations.</p>
+     * the GPU device. Only already-sealed batches with signaled fences are
+     * released. Unsealed resources and incomplete batches are left to device
+     * teardown; shutdown never creates fences or waits for GPU completion.
      */
     static int shutdown() {
         RenderSystem.assertOnRenderThread();
         RuntimeException failure = null;
-        int abandoned = 0;
+        int abandoned = UNSEALED.size();
 
-        while (!PENDING.isEmpty()) {
-            PendingRetirement pending = PENDING.removeFirst();
-            GpuFence fence = pending.fenceOrNull();
-            if (fence == null) {
-                abandoned++;
-                continue;
-            }
-
+        UNSEALED.clear();
+        while (!SEALED.isEmpty()) {
+            RetirementBatch batch = SEALED.removeFirst();
             try {
-                ensureCurrentDevice(pending);
-                if (!fence.awaitCompletion(0L)) {
-                    abandoned++;
+                ensureCurrentDevice(batch.device());
+                if (!batch.fence().awaitCompletion(0L)) {
+                    abandoned += batch.resources().size();
                     continue;
                 }
-
-                try {
-                    pending.resource().close();
-                } catch (Exception exception) {
-                    if (failure == null) {
-                        failure = new IllegalStateException(
-                            "Failed to release a completed GPU retirement during shutdown",
-                            exception
-                        );
-                    } else {
-                        failure.addSuppressed(exception);
-                    }
-                } finally {
-                    try {
-                        fence.close();
-                    } catch (Exception exception) {
-                        if (failure == null) {
-                            failure = new IllegalStateException(
-                                "Failed to release a completed GPU retirement fence during shutdown",
-                                exception
-                            );
-                        } else {
-                            failure.addSuppressed(exception);
-                        }
-                    }
-                }
+                failure = closeBatch(
+                    batch,
+                    failure,
+                    "Failed to release completed GPU resources during shutdown"
+                );
             } catch (RuntimeException exception) {
-                // Device teardown is now responsible for any allocation/fence
-                // whose completion cannot be established safely.
-                abandoned++;
-                if (failure == null) {
-                    failure = new IllegalStateException(
-                        "Could not safely finalize a GPU retirement during shutdown",
-                        exception
-                    );
-                } else {
-                    failure.addSuppressed(exception);
-                }
+                abandoned += batch.resources().size();
+                failure = appendFailure(
+                    failure,
+                    "Could not safely finalize GPU resources during shutdown",
+                    exception
+                );
             }
         }
 
@@ -146,9 +95,8 @@ final class GpuResourceRetirementQueue {
     }
 
     /**
-     * Drops bookkeeping for a device that has already been destroyed.
-     * Neither its fences nor its resources may be closed through the replacement
-     * device; native teardown belongs to the lost device's destruction.
+     * Drops bookkeeping for a device that has already been destroyed. Neither
+     * its fences nor its resources may be closed through the replacement device.
      */
     static int abandonAfterDeviceLoss(GpuDevice lostDevice) {
         RenderSystem.assertOnRenderThread();
@@ -160,62 +108,118 @@ final class GpuResourceRetirementQueue {
         }
 
         int abandoned = 0;
-        var iterator = PENDING.iterator();
-        while (iterator.hasNext()) {
-            PendingRetirement pending = iterator.next();
-            if (pending.device() == lostDevice) {
-                iterator.remove();
+        var unsealedIterator = UNSEALED.iterator();
+        while (unsealedIterator.hasNext()) {
+            if (unsealedIterator.next().device() == lostDevice) {
+                unsealedIterator.remove();
                 abandoned++;
+            }
+        }
+
+        var sealedIterator = SEALED.iterator();
+        while (sealedIterator.hasNext()) {
+            RetirementBatch batch = sealedIterator.next();
+            if (batch.device() == lostDevice) {
+                sealedIterator.remove();
+                abandoned += batch.resources().size();
             }
         }
         return abandoned;
     }
 
     /**
-     * Inserts completion markers only at the collection/shutdown boundary,
-     * when callers are expected to have closed any active RenderPass.
-     * RenderPearl's device returns its shared frame encoder, so the resulting
-     * fence tracks the submission containing previously recorded commands.
+     * Creates one completion marker for each contiguous group of resources
+     * owned by the same device. Fence creation occurs only at the collection
+     * boundary, after callers have closed their active RenderPass.
      */
     private static void sealPendingRetirements() {
-        for (PendingRetirement pending : PENDING) {
-            if (pending.fenceOrNull() != null) continue;
-            ensureCurrentDevice(pending);
-            pending.fence(RenderSystem.getDevice().createCommandEncoder().createFence());
+        while (!UNSEALED.isEmpty()) {
+            PendingRetirement first = UNSEALED.peekFirst();
+            GpuDevice device = first.device();
+            ensureCurrentDevice(device);
+
+            List<AutoCloseable> resources = new ArrayList<>();
+            for (PendingRetirement pending : UNSEALED) {
+                if (pending.device() != device) break;
+                resources.add(pending.resource());
+            }
+
+            // Create the fence before removing anything: if creation fails,
+            // the unsealed requests remain available for a later collection.
+            GpuFence fence = device.createCommandEncoder().createFence();
+            for (int i = 0; i < resources.size(); i++) {
+                UNSEALED.removeFirst();
+            }
+            SEALED.addLast(new RetirementBatch(device, resources, fence));
         }
     }
 
-    private static void ensureCurrentDevice(PendingRetirement pending) {
-        if (RenderSystem.getDevice() != pending.device()) {
+    private static RuntimeException closeBatch(
+        RetirementBatch batch,
+        RuntimeException failure,
+        String message
+    ) {
+        for (AutoCloseable resource : batch.resources()) {
+            try {
+                resource.close();
+            } catch (Exception exception) {
+                failure = appendFailure(failure, message, exception);
+            }
+        }
+
+        try {
+            batch.fence().close();
+        } catch (Exception exception) {
+            failure = appendFailure(failure, "Failed to release a GPU retirement fence", exception);
+        }
+        return failure;
+    }
+
+    private static RuntimeException appendFailure(
+        RuntimeException failure,
+        String message,
+        Exception exception
+    ) {
+        if (failure == null) return new IllegalStateException(message, exception);
+        failure.addSuppressed(exception);
+        return failure;
+    }
+
+    private static void ensureCurrentDevice(GpuDevice device) {
+        if (RenderSystem.getDevice() != device) {
             throw new IllegalStateException(
-                "GPU retirement queue contains a fence from a different device; "
-                    + "complete orderly drain or explicitly abandon retirements after device loss"
+                "GPU retirement queue contains resources from a different device; "
+                    + "complete orderly shutdown or explicitly abandon retirements after device loss"
             );
         }
     }
 
     static int pendingCount() {
         RenderSystem.assertOnRenderThread();
-        return PENDING.size();
+        int count = UNSEALED.size();
+        for (RetirementBatch batch : SEALED) {
+            count = Math.addExact(count, batch.resources().size());
+        }
+        return count;
     }
 
-    private static final class PendingRetirement {
-        private final GpuDevice device;
-        private final AutoCloseable resource;
-        private GpuFence fence;
-
-        private PendingRetirement(GpuDevice device, AutoCloseable resource) {
-            this.device = Objects.requireNonNull(device, "device");
-            this.resource = Objects.requireNonNull(resource, "resource");
+    private record PendingRetirement(GpuDevice device, AutoCloseable resource) {
+        private PendingRetirement {
+            Objects.requireNonNull(device, "device");
+            Objects.requireNonNull(resource, "resource");
         }
+    }
 
-        private GpuDevice device() { return device; }
-        private AutoCloseable resource() { return resource; }
-        private GpuFence fence() {
-            if (fence == null) throw new IllegalStateException("GPU retirement has not been sealed");
-            return fence;
+    private record RetirementBatch(
+        GpuDevice device,
+        List<AutoCloseable> resources,
+        GpuFence fence
+    ) {
+        private RetirementBatch {
+            Objects.requireNonNull(device, "device");
+            resources = List.copyOf(resources);
+            if (resources.isEmpty()) throw new IllegalArgumentException("A retirement batch cannot be empty");
+            Objects.requireNonNull(fence, "fence");
         }
-        private GpuFence fenceOrNull() { return fence; }
-        private void fence(GpuFence fence) { this.fence = Objects.requireNonNull(fence, "fence"); }
     }
 }
