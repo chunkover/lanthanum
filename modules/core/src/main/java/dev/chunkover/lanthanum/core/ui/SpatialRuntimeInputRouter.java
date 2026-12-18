@@ -284,6 +284,20 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         return true;
     }
 
+    /**
+     * Cancels a pointer and suppresses new presses until a complete held-button
+     * snapshot reports that every button has been released.
+     *
+     * <p>Use this when the platform temporarily loses input focus: native
+     * release callbacks may not arrive while the window is inactive.</p>
+     */
+    public void quarantine(int pointerId) {
+        ensureOpen();
+        requirePointerId(pointerId);
+        cancel(pointerId);
+        overflowQuarantinedPointers.add(pointerId);
+    }
+
     /** Cancels and forgets all active pointers. */
     public void cancel() {
         ensureOpen();
