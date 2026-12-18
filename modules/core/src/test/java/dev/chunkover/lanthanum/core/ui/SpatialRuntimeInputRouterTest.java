@@ -89,6 +89,40 @@ class SpatialRuntimeInputRouterTest {
     }
 
     @Test
+    void refreshesLogicalDimensionsWhenUiRootIsResized() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        AtomicInteger clicks = new AtomicInteger();
+        UiButton button = new UiButton("resized", new Size2(20, 20));
+        button.setBounds(new Bounds2(140, 40, 160, 60));
+        button.setOnClick(clicks::incrementAndGet);
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0.5, 0.0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+            assertEquals(0, clicks.get());
+
+            root.setBounds(new Bounds2(0, 0, 200, 100));
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+            assertEquals(1, clicks.get());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
     void removedInstancesAreDroppedFromInputRouting() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
