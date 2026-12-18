@@ -1,9 +1,9 @@
 package dev.chunkover.lanthanum.core.ui;
 
 import dev.chunkover.lanthanum.core.math.Transform3;
-import dev.chunkover.lanthanum.core.runtime.PlacementContext;
+import dev.chunkover.lanthanum.core.placement.PlacementContext;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
-import dev.chunkover.lanthanum.core.runtime.WorldPlacement;
+import dev.chunkover.lanthanum.core.placement.WorldPlacement;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import org.junit.jupiter.api.Test;
