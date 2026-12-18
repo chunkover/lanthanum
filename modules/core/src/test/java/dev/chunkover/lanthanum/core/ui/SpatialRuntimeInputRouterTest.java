@@ -32,9 +32,9 @@ class SpatialRuntimeInputRouterTest {
             .setBounds(new Bounds2(0, 0, 200, 100))
             .setHitTestEnabled(false);
         AtomicInteger clicks = new AtomicInteger();
-        UiButton button = new UiButton("activate", new Size2(20, 20))
-            .setBounds(new Bounds2(40, 15, 60, 35))
-            .setOnClick(clicks::incrementAndGet);
+        UiButton button = new UiButton("activate", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 15, 60, 35));
+        button.setOnClick(clicks::incrementAndGet);
         root.addChild(button);
         surface.setUiRoot(root);
         instance.scene().root().addChild(surface);
@@ -65,9 +65,9 @@ class SpatialRuntimeInputRouterTest {
             .setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
         AtomicInteger clicks = new AtomicInteger();
-        UiButton button = new UiButton("background", new Size2(20, 20))
-            .setBounds(new Bounds2(40, 40, 60, 60))
-            .setOnClick(clicks::incrementAndGet);
+        UiButton button = new UiButton("background", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        button.setOnClick(clicks::incrementAndGet);
         root.addChild(button);
         background.setUiRoot(root);
         interactive.scene().root().addChild(background);
