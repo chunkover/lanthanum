@@ -25,6 +25,7 @@ import java.util.Objects;
 public final class GpuRenderPass {
     private final RenderPass pass;
     private final GpuDevice device;
+    private GpuResourceDependencySnapshot dependencies;
 
     private GpuRenderPass(RenderPass pass) {
         this.pass = pass;
@@ -44,6 +45,18 @@ public final class GpuRenderPass {
     public RenderPass nativePass() {
         ensureRenderThread();
         return pass;
+    }
+
+    /**
+     * Attaches the logical resources used by this pass. The snapshot is checked
+     * immediately and again before every subsequent facade operation, including
+     * draw submission. This detects replacement between binding and drawing.
+     * It does not pin resources or protect calls made through {@link #nativePass()}.
+     */
+    public GpuRenderPass trackDependencies(GpuResourceDependencySnapshot dependencies) {
+        ensureRenderThread();
+        this.dependencies = Objects.requireNonNull(dependencies, "dependencies").requireCurrent();
+        return this;
     }
 
     public GpuRenderPass bindPipeline(GpuPipelineResource pipeline) {
@@ -206,6 +219,9 @@ public final class GpuRenderPass {
             throw new IllegalStateException(
                 "Render pass belongs to a GPU device that is no longer active"
             );
+        }
+        if (dependencies != null) {
+            dependencies.requireCurrent();
         }
     }
 }
