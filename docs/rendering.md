@@ -515,15 +515,24 @@ is retained until the next successful reconciliation.
 
 For consumers that use several resources as one unit, both loader integrations
 also expose `GpuResourceDependencySnapshot`. Build one by capturing each
-`GpuResourceReference` used by the operation, then call `isCurrent()` before
-submitting work. If a dependency was replaced or removed, `staleDependencies()`
-returns the affected logical IDs in capture order. Capturing an unrealized
-reference fails immediately, and duplicate IDs are rejected. This gives custom
-renderers a single validation point for a group of pipeline, texture, buffer,
-or material dependencies without exposing a framework-owned binding model.
-Capture and validate on the render thread. The snapshot is not a resource lease:
-it neither pins handles nor prevents reconciliation after validation, so resolve
-and use resources within the same safe render operation.
+`GpuResourceReference` used by the operation. Capturing and validation are
+render-thread-only; unrealized references fail immediately and duplicate IDs
+are rejected. `isCurrent()` provides a point-in-time query,
+`staleDependencies()` returns replaced or removed logical IDs in capture
+order, and `requireCurrent()` throws with those IDs when any dependency is stale.
+
+A `GpuRenderPass` can enforce this snapshot at its facade boundary:
+call `pass.trackDependencies(snapshot)` before binding resources. The pass
+validates immediately and again before every later facade operation, including
+draw calls. This catches a reconciliation that occurs between resource binding
+and a subsequent draw, rather than relying on a one-time check made by the
+caller. Replacing the tracked snapshot replaces the previous one. The check
+remains point-in-time and does not pin resources, prevent reconciliation, or
+make a successful check a lifetime lease. Do not reconcile concurrently with
+render commands; use the facade synchronously on the render thread. Direct calls
+through `nativePass()` bypass dependency validation, so applications using
+that escape hatch remain responsible for checking and respecting resource
+lifetimes themselves.
 
 A captured versioned resolution can be checked with
 `isCurrent(resolution)`, or refreshed conditionally with
