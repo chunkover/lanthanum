@@ -88,7 +88,7 @@ class PointerInputQueueTest {
 
         List<PointerInputQueue.PointerInputEvent> events = queue.drain();
         assertEquals(1, events.size());
-        assertEquals(PointerInputQueue.PointerInputEvent.Type.CANCEL, events.get(0).type());
+        assertEquals(PointerInputQueue.PointerInputEvent.Type.OVERFLOW_CANCEL, events.get(0).type());
         assertEquals(7, events.get(0).pointerId());
         assertTrue(queue.isEmpty());
     }
