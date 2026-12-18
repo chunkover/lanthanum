@@ -44,6 +44,10 @@ public final class PointerInputQueue {
             && button != PointerButton.NONE) {
             throw new IllegalArgumentException("Only button transitions may carry a button");
         }
+        if ((type == PointerInputEvent.Type.PRESS || type == PointerInputEvent.Type.RELEASE)
+            && ray.isEmpty()) {
+            throw new IllegalArgumentException("Button transitions require a world-space ray");
+        }
         long sequence = nextSequence++;
         events.addLast(new PointerInputEvent(sequence, type, pointerId, source, ray, button));
         return sequence;
