@@ -73,13 +73,6 @@ final class NeoForgeSpatialInput {
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
     }
 
-    @SubscribeEvent
-    static void onInteractionKeyMapping(InputEvent.InteractionKeyMappingTriggered event) {
-        if (pointerOverUi && event.isAttack()) {
-            event.setCanceled(true);
-            event.setSwingHand(false);
-        }
-    }
 
     @SubscribeEvent
     static void onMouseScrolling(InputEvent.MouseScrollingEvent event) {
