@@ -7,6 +7,9 @@
   "authors": ["Chunkover"],
   "license": "${mod_license}",
   "environment": "*",
+  "mixins": [
+    "lanthanum.fabric.mixins.json"
+  ],
   "entrypoints": {
     "main": [
       "dev.chunkover.lanthanum.fabric.LanthanumFabric"
