@@ -238,8 +238,9 @@ class SpatialRuntimeInputRouterTest {
             assertTrue(router.cancel(12));
         }
         assertEquals(List.of(
-            PointerSource.MOUSE, PointerSource.MOUSE, PointerSource.MOUSE,
-            PointerSource.CONTROLLER, PointerSource.CONTROLLER, PointerSource.CONTROLLER
+            PointerSource.MOUSE, PointerSource.CONTROLLER,
+            PointerSource.MOUSE, PointerSource.MOUSE,
+            PointerSource.CONTROLLER, PointerSource.CONTROLLER
         ), observedSources);
 
         runtime.close();
