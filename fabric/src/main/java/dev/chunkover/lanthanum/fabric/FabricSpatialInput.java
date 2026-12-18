@@ -7,6 +7,7 @@ import dev.chunkover.lanthanum.core.ui.SpatialRuntimeInputRouter;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
 import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -35,6 +36,10 @@ final class FabricSpatialInput {
         ClientPreAttackCallback.EVENT.register(
             (client, player, clickCount) -> pointerOverUi
         );
+        ClientHotbarScrollEvents.ALLOW.register((inventory, currentSlot, newSlot, scrollX, scrollY) -> {
+            Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+            return ray.isEmpty() || !ROUTER.scroll(ray, scrollX, scrollY);
+        });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             pointerOverUi = false;
             ROUTER.close();
@@ -42,26 +47,31 @@ final class FabricSpatialInput {
     }
 
     private static void onEndClientTick(Minecraft client) {
-        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
+        Optional<Ray3> ray = currentRay(client);
+        if (ray.isEmpty()) {
             pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
             return;
         }
 
-        Camera camera = client.gameRenderer.mainCamera();
-        if (camera == null || !camera.isInitialized()) {
-            pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
-            return;
-        }
-
-        var position = camera.position();
-        var forward = camera.forwardVector();
-        Ray3 ray = new Ray3(
-            new Vec3(position.x, position.y, position.z),
-            new Vec3(forward.x(), forward.y(), forward.z())
-        );
         PointerButton button = client.options.keyAttack.isDown()
             ? PointerButton.PRIMARY
             : PointerButton.NONE;
-        pointerOverUi = ROUTER.update(Optional.of(ray), button);
+        pointerOverUi = ROUTER.update(ray, button);
+    }
+
+    private static Optional<Ray3> currentRay(Minecraft client) {
+        if (client.level == null || client.player == null || !client.mouseHandler.isMouseGrabbed()) {
+            return Optional.empty();
+        }
+
+        Camera camera = client.gameRenderer.mainCamera();
+        if (camera == null || !camera.isInitialized()) return Optional.empty();
+
+        var position = camera.position();
+        var forward = camera.forwardVector();
+        return Optional.of(new Ray3(
+            new Vec3(position.x, position.y, position.z),
+            new Vec3(forward.x(), forward.y(), forward.z())
+        ));
     }
 }
