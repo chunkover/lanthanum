@@ -1,0 +1,80 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.math.Transform3;
+import dev.chunkover.lanthanum.core.runtime.PlacementContext;
+import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
+import dev.chunkover.lanthanum.core.runtime.WorldPlacement;
+import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SpatialRuntimeFocusManagerTest {
+    @Test
+    void traversesFocusAcrossSpatialUiRootsAndRoutesTextSeparately() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement firstRoot = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement secondRoot = new UiElement().setHitTestEnabled(false);
+        UiElement second = new UiElement().setFocusable(true);
+        firstRoot.addChild(first);
+        secondRoot.addChild(second);
+
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        firstSurface.setUiRoot(firstRoot);
+        secondSurface.setUiRoot(secondRoot);
+        instance.scene().root().addChild(firstSurface).addChild(secondSurface);
+
+        List<UiEventType> received = new ArrayList<>();
+        second.addEventListener(UiEventType.TEXT_INPUT, false, event -> received.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            focus.synchronize();
+            assertTrue(focus.moveFocus(true));
+            assertSame(first, focus.focused().orElseThrow());
+            assertTrue(focus.moveFocus(true));
+            assertSame(second, focus.focused().orElseThrow());
+            assertTrue(focus.dispatchTextInput("日本語"));
+            assertEquals(List.of(UiEventType.TEXT_INPUT), received);
+        }
+
+        runtime.close();
+        firstRoot.close();
+        secondRoot.close();
+    }
+
+    @Test
+    void releasesFocusWhenItsSpatialUiRootIsRemoved() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            instance.scene().root().removeChild(surface);
+            focus.synchronize();
+            assertTrue(focus.focused().isEmpty());
+        }
+
+        runtime.close();
+        root.close();
+    }
+}
