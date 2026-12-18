@@ -309,6 +309,39 @@ class SpatialRuntimeInputRouterTest {
     }
 
     @Test
+    void quarantinedPointerCannotScrollAndGlobalCancelResetsInputSession() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton button = new UiButton("session-reset", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        AtomicInteger clicks = new AtomicInteger();
+        button.setOnClick(clicks::incrementAndGet);
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.quarantine(0);
+            assertFalse(router.scroll(Optional.of(ray), 0, 1));
+
+            // A full session reset is different from transient focus quarantine.
+            router.cancel();
+            router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY));
+            router.update(Optional.of(ray), Set.of());
+        }
+
+        assertEquals(1, clicks.get());
+        runtime.close();
+        root.close();
+    }
+
+    @Test
     void nearerSurfaceWithoutUiOccludesInteractiveSurfaceInAnotherScene() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance interactive = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
