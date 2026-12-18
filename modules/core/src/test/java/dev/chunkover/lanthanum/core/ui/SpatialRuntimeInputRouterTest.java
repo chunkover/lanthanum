@@ -12,12 +12,15 @@ import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
 import dev.chunkover.lanthanum.core.ui.layout.Size2;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -206,7 +209,14 @@ class SpatialRuntimeInputRouterTest {
         UiButton button = new UiButton("shared target", new Size2(20, 20));
         button.setBounds(new Bounds2(40, 40, 60, 60));
         AtomicInteger clicks = new AtomicInteger();
+        List<PointerSource> observedSources = new ArrayList<>();
         button.setOnClick(clicks::incrementAndGet);
+        for (UiEventType type : List.of(
+            UiEventType.POINTER_DOWN, UiEventType.POINTER_UP, UiEventType.CLICK
+        )) {
+            button.addEventListener(type, false, event ->
+                observedSources.add(((PointerEventData) event.payload()).source()));
+        }
         root.addChild(button);
         surface.setUiRoot(root);
         instance.scene().root().addChild(surface);
@@ -214,14 +224,23 @@ class SpatialRuntimeInputRouterTest {
         Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
         try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
             assertTrue(router.update(11, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
-            assertTrue(router.update(12, Optional.of(ray), Set.of(PointerButton.SECONDARY)));
+            assertTrue(router.update(
+                12, PointerSource.CONTROLLER, Optional.of(ray), Set.of(PointerButton.SECONDARY)
+            ));
+            assertThrows(IllegalStateException.class, () -> router.update(
+                12, PointerSource.MOUSE, Optional.of(ray), Set.of(PointerButton.SECONDARY)
+            ));
             router.update(11, Optional.of(ray), Set.of());
             assertEquals(1, clicks.get());
-            router.update(12, Optional.of(ray), Set.of());
+            router.update(12, PointerSource.CONTROLLER, Optional.of(ray), Set.of());
             assertEquals(2, clicks.get());
             assertTrue(router.cancel(11));
             assertTrue(router.cancel(12));
         }
+        assertEquals(List.of(
+            PointerSource.MOUSE, PointerSource.MOUSE, PointerSource.MOUSE,
+            PointerSource.CONTROLLER, PointerSource.CONTROLLER, PointerSource.CONTROLLER
+        ), observedSources);
 
         runtime.close();
         root.close();
