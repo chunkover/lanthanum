@@ -21,7 +21,7 @@ import java.util.Set;
  *
  * <p>The nearest scene surface wins globally, so a nearer surface without a UI
  * root still occludes interactive surfaces behind it. Platform adapters supply
- * the current world ray and logical button state; this class owns scene/UI
+ * the current world ray and complete logical held-button set; this class owns scene/UI
  * registration and pointer routing.</p>
  *
  * <p>Call from the same client/runtime thread that mutates the runtime and UI.
@@ -160,6 +160,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         for (InstanceState state : states.values()) state.close();
         states.clear();
         activeState = null;
+        activeButtons.clear();
         previousButtons = Set.of();
         closed = true;
     }
