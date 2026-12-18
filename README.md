@@ -32,7 +32,7 @@ See [docs/](docs/README.md) for the design, architecture, API contracts, impleme
 
 ## Building the core
 
-Requirements for the full multi-loader build: JDK 25 and Gradle 9.7.1. The pure core source targets Java 21; the toolchain resolver may install that compiler when needed.
+Requirements for the full multi-loader build: JDK 25 and Gradle 9.8.0 (the version used by CI). The pure core source targets Java 21; the toolchain resolver may install that compiler when needed.
 
 ```sh
 # Core unit tests
@@ -46,5 +46,5 @@ The core module has no Minecraft or loader dependency. That is intentional: geom
 
 ## License
 
-Shandy is licensed under the [Apache License, Version 2.0](LICENSE).
+Lanthanum is licensed under the [Apache License, Version 2.0](LICENSE).
 See [NOTICE](NOTICE) for attribution notices.
