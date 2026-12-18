@@ -69,8 +69,8 @@ final class NeoForgeSpatialInput {
         Minecraft client = Minecraft.getInstance();
         Optional<Ray3> ray = currentRay(client);
         if (ray.isPresent()) {
-            INPUT_QUEUE.enqueue(Type.MOVE, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
-                PointerSource.MOUSE, ray, PointerButton.NONE);
+            INPUT_QUEUE.enqueueMove(SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray);
         } else {
             INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
