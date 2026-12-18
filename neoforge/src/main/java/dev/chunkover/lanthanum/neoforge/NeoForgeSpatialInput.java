@@ -5,6 +5,9 @@ import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.ui.SpatialRuntimeInputRouter;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
+import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent.Type;
+import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
@@ -12,6 +15,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.EnumSet;
 import java.util.Optional;
@@ -20,15 +24,16 @@ import java.util.Set;
 /**
  * NeoForge input bridge for the first-person spatial pointer.
  *
- * <p>The locked first-person camera direction is the pointer ray. The primary
- * mouse button is routed to the nearest interactive spatial UI surface and
- * vanilla attack handling is cancelled while that surface is under the
- * crosshair. Free-cursor and screen input are intentionally left to Minecraft.</p>
+ * <p>Discrete mouse transitions are captured by NeoForge's pre-processing
+ * mouse-button event and handed to the runtime through {@link PointerInputQueue}.
+ * Per-tick movement and held-key snapshots remain as compatibility and recovery
+ * paths. The locked first-person camera direction is the pointer ray.</p>
  */
 @EventBusSubscriber(modid = LanthanumCommon.MOD_ID, value = Dist.CLIENT)
 final class NeoForgeSpatialInput {
     private static final SpatialRuntimeInputRouter ROUTER =
         new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
+    private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
 
     private static volatile boolean pointerOverUi;
 
@@ -36,15 +41,44 @@ final class NeoForgeSpatialInput {
     }
 
     @SubscribeEvent
+    static void onMouseButton(InputEvent.MouseButton.Pre event) {
+        Optional<Ray3> ray = currentRay(Minecraft.getInstance());
+        if (ray.isEmpty()) return;
+
+        PointerButton button = logicalButton(event.getButton());
+        if (button == PointerButton.NONE) return;
+
+        if (event.getAction() == GLFW.GLFW_PRESS) {
+            INPUT_QUEUE.enqueue(Type.PRESS, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray, button);
+        } else if (event.getAction() == GLFW.GLFW_RELEASE) {
+            INPUT_QUEUE.enqueue(Type.RELEASE, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray, button);
+        }
+    }
+
+    @SubscribeEvent
     static void onClientTick(ClientTickEvent.Post event) {
         Minecraft client = Minecraft.getInstance();
         Optional<Ray3> ray = currentRay(client);
-        if (ray.isEmpty()) {
-            pointerOverUi = ROUTER.update(Optional.empty(), PointerButton.NONE);
-            return;
+        if (ray.isPresent()) {
+            INPUT_QUEUE.enqueue(Type.MOVE, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, ray, PointerButton.NONE);
+        } else {
+            INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+                PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         }
 
+        ROUTER.processQueuedInput(INPUT_QUEUE);
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
+    }
+
+    @SubscribeEvent
+    static void onInteractionKeyMapping(InputEvent.InteractionKeyMappingTriggered event) {
+        if (pointerOverUi && event.isAttack()) {
+            event.setCanceled(true);
+            event.setSwingHand(false);
+        }
     }
 
     @SubscribeEvent
@@ -53,6 +87,17 @@ final class NeoForgeSpatialInput {
         if (ROUTER.scroll(ray, event.getScrollDeltaX(), event.getScrollDeltaY())) {
             event.setCanceled(true);
         }
+    }
+
+    private static PointerButton logicalButton(int button) {
+        return switch (button) {
+            case GLFW.GLFW_MOUSE_BUTTON_1 -> PointerButton.PRIMARY;
+            case GLFW.GLFW_MOUSE_BUTTON_2 -> PointerButton.SECONDARY;
+            case GLFW.GLFW_MOUSE_BUTTON_3 -> PointerButton.MIDDLE;
+            case GLFW.GLFW_MOUSE_BUTTON_4 -> PointerButton.AUXILIARY_1;
+            case GLFW.GLFW_MOUSE_BUTTON_5 -> PointerButton.AUXILIARY_2;
+            default -> PointerButton.NONE;
+        };
     }
 
     private static Set<PointerButton> heldButtons(Minecraft client) {
@@ -81,6 +126,9 @@ final class NeoForgeSpatialInput {
 
     static void shutdown() {
         pointerOverUi = false;
+        INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
+            PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
+        ROUTER.processQueuedInput(INPUT_QUEUE);
         ROUTER.close();
     }
 }
