@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 
 /**
  * Point-in-time snapshot of the realized GPU resources consumed by an operation.
@@ -92,10 +93,24 @@ public final class GpuResourceDependencySnapshot {
         }
     }
 
+    /**
+     * Returns the captured store-local realization generation for an ID,
+     * or empty when the ID is not part of this snapshot.
+     */
+    public OptionalLong generationOf(RenderResourceId id) {
+        RenderSystem.assertOnRenderThread();
+        Objects.requireNonNull(id, "id");
+        for (Dependency dependency : dependencies) {
+            if (dependency.id().equals(id)) return OptionalLong.of(dependency.generation());
+        }
+        return OptionalLong.empty();
+    }
+
     private interface Dependency {
         RenderResourceId id();
         boolean isCurrent();
         boolean matches(Object resource);
+        long generation();
     }
 
     private record CapturedDependency<R>(
@@ -120,6 +135,11 @@ public final class GpuResourceDependencySnapshot {
         @Override
         public boolean matches(Object resource) {
             return resolution.resource() == resource;
+        }
+
+        @Override
+        public long generation() {
+            return resolution.generation();
         }
     }
 
