@@ -6,7 +6,10 @@ import com.mojang.renderpearl.api.device.GpuDevice;
 import com.mojang.renderpearl.api.pipeline.IndexType;
 
 import java.nio.ByteBuffer;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Non-owning, validated convenience facade over a live Minecraft RenderPearl pass.
@@ -26,6 +29,8 @@ public final class GpuRenderPass {
     private final RenderPass pass;
     private final GpuDevice device;
     private GpuResourceDependencySnapshot dependencies;
+    private final Set<dev.chunkover.lanthanum.core.render.resource.RenderResourceId> referencedResources =
+        new LinkedHashSet<>();
 
     private GpuRenderPass(RenderPass pass) {
         this.pass = pass;
@@ -65,6 +70,7 @@ public final class GpuRenderPass {
         Objects.requireNonNull(pipeline, "pipeline");
         requireTracked(pipeline.id(), pipeline);
         pass.setPipeline(pipeline.compiled(pass.activeSubpass()));
+        recordResourceUse(pipeline.id());
         return this;
     }
 
@@ -75,6 +81,7 @@ public final class GpuRenderPass {
         requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.VERTEX, "vertex");
         pass.setVertexBuffer(slot, resource.slice());
+        recordResourceUse(resource.id());
         return this;
     }
 
@@ -87,6 +94,7 @@ public final class GpuRenderPass {
             resource.nativeBuffer(),
             Objects.requireNonNull(indexType, "indexType")
         );
+        recordResourceUse(resource.id());
         return this;
     }
 
@@ -99,6 +107,7 @@ public final class GpuRenderPass {
             throw new IllegalArgumentException("Texture is not declared for sampled usage: " + texture.id());
         }
         pass.setUniform(name, texture.textureView(), texture.sampler());
+        recordResourceUse(texture.id());
         return this;
     }
 
@@ -111,6 +120,7 @@ public final class GpuRenderPass {
             throw new IllegalArgumentException("Texture is not declared as a render attachment: " + resource.id());
         }
         pass.setUniform(name, resource.textureView());
+        recordResourceUse(resource.id());
         return this;
     }
 
@@ -120,6 +130,7 @@ public final class GpuRenderPass {
         requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.UNIFORM, "uniform");
         pass.setUniform(Objects.requireNonNull(name, "name"), resource.nativeBuffer());
+        recordResourceUse(resource.id());
         return this;
     }
 
@@ -130,6 +141,7 @@ public final class GpuRenderPass {
         requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.UNIFORM, "uniform");
         pass.setUniform(Objects.requireNonNull(name, "name"), resource.slice(offsetBytes, sizeBytes));
+        recordResourceUse(resource.id());
         return this;
     }
 
@@ -189,6 +201,7 @@ public final class GpuRenderPass {
         requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.INDIRECT, "indirect");
         pass.drawIndirect(resource.slice(offsetBytes, sizeBytes), drawCount);
+        recordResourceUse(resource.id());
         return this;
     }
 
@@ -200,7 +213,23 @@ public final class GpuRenderPass {
         requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.INDIRECT, "indirect");
         pass.drawIndexedIndirect(resource.slice(offsetBytes, sizeBytes), drawCount);
+        recordResourceUse(resource.id());
         return this;
+    }
+
+    /**
+     * Returns the distinct logical resources successfully bound through this
+     * facade, in first-use order. This is diagnostic/use-set information only:
+     * it does not retain native handles, pin resources, or prove GPU completion.
+     * Calls through {@link #nativePass()} are not included.
+     */
+    public List<dev.chunkover.lanthanum.core.render.resource.RenderResourceId> referencedResourceIds() {
+        ensureRenderThread();
+        return List.copyOf(referencedResources);
+    }
+
+    private void recordResourceUse(dev.chunkover.lanthanum.core.render.resource.RenderResourceId id) {
+        referencedResources.add(id);
     }
 
     private void requireTracked(dev.chunkover.lanthanum.core.render.resource.RenderResourceId id,
