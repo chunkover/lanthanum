@@ -44,6 +44,28 @@ class PointerInputQueueTest {
     }
 
     @Test
+    void coalescesOnlyAdjacentMovesForTheSamePointerAndSource() {
+        PointerInputQueue queue = new PointerInputQueue();
+        Ray3 first = new Ray3(new Vec3(0, 0, 0), new Vec3(0, 0, -1));
+        Ray3 latest = new Ray3(new Vec3(1, 0, 0), new Vec3(0, 0, -1));
+
+        assertEquals(0, queue.enqueueMove(2, PointerSource.MOUSE, Optional.of(first)));
+        assertEquals(1, queue.enqueueMove(2, PointerSource.MOUSE, Optional.of(latest)));
+        assertEquals(1, queue.size());
+
+        queue.enqueue(PointerInputQueue.PointerInputEvent.Type.PRESS, 2, PointerSource.MOUSE,
+            Optional.of(latest), PointerButton.PRIMARY);
+        queue.enqueueMove(2, PointerSource.MOUSE, Optional.of(first));
+
+        List<PointerInputQueue.PointerInputEvent> events = queue.drain();
+        assertEquals(3, events.size());
+        assertEquals(1, events.get(0).sequence());
+        assertEquals(PointerInputQueue.PointerInputEvent.Type.PRESS, events.get(1).type());
+        assertEquals(PointerInputQueue.PointerInputEvent.Type.MOVE, events.get(2).type());
+        assertEquals(Optional.of(first), events.get(2).ray());
+    }
+
+    @Test
     void rejectsInvalidButtonPayloads() {
         PointerInputQueue queue = new PointerInputQueue();
         assertThrows(IllegalArgumentException.class, () -> queue.enqueue(
