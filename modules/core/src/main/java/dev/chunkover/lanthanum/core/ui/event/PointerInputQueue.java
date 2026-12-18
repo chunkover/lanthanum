@@ -61,7 +61,7 @@ public final class PointerInputQueue {
     ) {
         validate(type, pointerId, source, ray, button);
         if (isOverflowed(pointerId)) return REJECTED_BY_OVERFLOW;
-        registerPointer(pointerId, source, type);
+        registerPointer(pointerId, source);
         if (events.size() >= maxQueuedEvents) {
             overflow(pointerId, source);
             return REJECTED_BY_OVERFLOW;
@@ -83,7 +83,7 @@ public final class PointerInputQueue {
         Objects.requireNonNull(ray, "ray");
         if (pointerId < 0) throw new IllegalArgumentException("Pointer ID must be non-negative");
         if (isOverflowed(pointerId)) return REJECTED_BY_OVERFLOW;
-        registerPointer(pointerId, source, PointerInputEvent.Type.MOVE);
+        registerPointer(pointerId, source);
 
         long sequence = nextSequence++;
         PointerInputEvent tail = events.peekLast();
@@ -153,9 +153,7 @@ public final class PointerInputQueue {
         return overflowedPointers.contains(pointerId);
     }
 
-    private void registerPointer(
-        int pointerId, PointerSource source, PointerInputEvent.Type incomingType
-    ) {
+    private void registerPointer(int pointerId, PointerSource source) {
         PointerSource existing = pendingSources.get(pointerId);
         if (existing != null && existing != source) {
             if (lastPendingType(pointerId) != PointerInputEvent.Type.CANCEL) {
