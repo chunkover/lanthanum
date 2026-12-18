@@ -11,6 +11,8 @@ import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import dev.chunkover.lanthanum.core.ui.widget.UiButton;
 import dev.chunkover.lanthanum.core.ui.layout.Size2;
 import org.junit.jupiter.api.Test;
@@ -84,6 +86,41 @@ class SpatialRuntimeInputRouterTest {
         }
 
         assertEquals(0, clicks.get());
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void routesScrollToTheNearestInteractiveUiSurface() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiButton button = new UiButton("scroll target", new Size2(20, 20));
+        button.setBounds(new Bounds2(40, 40, 60, 60));
+        root.addChild(button);
+        AtomicInteger scrollEvents = new AtomicInteger();
+        root.addEventListener(UiEventType.SCROLL, false, event -> {
+            PointerEventData data = (PointerEventData) event.payload();
+            assertEquals(0.0, data.scrollX(), 1.0e-9);
+            assertEquals(-1.0, data.scrollY(), 1.0e-9);
+            scrollEvents.incrementAndGet();
+        });
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.scroll(Optional.of(ray), 0, -1));
+            assertFalse(router.scroll(Optional.of(ray), 0, 0));
+            assertFalse(router.scroll(Optional.empty(), 0, -1));
+        }
+
+        assertEquals(1, scrollEvents.get());
         runtime.close();
         root.close();
     }
