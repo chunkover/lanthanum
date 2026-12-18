@@ -63,6 +63,7 @@ public final class GpuRenderPass {
     public GpuRenderPass bindPipeline(GpuPipelineResource pipeline) {
         ensureRenderThread();
         Objects.requireNonNull(pipeline, "pipeline");
+        requireTracked(pipeline.id(), pipeline);
         pass.setPipeline(pipeline.compiled(pass.activeSubpass()));
         return this;
     }
@@ -71,6 +72,7 @@ public final class GpuRenderPass {
         ensureRenderThread();
         if (slot < 0) throw new IllegalArgumentException("slot must not be negative");
         GpuBufferResource resource = Objects.requireNonNull(buffer, "buffer");
+        requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.VERTEX, "vertex");
         pass.setVertexBuffer(slot, resource.slice());
         return this;
@@ -79,6 +81,7 @@ public final class GpuRenderPass {
     public GpuRenderPass bindIndexBuffer(GpuBufferResource buffer, IndexType indexType) {
         ensureRenderThread();
         GpuBufferResource resource = Objects.requireNonNull(buffer, "buffer");
+        requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.INDEX, "index");
         pass.setIndexBuffer(
             resource.nativeBuffer(),
@@ -91,6 +94,7 @@ public final class GpuRenderPass {
         ensureRenderThread();
         Objects.requireNonNull(name, "name");
         Objects.requireNonNull(texture, "texture");
+        requireTracked(texture.id(), texture);
         if (!texture.descriptor().hasUsage(dev.chunkover.lanthanum.core.render.resource.TextureUsage.SAMPLED)) {
             throw new IllegalArgumentException("Texture is not declared for sampled usage: " + texture.id());
         }
@@ -102,6 +106,7 @@ public final class GpuRenderPass {
         ensureRenderThread();
         Objects.requireNonNull(name, "name");
         GpuTextureResource resource = Objects.requireNonNull(texture, "texture");
+        requireTracked(resource.id(), resource);
         if (!resource.descriptor().hasUsage(dev.chunkover.lanthanum.core.render.resource.TextureUsage.RENDER_ATTACHMENT)) {
             throw new IllegalArgumentException("Texture is not declared as a render attachment: " + resource.id());
         }
@@ -112,6 +117,7 @@ public final class GpuRenderPass {
     public GpuRenderPass bindUniformBuffer(String name, GpuBufferResource buffer) {
         ensureRenderThread();
         GpuBufferResource resource = Objects.requireNonNull(buffer, "buffer");
+        requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.UNIFORM, "uniform");
         pass.setUniform(Objects.requireNonNull(name, "name"), resource.nativeBuffer());
         return this;
@@ -179,6 +185,7 @@ public final class GpuRenderPass {
         ensureRenderThread();
         requireNonNegative(drawCount, "drawCount");
         GpuBufferResource resource = Objects.requireNonNull(commands, "commands");
+        requireTracked(resource.id(), resource);
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.INDIRECT, "indirect");
         pass.drawIndirect(resource.slice(offsetBytes, sizeBytes), drawCount);
         return this;
@@ -192,6 +199,11 @@ public final class GpuRenderPass {
         requireUsage(resource, dev.chunkover.lanthanum.core.render.resource.BufferUsage.INDIRECT, "indirect");
         pass.drawIndexedIndirect(resource.slice(offsetBytes, sizeBytes), drawCount);
         return this;
+    }
+
+    private void requireTracked(dev.chunkover.lanthanum.core.render.resource.RenderResourceId id,
+                                Object resource) {
+        if (dependencies != null) dependencies.requireResource(id, resource);
     }
 
     private static void requireUsage(GpuBufferResource resource,
