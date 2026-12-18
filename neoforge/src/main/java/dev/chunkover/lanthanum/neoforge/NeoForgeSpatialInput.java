@@ -15,7 +15,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.EnumSet;
 import java.util.Optional;
@@ -31,6 +30,14 @@ import java.util.Set;
  */
 @EventBusSubscriber(modid = LanthanumCommon.MOD_ID, value = Dist.CLIENT)
 final class NeoForgeSpatialInput {
+    // GLFW input action/button values are part of the public callback contract.
+    private static final int ACTION_RELEASE = 0;
+    private static final int ACTION_PRESS = 1;
+    private static final int MOUSE_BUTTON_LEFT = 0;
+    private static final int MOUSE_BUTTON_RIGHT = 1;
+    private static final int MOUSE_BUTTON_MIDDLE = 2;
+    private static final int MOUSE_BUTTON_4 = 3;
+    private static final int MOUSE_BUTTON_5 = 4;
     private static final SpatialRuntimeInputRouter ROUTER =
         new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
     private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
@@ -48,10 +55,10 @@ final class NeoForgeSpatialInput {
         PointerButton button = logicalButton(event.getButton());
         if (button == PointerButton.NONE) return;
 
-        if (event.getAction() == GLFW.GLFW_PRESS) {
+        if (event.getAction() == ACTION_PRESS) {
             INPUT_QUEUE.enqueue(Type.PRESS, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, ray, button);
-        } else if (event.getAction() == GLFW.GLFW_RELEASE) {
+        } else if (event.getAction() == ACTION_RELEASE) {
             INPUT_QUEUE.enqueue(Type.RELEASE, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, ray, button);
         }
@@ -84,11 +91,11 @@ final class NeoForgeSpatialInput {
 
     private static PointerButton logicalButton(int button) {
         return switch (button) {
-            case GLFW.GLFW_MOUSE_BUTTON_1 -> PointerButton.PRIMARY;
-            case GLFW.GLFW_MOUSE_BUTTON_2 -> PointerButton.SECONDARY;
-            case GLFW.GLFW_MOUSE_BUTTON_3 -> PointerButton.MIDDLE;
-            case GLFW.GLFW_MOUSE_BUTTON_4 -> PointerButton.AUXILIARY_1;
-            case GLFW.GLFW_MOUSE_BUTTON_5 -> PointerButton.AUXILIARY_2;
+            case MOUSE_BUTTON_LEFT -> PointerButton.PRIMARY;
+            case MOUSE_BUTTON_RIGHT -> PointerButton.SECONDARY;
+            case MOUSE_BUTTON_MIDDLE -> PointerButton.MIDDLE;
+            case MOUSE_BUTTON_4 -> PointerButton.AUXILIARY_1;
+            case MOUSE_BUTTON_5 -> PointerButton.AUXILIARY_2;
             default -> PointerButton.NONE;
         };
     }
