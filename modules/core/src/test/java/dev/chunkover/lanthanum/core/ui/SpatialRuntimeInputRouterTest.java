@@ -234,6 +234,11 @@ class SpatialRuntimeInputRouterTest {
                 Optional.empty(), PointerButton.NONE);
             assertEquals(1, router.processQueuedInput(queue));
 
+            // A later ordinary CANCEL must not clear the overflow quarantine.
+            queue.enqueue(PointerInputEvent.Type.CANCEL, 0, PointerSource.MOUSE,
+                Optional.empty(), PointerButton.NONE);
+            assertEquals(1, router.processQueuedInput(queue));
+
             // A still-held physical button must not immediately recreate the cancelled press.
             router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY));
             assertEquals(1, downs.get());
