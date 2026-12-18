@@ -13,7 +13,9 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.InputEvent;
 
+import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * NeoForge input bridge for the first-person spatial pointer.
@@ -42,10 +44,7 @@ final class NeoForgeSpatialInput {
             return;
         }
 
-        PointerButton button = client.options.keyAttack.isDown()
-            ? PointerButton.PRIMARY
-            : PointerButton.NONE;
-        pointerOverUi = ROUTER.update(ray, button);
+        pointerOverUi = ROUTER.update(ray, heldButtons(client));
     }
 
     @SubscribeEvent
@@ -54,6 +53,14 @@ final class NeoForgeSpatialInput {
         if (ROUTER.scroll(ray, event.getScrollDeltaX(), event.getScrollDeltaY())) {
             event.setCanceled(true);
         }
+    }
+
+    private static Set<PointerButton> heldButtons(Minecraft client) {
+        EnumSet<PointerButton> buttons = EnumSet.noneOf(PointerButton.class);
+        if (client.options.keyAttack.isDown()) buttons.add(PointerButton.PRIMARY);
+        if (client.options.keyUse.isDown()) buttons.add(PointerButton.SECONDARY);
+        if (client.options.keyPickItem.isDown()) buttons.add(PointerButton.MIDDLE);
+        return buttons;
     }
 
     private static Optional<Ray3> currentRay(Minecraft client) {
