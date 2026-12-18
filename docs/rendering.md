@@ -524,15 +524,18 @@ order, and `requireCurrent()` throws with those IDs when any dependency is stale
 A `GpuRenderPass` can enforce this snapshot at its facade boundary:
 call `pass.trackDependencies(snapshot)` before binding resources. The pass
 validates immediately and again before every later facade operation, including
-draw calls. This catches a reconciliation that occurs between resource binding
-and a subsequent draw, rather than relying on a one-time check made by the
-caller. Replacing the tracked snapshot replaces the previous one. The check
-remains point-in-time and does not pin resources, prevent reconciliation, or
-make a successful check a lifetime lease. Do not reconcile concurrently with
-render commands; use the facade synchronously on the render thread. Direct calls
-through `nativePass()` bypass dependency validation, so applications using
-that escape hatch remain responsible for checking and respecting resource
-lifetimes themselves.
+draw calls. When a binding uses an ID present in the snapshot, the facade also
+checks that the exact captured wrapper is being bound; passing an older wrapper
+for the same logical ID is rejected even if the caller retained it. IDs not in
+the snapshot remain permitted, allowing application-owned resources such as
+standalone uniform blocks to coexist with catalog-managed resources. Include
+every catalog-managed dependency whose lifetime must be checked. Replacing the
+tracked snapshot replaces the previous one. The check remains point-in-time and
+does not pin resources, prevent reconciliation, or make a successful check a
+lifetime lease. Do not reconcile concurrently with render commands; use the
+facade synchronously on the render thread. Direct calls through `nativePass()`
+bypass dependency validation, so applications using that escape hatch remain
+responsible for checking and respecting resource lifetimes themselves.
 
 A captured versioned resolution can be checked with
 `isCurrent(resolution)`, or refreshed conditionally with
