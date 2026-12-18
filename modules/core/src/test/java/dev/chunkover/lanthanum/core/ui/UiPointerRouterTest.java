@@ -3,6 +3,7 @@ package dev.chunkover.lanthanum.core.ui;
 import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import org.junit.jupiter.api.Test;
 
@@ -202,19 +203,27 @@ class UiPointerRouterTest {
         UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
         root.addChild(target);
         List<UiEventType> events = new ArrayList<>();
+        List<PointerSource> sources = new ArrayList<>();
         for (UiEventType type : List.of(
             UiEventType.DRAG_START, UiEventType.DRAG_MOVE,
             UiEventType.DRAG_END, UiEventType.CLICK
         )) {
-            target.addEventListener(type, false, event -> events.add(event.type()));
+            target.addEventListener(type, false, event -> {
+                events.add(event.type());
+                sources.add(((PointerEventData) event.payload()).source());
+            });
         }
 
         try (UiPointerRouter router = new UiPointerRouter()) {
-            router.press(root, PointerEventData.button(4, 10, 10, PointerButton.PRIMARY));
-            router.move(root, PointerEventData.position(4, 12, 10));
-            router.move(root, PointerEventData.position(4, 15, 10));
-            router.move(root, PointerEventData.position(4, 16, 10));
-            router.release(root, PointerEventData.button(4, 16, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(
+                4, PointerSource.CONTROLLER, 10, 10, PointerButton.PRIMARY
+            ));
+            router.move(root, PointerEventData.position(4, PointerSource.CONTROLLER, 12, 10));
+            router.move(root, PointerEventData.position(4, PointerSource.CONTROLLER, 15, 10));
+            router.move(root, PointerEventData.position(4, PointerSource.CONTROLLER, 16, 10));
+            router.release(root, PointerEventData.button(
+                4, PointerSource.CONTROLLER, 16, 10, PointerButton.PRIMARY
+            ));
         }
 
         assertEquals(List.of(
@@ -223,6 +232,10 @@ class UiPointerRouterTest {
             UiEventType.DRAG_MOVE,
             UiEventType.DRAG_END
         ), events);
+        assertEquals(List.of(
+            PointerSource.CONTROLLER, PointerSource.CONTROLLER,
+            PointerSource.CONTROLLER, PointerSource.CONTROLLER
+        ), sources);
         root.close();
     }
 
