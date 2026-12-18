@@ -7,6 +7,7 @@ import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.RayHit;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -44,18 +45,34 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
     /** Compatibility overload for a single pointer and one logical button. */
     public boolean update(Optional<Ray3> ray, PointerButton button) {
-        return update(DEFAULT_POINTER_ID, ray, button);
+        return update(DEFAULT_POINTER_ID, PointerSource.MOUSE, ray, button);
     }
 
     /** Compatibility overload for a single pointer and one logical button. */
     public boolean update(int pointerId, Optional<Ray3> ray, PointerButton button) {
+        return update(pointerId, PointerSource.MOUSE, ray, button);
+    }
+
+    public boolean update(
+        int pointerId, PointerSource source, Optional<Ray3> ray, PointerButton button
+    ) {
         Objects.requireNonNull(button, "button");
-        return update(pointerId, ray, button == PointerButton.NONE ? Set.of() : Set.of(button));
+        return update(
+            pointerId, source, ray,
+            button == PointerButton.NONE ? Set.of() : Set.of(button)
+        );
     }
 
     /** Updates the default pointer using its complete set of held logical buttons. */
     public boolean update(Optional<Ray3> ray, Set<PointerButton> buttons) {
-        return update(DEFAULT_POINTER_ID, ray, buttons);
+        return update(DEFAULT_POINTER_ID, PointerSource.MOUSE, ray, buttons);
+    }
+
+    /** Updates a pointer while retaining its explicit source category. */
+    public boolean update(
+        int pointerId, PointerSource source, Optional<Ray3> ray, Set<PointerButton> buttons
+    ) {
+        return updateInternal(pointerId, source, ray, buttons);
     }
 
     /**
@@ -72,7 +89,14 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
      * @return true when the nearest surface under this pointer is a registered UI surface
      */
     public boolean update(int pointerId, Optional<Ray3> ray, Set<PointerButton> buttons) {
+        return updateInternal(pointerId, PointerSource.MOUSE, ray, buttons);
+    }
+
+    private boolean updateInternal(
+        int pointerId, PointerSource source, Optional<Ray3> ray, Set<PointerButton> buttons
+    ) {
         ensureOpen();
+        Objects.requireNonNull(source, "source");
         requirePointerId(pointerId);
         Objects.requireNonNull(ray, "ray");
         Objects.requireNonNull(buttons, "buttons");
@@ -89,6 +113,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
         synchronizeInstances();
         RuntimePointerState pointer = pointers.computeIfAbsent(pointerId, ignored -> new RuntimePointerState());
+        requireStableSource(pointer, source);
         if (ray.isEmpty()) {
             cancelActive(pointerId, pointer);
             pointer.previousButtons = snapshot;
@@ -104,7 +129,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
         boolean overUiSurface = pointer.activeState != null
             && pointer.activeState.router.move(
-                pointer.activeState.instance.scene(), pointerId, currentRay
+                pointer.activeState.instance.scene(), pointerId, currentRay, source
             ).isPresent();
 
         if (pointer.activeState != null) {
@@ -133,14 +158,21 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
     /** Scrolls the default pointer. */
     public boolean scroll(Optional<Ray3> ray, double scrollX, double scrollY) {
-        return scroll(DEFAULT_POINTER_ID, ray, scrollX, scrollY);
+        return scroll(DEFAULT_POINTER_ID, PointerSource.MOUSE, ray, scrollX, scrollY);
     }
 
     /** Routes one pointer's scroll sample to its nearest registered UI surface. */
     public boolean scroll(int pointerId, Optional<Ray3> ray, double scrollX, double scrollY) {
+        return scroll(pointerId, PointerSource.MOUSE, ray, scrollX, scrollY);
+    }
+
+    public boolean scroll(
+        int pointerId, PointerSource source, Optional<Ray3> ray, double scrollX, double scrollY
+    ) {
         ensureOpen();
         requirePointerId(pointerId);
         Objects.requireNonNull(ray, "ray");
+        Objects.requireNonNull(source, "source");
         if (!Double.isFinite(scrollX) || !Double.isFinite(scrollY)) {
             throw new IllegalArgumentException("Scroll deltas must be finite");
         }
@@ -150,6 +182,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         RuntimePointerState pointer = pointers.computeIfAbsent(
             pointerId, ignored -> new RuntimePointerState()
         );
+        requireStableSource(pointer, source);
         InstanceState nextState = nearestState(ray.get());
         if (nextState != pointer.activeState) {
             cancelActive(pointerId, pointer);
@@ -157,9 +190,11 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         }
         if (pointer.activeState == null) return false;
 
-        pointer.activeState.router.move(pointer.activeState.instance.scene(), pointerId, ray.get());
+        pointer.activeState.router.move(
+            pointer.activeState.instance.scene(), pointerId, ray.get(), source
+        );
         return pointer.activeState.router.scroll(
-            pointer.activeState.instance.scene(), pointerId, ray.get(), scrollX, scrollY
+            pointer.activeState.instance.scene(), pointerId, ray.get(), scrollX, scrollY, source
         ).isPresent();
     }
 
@@ -225,6 +260,16 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         return nearest;
     }
 
+    private static void requireStableSource(RuntimePointerState pointer, PointerSource source) {
+        if (pointer.source == null) {
+            pointer.source = source;
+        } else if (pointer.source != source) {
+            throw new IllegalStateException(
+                "Pointer source cannot change while its pointer ID is active; cancel it first"
+            );
+        }
+    }
+
     private static void cancelActive(int pointerId, RuntimePointerState pointer) {
         if (pointer.activeState != null) {
             pointer.activeState.router.cancel(pointerId);
@@ -243,6 +288,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
     private static final class RuntimePointerState {
         private InstanceState activeState;
+        private PointerSource source;
         private Set<PointerButton> previousButtons = Set.of();
         private final EnumSet<PointerButton> activeButtons = EnumSet.noneOf(PointerButton.class);
     }
