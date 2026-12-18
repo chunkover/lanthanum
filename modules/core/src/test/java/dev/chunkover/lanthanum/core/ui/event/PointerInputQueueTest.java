@@ -66,6 +66,44 @@ class PointerInputQueueTest {
     }
 
     @Test
+    void failsClosedWithOneCancellationWhenDiscreteQueueOverflows() {
+        PointerInputQueue queue = new PointerInputQueue(2, 2);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 0), new Vec3(0, 0, -1));
+
+        assertEquals(0, queue.enqueue(
+            PointerInputQueue.PointerInputEvent.Type.PRESS, 7, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY
+        ));
+        assertEquals(1, queue.enqueue(
+            PointerInputQueue.PointerInputEvent.Type.RELEASE, 7, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.PRIMARY
+        ));
+        assertEquals(PointerInputQueue.REJECTED_BY_OVERFLOW, queue.enqueue(
+            PointerInputQueue.PointerInputEvent.Type.PRESS, 7, PointerSource.MOUSE,
+            Optional.of(ray), PointerButton.SECONDARY
+        ));
+        assertEquals(PointerInputQueue.REJECTED_BY_OVERFLOW, queue.enqueueMove(
+            7, PointerSource.MOUSE, Optional.of(ray)
+        ));
+
+        List<PointerInputQueue.PointerInputEvent> events = queue.drain();
+        assertEquals(1, events.size());
+        assertEquals(PointerInputQueue.PointerInputEvent.Type.CANCEL, events.get(0).type());
+        assertEquals(7, events.get(0).pointerId());
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    void boundsPendingPointerStreams() {
+        PointerInputQueue queue = new PointerInputQueue(8, 1);
+        queue.enqueueMove(1, PointerSource.MOUSE, Optional.empty());
+
+        assertThrows(IllegalStateException.class, () ->
+            queue.enqueueMove(2, PointerSource.MOUSE, Optional.empty())
+        );
+    }
+
+    @Test
     void rejectsInvalidButtonPayloads() {
         PointerInputQueue queue = new PointerInputQueue();
         assertThrows(IllegalArgumentException.class, () -> queue.enqueue(
