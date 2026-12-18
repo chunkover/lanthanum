@@ -513,6 +513,18 @@ cross-store reconciliation are treated as unavailable by the material
 store's `find()` and logical references, even if their internal cache entry
 is retained until the next successful reconciliation.
 
+For consumers that use several resources as one unit, both loader integrations
+also expose `GpuResourceDependencySnapshot`. Build one by capturing each
+`GpuResourceReference` used by the operation, then call `isCurrent()` before
+submitting work. If a dependency was replaced or removed, `staleDependencies()`
+returns the affected logical IDs in capture order. Capturing an unrealized
+reference fails immediately, and duplicate IDs are rejected. This gives custom
+renderers a single validation point for a group of pipeline, texture, buffer,
+or material dependencies without exposing a framework-owned binding model.
+Capture and validate on the render thread. The snapshot is not a resource lease:
+it neither pins handles nor prevents reconciliation after validation, so resolve
+and use resources within the same safe render operation.
+
 A captured versioned resolution can be checked with
 `isCurrent(resolution)`, or refreshed conditionally with
 `resolveIfCurrent(resolution)`. These methods compare the logical ID, store-local

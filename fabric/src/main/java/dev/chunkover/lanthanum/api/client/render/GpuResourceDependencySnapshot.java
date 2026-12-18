@@ -1,0 +1,103 @@
+package dev.chunkover.lanthanum.api.client.render;
+
+import dev.chunkover.lanthanum.core.render.resource.RenderResourceId;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Point-in-time snapshot of the realized GPU resources consumed by an operation.
+ *
+ * <p>The snapshot retains logical references and realization identities, not
+ * ownership of GPU resources. It can detect replacement before a consumer
+ * submits work, but it does not pin resources or prevent later reconciliation.</p>
+ */
+public final class GpuResourceDependencySnapshot {
+    private final List<Dependency> dependencies;
+
+    private GpuResourceDependencySnapshot(List<Dependency> dependencies) {
+        this.dependencies = List.copyOf(dependencies);
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** Number of distinct logical resources captured by this snapshot. */
+    public int size() {
+        return dependencies.size();
+    }
+
+    /** Returns true only while every captured realization is still current. */
+    public boolean isCurrent() {
+        return staleDependencies().isEmpty();
+    }
+
+    /**
+     * Returns IDs whose captured realization is no longer current, preserving
+     * capture order. An empty list means the snapshot passed this point-in-time
+     * validation; it is not a lock or a lifetime guarantee.
+     */
+    public List<RenderResourceId> staleDependencies() {
+        List<RenderResourceId> stale = new ArrayList<>();
+        for (Dependency dependency : dependencies) {
+            if (!dependency.isCurrent()) stale.add(dependency.id());
+        }
+        return List.copyOf(stale);
+    }
+
+    private interface Dependency {
+        RenderResourceId id();
+        boolean isCurrent();
+    }
+
+    private record CapturedDependency<R>(
+        GpuResourceReference<R> reference,
+        GpuResourceReference.Resolution<R> resolution
+    ) implements Dependency {
+        private CapturedDependency {
+            Objects.requireNonNull(reference, "reference");
+            Objects.requireNonNull(resolution, "resolution");
+        }
+
+        @Override
+        public RenderResourceId id() {
+            return resolution.id();
+        }
+
+        @Override
+        public boolean isCurrent() {
+            return reference.isCurrent(resolution);
+        }
+    }
+
+    /** Builder that captures currently realized dependencies in insertion order. */
+    public static final class Builder {
+        private final Map<RenderResourceId, Dependency> dependencies = new LinkedHashMap<>();
+
+        private Builder() {}
+
+        /**
+         * Captures the reference's current realization.
+         *
+         * @throws IllegalStateException if the resource is not currently realized
+         * @throws IllegalArgumentException if this ID was already captured
+         */
+        public <R> Builder capture(GpuResourceReference<R> reference) {
+            Objects.requireNonNull(reference, "reference");
+            GpuResourceReference.Resolution<R> resolution = reference.requireVersioned();
+            Dependency dependency = new CapturedDependency<>(reference, resolution);
+            if (dependencies.putIfAbsent(resolution.id(), dependency) != null) {
+                throw new IllegalArgumentException("GPU resource was captured more than once: " + resolution.id());
+            }
+            return this;
+        }
+
+        public GpuResourceDependencySnapshot build() {
+            return new GpuResourceDependencySnapshot(new ArrayList<>(dependencies.values()));
+        }
+    }
+}
