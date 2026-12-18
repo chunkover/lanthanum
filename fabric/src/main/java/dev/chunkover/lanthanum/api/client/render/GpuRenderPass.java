@@ -9,6 +9,7 @@ import java.nio.ByteBuffer;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /**
@@ -29,8 +30,7 @@ public final class GpuRenderPass {
     private final RenderPass pass;
     private final GpuDevice device;
     private GpuResourceDependencySnapshot dependencies;
-    private final Set<dev.chunkover.lanthanum.core.render.resource.RenderResourceId> referencedResources =
-        new LinkedHashSet<>();
+    private final Set<ResourceUse> referencedResources = new LinkedHashSet<>();
 
     private GpuRenderPass(RenderPass pass) {
         this.pass = pass;
@@ -225,11 +225,36 @@ public final class GpuRenderPass {
      */
     public List<dev.chunkover.lanthanum.core.render.resource.RenderResourceId> referencedResourceIds() {
         ensureRenderThread();
+        return referencedResources.stream().map(ResourceUse::id).distinct().toList();
+    }
+
+    /**
+     * Returns distinct successful facade bindings with their captured
+     * store-local generation when the resource was included in the tracked
+     * dependency snapshot. Empty generations denote uncaptured/application-owned
+     * resources; this remains inventory data, not a lifetime lease.
+     */
+    public List<ResourceUse> referencedResources() {
+        ensureRenderThread();
         return List.copyOf(referencedResources);
     }
 
     private void recordResourceUse(dev.chunkover.lanthanum.core.render.resource.RenderResourceId id) {
-        referencedResources.add(id);
+        OptionalLong generation = dependencies == null
+            ? OptionalLong.empty()
+            : dependencies.generationOf(id);
+        referencedResources.add(new ResourceUse(id, generation));
+    }
+
+    /** Logical resource identity observed by a successful facade binding. */
+    public record ResourceUse(
+        dev.chunkover.lanthanum.core.render.resource.RenderResourceId id,
+        OptionalLong generation
+    ) {
+        public ResourceUse {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(generation, "generation");
+        }
     }
 
     private void requireTracked(dev.chunkover.lanthanum.core.render.resource.RenderResourceId id,
