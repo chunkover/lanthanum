@@ -69,7 +69,12 @@ public final class UiPointerRouter implements AutoCloseable {
         PressState previous = state.presses.remove(data.button());
         if (previous != null) {
             cancelPress(previous, data);
-            if (state.presses.isEmpty()) state.capturedTarget = null;
+            if (state.presses.isEmpty() && state.capturedTarget != null) {
+                if (state.capturedTarget != previous.target && !state.capturedTarget.isDisposed()) {
+                    dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, data);
+                }
+                state.capturedTarget = null;
+            }
         }
 
         PressState current = new PressState(target.orElse(null), data.x(), data.y());
@@ -124,7 +129,7 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(target, "target");
         PointerState state = pointers.get(pointerId);
-        if (state == null || state.presses.isEmpty()
+        if (state == null || state.presses.values().stream().noneMatch(press -> press.target != null)
             || !isDescendantOrSelf(state.root, target)
             || !target.isEffectivelyVisibleAndEnabled()) return false;
         state.capturedTarget = target;
@@ -185,7 +190,7 @@ public final class UiPointerRouter implements AutoCloseable {
     }
 
     private void updateDrags(PointerState state, PointerEventData data, boolean emitMove) {
-        for (Map.Entry<PointerButton, PressState> entry : state.presses.entrySet()) {
+        for (Map.Entry<PointerButton, PressState> entry : java.util.List.copyOf(state.presses.entrySet())) {
             updateDrag(entry.getValue(), data, emitMove, entry.getKey());
         }
     }
@@ -220,7 +225,7 @@ public final class UiPointerRouter implements AutoCloseable {
     }
 
     private void cancelPresses(PointerState state, PointerEventData data) {
-        for (Map.Entry<PointerButton, PressState> entry : state.presses.entrySet()) {
+        for (Map.Entry<PointerButton, PressState> entry : java.util.List.copyOf(state.presses.entrySet())) {
             cancelPress(entry.getValue(), withButton(data, entry.getKey()));
         }
         if (state.capturedTarget != null
