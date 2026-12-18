@@ -49,10 +49,10 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 - [x] Thread-safe resource descriptor catalog with duplicate-safe registration, stable snapshots, and closeable registrations.
 - [x] Typed image resource references and normalized texture subregion extraction.
 - [x] Loader-local texture lookup through Minecraft's `TextureManager`, reusing its reload and GPU-retirement lifecycle.
-- [ ] Lanthanum-owned texture allocation, custom upload, synchronization, and retirement lifecycle.
+- [x] Lanthanum-owned texture allocation, retained upload replay, synchronization boundaries, and fence-backed retirement lifecycle.
 - [ ] Built-in `ImageCommand` sampling renderer.
 - [ ] Render-target resource lifecycle.
-- [ ] Custom shader/material and pipeline registration.
+- [x] Custom shader/material and pipeline resource declarations, realization stores, and native pipeline construction.
 - [ ] Clipping, depth, stencil, blend, and compositing controls.
 - [ ] Native 3D/custom render-pass submission for spatial content.
 - [x] Custom UI vertex UV and optional per-vertex RGBA attributes.
@@ -81,7 +81,7 @@ This roadmap is ordered by dependency and risk. It is not a promise of release d
 
 - [ ] Stable scene creation and attachment API.
 - [x] Initial Fabric custom UI command renderer SPI for third-party immutable command types.
-- [ ] Cross-loader custom renderer SPI and material/shader resource registration, with matching public names but loader-local native implementations.
+- [ ] Complete cross-loader custom renderer dispatch and material/shader resource registration, with matching public names but loader-local native implementations.
 - [ ] Verify that no built-in primitive catalog limits what third-party mods can render.
 - [ ] Surface/material capabilities and fallbacks.
 - [ ] API documentation and example mod.
