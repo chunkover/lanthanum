@@ -6,5 +6,6 @@ public final class LanthanumFabricClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         FabricLevelRenderHooks.initialize();
+        FabricSpatialInput.initialize();
     }
 }
