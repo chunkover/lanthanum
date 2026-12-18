@@ -2,7 +2,7 @@
 
 ## Input abstraction
 
-The core input abstraction is a pointer ray in world space plus source metadata. Sources may include mouse-derived camera rays, controller rays, or other platform-provided pointers. The framework does not assume that every Minecraft platform exposes touch or VR input.
+The core input abstraction is a pointer ray in world space plus `PointerSource` metadata. The source categories are `MOUSE`, `TOUCH`, `PEN`, `CONTROLLER`, `TRACKED_DEVICE`, `SYNTHETIC`, and `OTHER`. Each active pointer ID identifies one source stream and must remain associated with the same source until cancelled; IDs are unique across active streams. The framework does not assume that every Minecraft platform exposes touch or VR input.
 
 ## Surface hit testing
 
