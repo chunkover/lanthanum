@@ -1,0 +1,106 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.math.Quaternion;
+import dev.chunkover.lanthanum.core.math.Ray3;
+import dev.chunkover.lanthanum.core.math.Transform3;
+import dev.chunkover.lanthanum.core.math.Vec3;
+import dev.chunkover.lanthanum.core.placement.PlacementContext;
+import dev.chunkover.lanthanum.core.placement.WorldPlacement;
+import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
+import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
+import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.widget.UiButton;
+import dev.chunkover.lanthanum.core.ui.layout.Size2;
+import org.junit.jupiter.api.Test;
+
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SpatialRuntimeInputRouterTest {
+    @Test
+    void routesPointerAcrossRuntimeAndSynthesizesButtonClick() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 200, 100))
+            .setHitTestEnabled(false);
+        AtomicInteger clicks = new AtomicInteger();
+        UiButton button = new UiButton("activate", new Size2(20, 20))
+            .setBounds(new Bounds2(40, 15, 60, 35))
+            .setOnClick(clicks::incrementAndGet);
+        root.addChild(button);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(-0.5, 0.5, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+            assertEquals(1, clicks.get());
+            router.update(Optional.empty(), PointerButton.NONE);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void nearerSurfaceWithoutUiOccludesInteractiveSurfaceInAnotherScene() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance interactive = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        SpatialInstance occluder = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(2, runtime.update(PlacementContext.empty()));
+
+        SpatialNode background = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0), Quaternion.IDENTITY, Vec3.ONE));
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        AtomicInteger clicks = new AtomicInteger();
+        UiButton button = new UiButton("background", new Size2(20, 20))
+            .setBounds(new Bounds2(40, 40, 60, 60))
+            .setOnClick(clicks::incrementAndGet);
+        root.addChild(button);
+        background.setUiRoot(root);
+        interactive.scene().root().addChild(background);
+
+        SpatialNode front = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE));
+        occluder.scene().root().addChild(front);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 3), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+        }
+
+        assertEquals(0, clicks.get());
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void removedInstancesAreDroppedFromInputRouting() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.update(Optional.of(new Ray3(Vec3.ZERO, new Vec3(0, 0, -1))), PointerButton.NONE);
+            assertTrue(runtime.removeInstance(instance));
+            assertDoesNotThrow(() ->
+                router.update(Optional.empty(), PointerButton.NONE)
+            );
+        }
+        runtime.close();
+    }
+}
