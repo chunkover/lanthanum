@@ -40,6 +40,7 @@ public final class FabricSpatialInput {
     private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
 
     private static volatile boolean pointerOverUi;
+    private static volatile boolean rayWasAvailable;
 
     private FabricSpatialInput() {
     }
@@ -55,6 +56,7 @@ public final class FabricSpatialInput {
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             pointerOverUi = false;
+            rayWasAvailable = false;
             INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
             ROUTER.processQueuedInput(INPUT_QUEUE);
@@ -70,6 +72,7 @@ public final class FabricSpatialInput {
     public static void onMouseButton(int buttonCode, int action) {
         Optional<Ray3> ray = currentRay(Minecraft.getInstance());
         if (ray.isEmpty()) return;
+        rayWasAvailable = true;
 
         PointerButton button = logicalButton(buttonCode);
         if (button == PointerButton.NONE) return;
@@ -86,9 +89,11 @@ public final class FabricSpatialInput {
     private static void onEndClientTick(Minecraft client) {
         Optional<Ray3> ray = currentRay(client);
         if (ray.isPresent()) {
+            rayWasAvailable = true;
             INPUT_QUEUE.enqueueMove(SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, ray);
-        } else {
+        } else if (rayWasAvailable) {
+            rayWasAvailable = false;
             INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         }
