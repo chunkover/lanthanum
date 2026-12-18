@@ -61,7 +61,7 @@ public final class PointerInputQueue {
     ) {
         validate(type, pointerId, source, ray, button);
         if (isOverflowed(pointerId)) return REJECTED_BY_OVERFLOW;
-        registerPointer(pointerId, source);
+        registerPointer(pointerId, source, type);
         if (events.size() >= maxQueuedEvents) {
             overflow(pointerId, source);
             return REJECTED_BY_OVERFLOW;
@@ -83,7 +83,7 @@ public final class PointerInputQueue {
         Objects.requireNonNull(ray, "ray");
         if (pointerId < 0) throw new IllegalArgumentException("Pointer ID must be non-negative");
         if (isOverflowed(pointerId)) return REJECTED_BY_OVERFLOW;
-        registerPointer(pointerId, source);
+        registerPointer(pointerId, source, PointerInputEvent.Type.MOVE);
 
         long sequence = nextSequence++;
         PointerInputEvent tail = events.peekLast();
@@ -153,10 +153,18 @@ public final class PointerInputQueue {
         return overflowedPointers.contains(pointerId);
     }
 
-    private void registerPointer(int pointerId, PointerSource source) {
+    private void registerPointer(
+        int pointerId, PointerSource source, PointerInputEvent.Type incomingType
+    ) {
         PointerSource existing = pendingSources.get(pointerId);
         if (existing != null && existing != source) {
-            throw new IllegalStateException("Pointer source changed before queued input was drained");
+            if (lastPendingType(pointerId) != PointerInputEvent.Type.CANCEL) {
+                throw new IllegalStateException("Pointer source changed before its queued stream was cancelled");
+            }
+            // A queued CANCEL is an explicit stream boundary. Events before it
+            // retain their original source; events after it may start a new one.
+            pendingSources.put(pointerId, source);
+            return;
         }
         if (existing == null) {
             if (pendingSources.size() >= maxPendingPointers) {
@@ -164,6 +172,16 @@ public final class PointerInputQueue {
             }
             pendingSources.put(pointerId, source);
         }
+    }
+
+    private PointerInputEvent.Type lastPendingType(int pointerId) {
+        var iterator = events.descendingIterator();
+        while (iterator.hasNext()) {
+            PointerInputEvent event = iterator.next();
+            if (event.pointerId() == pointerId) return event.type();
+        }
+        PointerInputEvent overflow = overflowCancels.get(pointerId);
+        return overflow == null ? null : overflow.type();
     }
 
     private void overflow(int pointerId, PointerSource source) {
