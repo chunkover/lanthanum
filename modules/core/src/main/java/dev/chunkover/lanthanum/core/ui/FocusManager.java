@@ -40,7 +40,7 @@ public final class FocusManager implements AutoCloseable {
 
     public Optional<UiElement> focused() {
         ensureOpen();
-        if (focused != null && !isEligible(focused)) clearFocus();
+        if (focused != null && (!isEligible(focused) || !isWithinRoot(focused))) clearFocus();
         return Optional.ofNullable(focused);
     }
 
