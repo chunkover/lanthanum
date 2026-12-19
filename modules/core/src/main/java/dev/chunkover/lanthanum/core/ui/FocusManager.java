@@ -19,6 +19,7 @@ public final class FocusManager implements AutoCloseable {
     private final UiElement root;
     private final UiEventDispatcher dispatcher;
     private UiElement focused;
+    private long focusGeneration;
     private boolean closed;
 
     public FocusManager(UiElement root) {
@@ -52,7 +53,11 @@ public final class FocusManager implements AutoCloseable {
 
         UiElement previous = focused;
         focused = element;
+        long transition = ++focusGeneration;
         dispatchFocusEvent(previous, UiEventType.FOCUS_LOST);
+        // A focus-loss handler may synchronously choose another element. Do not
+        // emit a stale FOCUS_GAINED event for a transition it superseded.
+        if (focusGeneration != transition || focused != element) return true;
         dispatchFocusEvent(element, UiEventType.FOCUS_GAINED);
         return true;
     }
@@ -62,6 +67,7 @@ public final class FocusManager implements AutoCloseable {
         if (focused == null) return false;
         UiElement previous = focused;
         focused = null;
+        ++focusGeneration;
         dispatchFocusEvent(previous, UiEventType.FOCUS_LOST);
         return true;
     }
@@ -101,6 +107,7 @@ public final class FocusManager implements AutoCloseable {
         if (closed) return;
         UiElement previous = focused;
         focused = null;
+        ++focusGeneration;
         if (previous != null && !previous.isDisposed()) {
             dispatcher.dispatch(previous, new UiEvent(UiEventType.FOCUS_LOST));
         }
