@@ -417,4 +417,70 @@ class SpatialRuntimeFocusManagerTest {
         root.close();
     }
 
+
+    @Test
+    void releasesFocusWhenFocusedElementIsDetachedFromItsRoot() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<UiEventType> events = new ArrayList<>();
+        input.addEventListener(UiEventType.FOCUS_LOST, false, event -> events.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            root.removeChild(input);
+            assertTrue(focus.focused().isEmpty());
+            assertEquals(List.of(UiEventType.FOCUS_LOST), events);
+            assertFalse(focus.requestFocus(input));
+        }
+
+        runtime.close();
+        root.close();
+        input.close();
+    }
+
+    @Test
+    void cancelsImeCompositionWhenOwnerIsDetachedFromStillRegisteredRoot() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> events = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> events.add(((TextInputEventData) event.payload()).type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            root.removeChild(input);
+            focus.synchronize();
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), events);
+            assertTrue(focus.focused().isEmpty());
+        }
+
+        runtime.close();
+        root.close();
+        input.close();
+    }
+
 }
