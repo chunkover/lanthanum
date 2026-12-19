@@ -8,12 +8,15 @@ import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.UiElement;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
 import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
+import dev.chunkover.lanthanum.core.ui.render.CustomGeometryCommand;
 import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
 import dev.chunkover.lanthanum.core.ui.render.TextAlignment;
 import dev.chunkover.lanthanum.core.ui.render.TextCommand;
+import dev.chunkover.lanthanum.core.ui.render.UiMeshVertex;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -28,6 +31,7 @@ public final class ExampleScenario implements AutoCloseable {
     private final AtomicInteger clicks = new AtomicInteger();
     private final AtomicReference<String> committedText = new AtomicReference<>("");
     private final AtomicReference<String> composingText = new AtomicReference<>("");
+    private final AtomicInteger scrollSteps = new AtomicInteger();
 
     private ExampleScenario() {
         instance = LanthanumCommon.clientRuntime().createInstance(context ->
@@ -81,6 +85,16 @@ public final class ExampleScenario implements AutoCloseable {
                     id, bounds, "Focus target (Tab)", 13.0,
                     ColorRgba.WHITE, TextAlignment.CENTER
                 ));
+                output.accept(new CustomGeometryCommand(
+                    id, bounds,
+                    java.util.List.of(
+                        new UiMeshVertex(bounds.maxX() - 18.0, bounds.minY() + 8.0),
+                        new UiMeshVertex(bounds.maxX() - 8.0, bounds.minY() + 8.0),
+                        new UiMeshVertex(bounds.maxX() - 13.0, bounds.minY() + 18.0)
+                    ),
+                    java.util.List.of(0, 1, 2),
+                    new ColorRgba(0.45, 0.86, 1.0, 1.0)
+                ));
             });
 
         UiElement textInput = new UiElement()
@@ -112,7 +126,24 @@ public final class ExampleScenario implements AutoCloseable {
             }
         });
 
-        root.addChild(counterButton).addChild(focusTarget).addChild(textInput);
+        UiElement scrollTarget = new UiElement()
+            .setBounds(new Bounds2(170.0, 136.0, 304.0, 168.0))
+            .setVisual((id, bounds, output) -> {
+                output.accept(new FillRectCommand(
+                    id, bounds, new ColorRgba(0.16, 0.22, 0.30, 1.0), 5.0
+                ));
+                output.accept(new TextCommand(
+                    id, bounds, "Scroll: " + scrollSteps.get(), 12.0,
+                    ColorRgba.WHITE, TextAlignment.CENTER
+                ));
+            });
+        scrollTarget.addEventListener(UiEventType.SCROLL, false, event -> {
+            if (!(event.payload() instanceof PointerEventData pointer)) return;
+            int delta = pointer.scrollY() > 0.0 ? 1 : pointer.scrollY() < 0.0 ? -1 : 0;
+            scrollSteps.updateAndGet(current -> Math.max(-99, Math.min(99, current + delta)));
+        });
+
+        root.addChild(counterButton).addChild(focusTarget).addChild(textInput).addChild(scrollTarget);
         root.layoutTree();
 
         SpatialNode surface = instance.scene().root();
