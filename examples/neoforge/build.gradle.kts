@@ -9,9 +9,9 @@ architectury {
 val lanthanumNeoForgeJar = project(":neoforge").tasks.named("shadowJar")
 val neoForgeDependencyConfiguration = configurations.maybeCreate("neoForge")
 configurations {
-    compileClasspath.get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
-    runtimeClasspath.get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
-    named("developmentNeoForge").get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
+    compileClasspath.get().extendsFrom(neoForgeDependencyConfiguration)
+    runtimeClasspath.get().extendsFrom(neoForgeDependencyConfiguration)
+    named("developmentNeoForge").get().extendsFrom(neoForgeDependencyConfiguration)
 }
 repositories { maven("https://maven.neoforged.net/releases/") }
 sourceSets.main { java.srcDir("../common/src/main/java") }
