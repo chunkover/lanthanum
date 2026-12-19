@@ -33,6 +33,29 @@ class TextInputEventDataTest {
     }
 
     @Test
+    void preservesImeCompositionBlocksAndFocusedBlock() {
+        TextInputEventData event = TextInputEventData.composition(
+            "にほんご", 2, 2, java.util.List.of("に", "ほん", "ご"), 1);
+        assertEquals(java.util.List.of("に", "ほん", "ご"), event.compositionBlocks());
+        assertEquals(1, event.focusedBlock());
+        assertThrows(IllegalArgumentException.class, () ->
+            TextInputEventData.composition("abc", 1, 1, java.util.List.of("a", "b"), 2));
+        assertThrows(IllegalArgumentException.class, () ->
+            new TextInputEventData(TextInputEventData.Type.COMMIT, "x", 1, 1,
+                java.util.List.of("x"), 0));
+    }
+
+    @Test
+    void preservesBlockMetadataWithoutChangingUtf16CaretOffsets() {
+        String text = "A\uD83D\uDE00B";
+        TextInputEventData event = TextInputEventData.composition(
+            text, 3, 3, java.util.List.of("A", "\uD83D\uDE00", "B"), 1);
+        assertEquals(3, event.selectionStart());
+        assertEquals(3, event.selectionEnd());
+        assertEquals(1, event.focusedBlock());
+    }
+
+    @Test
     void permitsSelectionAtEitherSideOfSupplementaryCodePoint() {
         TextInputEventData event = TextInputEventData.composition("A\uD83D\uDE00B", 1, 3);
         assertEquals(1, event.selectionStart());
