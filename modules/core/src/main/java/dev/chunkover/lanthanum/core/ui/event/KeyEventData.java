@@ -13,7 +13,6 @@ public record KeyEventData(
     public KeyEventData {
         Objects.requireNonNull(key, "key");
         modifiers = Set.copyOf(Objects.requireNonNull(modifiers, "modifiers"));
-        if (modifiers.contains(null)) throw new IllegalArgumentException("Modifiers cannot contain null");
         Objects.requireNonNull(location, "location");
     }
 
