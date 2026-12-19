@@ -52,12 +52,16 @@ public final class FocusManager implements AutoCloseable {
         if (focused == element) return true;
 
         UiElement previous = focused;
-        focused = element;
+        // Expose the transitional no-focus state while notifying the previous
+        // owner. A reentrant request can then become the sole next owner without
+        // receiving a spurious FOCUS_LOST for an element that never gained focus.
+        focused = null;
         long transition = ++focusGeneration;
         dispatchFocusEvent(previous, UiEventType.FOCUS_LOST);
-        // A focus-loss handler may synchronously choose another element. Do not
-        // emit a stale FOCUS_GAINED event for a transition it superseded.
-        if (focusGeneration != transition || focused != element) return true;
+        if (focusGeneration != transition || focused != null) return true;
+
+        focused = element;
+        ++focusGeneration;
         dispatchFocusEvent(element, UiEventType.FOCUS_GAINED);
         return true;
     }
