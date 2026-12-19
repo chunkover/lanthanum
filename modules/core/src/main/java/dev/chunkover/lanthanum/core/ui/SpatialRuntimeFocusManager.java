@@ -179,17 +179,23 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
         UiElement target = focused().orElse(null);
         if (target == null || !target.acceptsTextInput()) return false;
-        boolean delivered = managers.get(focusedRoot)
-            .dispatchToFocused(new UiEvent(UiEventType.TEXT_INPUT, textInputEvent));
-        if (!delivered) return false;
-
         if (textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
+            if (compositionOwner != null && compositionOwner != target) cancelComposition();
+            // Establish ownership before dispatch: handlers may synchronously
+            // transfer focus, which must cancel this composition before FOCUS_LOST.
             compositionOwner = target;
         } else if (compositionOwner == target) {
             // A committed string terminates the active pre-edit composition.
             compositionOwner = null;
         }
-        return true;
+
+        boolean delivered = managers.get(focusedRoot)
+            .dispatchToFocused(new UiEvent(UiEventType.TEXT_INPUT, textInputEvent));
+        if (!delivered && compositionOwner == target
+            && textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
+            compositionOwner = null;
+        }
+        return delivered;
     }
 
     /** Cancels the active pre-edit composition before its owner loses focus. */
