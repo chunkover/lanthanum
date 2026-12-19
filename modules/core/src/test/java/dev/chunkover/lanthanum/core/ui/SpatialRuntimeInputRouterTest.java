@@ -1035,4 +1035,55 @@ class SpatialRuntimeInputRouterTest {
         secondParent.dispose();
     }
 
+
+    @Test
+    void movingSurfaceWithoutReparentingPreservesActivePointerCapture() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        root.addChild(target);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        AtomicInteger ups = new AtomicInteger();
+        AtomicInteger clicks = new AtomicInteger();
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> cancels.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_UP, false, event -> ups.incrementAndGet());
+        target.addEventListener(UiEventType.CLICK, false, event -> clicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 3), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(1, downs.get());
+
+            // Animation or tracking updates may move a surface every frame.
+            // This changes the hit transform, not the surface's UI registration.
+            surface.setLocalTransform(new Transform3(
+                new Vec3(0, 0, 1.25), Quaternion.IDENTITY, Vec3.ONE
+            ));
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(0, cancels.get());
+            assertEquals(1, downs.get());
+
+            router.update(Optional.of(ray), PointerButton.NONE);
+            assertEquals(1, ups.get());
+            assertEquals(1, clicks.get());
+        }
+
+        runtime.close();
+        root.close();
+        surface.dispose();
+    }
+
+
 }

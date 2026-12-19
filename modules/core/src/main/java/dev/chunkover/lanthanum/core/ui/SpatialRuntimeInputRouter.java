@@ -2,7 +2,6 @@ package dev.chunkover.lanthanum.core.ui;
 
 import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.math.Ray3;
-import dev.chunkover.lanthanum.core.math.Transform3;
 import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.RayHit;
@@ -453,7 +452,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                 node.uiRoot().filter(root -> !root.isDisposed()).ifPresent(root -> {
                     Bounds2 bounds = root.bounds();
                     output.put(node, new Registration(
-                        root, bounds.width(), bounds.height(), node.worldTransform(), ancestry(node)
+                        root, bounds.width(), bounds.height(), ancestry(node)
                     ));
                 });
             }
@@ -474,7 +473,6 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             UiElement root,
             double logicalWidth,
             double logicalHeight,
-            Transform3 worldTransform,
             List<SpatialNode> ancestry
         ) {}
 
