@@ -116,4 +116,58 @@ class SpatialRuntimeFocusManagerTest {
         secondRoot.close();
     }
 
+    @Test
+    void ignoresControlTabForTraversalAndDispatchesItAsAKeyEvent() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<Object> keyEvents = new ArrayList<>();
+        input.addEventListener(UiEventType.KEY_DOWN, false, event -> keyEvents.add(event.payload()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            var controlTab = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+                dev.chunkover.lanthanum.core.ui.event.KeyCode.TAB,
+                java.util.Set.of(dev.chunkover.lanthanum.core.ui.event.KeyModifier.CONTROL),
+                dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
+            assertTrue(focus.dispatchKeyDown(controlTab));
+            assertSame(input, focus.focused().orElseThrow());
+            assertEquals(List.of(controlTab), keyEvents);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void synchronizesSafelyAfterRuntimeIsClosedFirst() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
+        assertTrue(focus.requestFocus(input));
+        runtime.close();
+        assertTrue(focus.focused().isEmpty());
+        focus.close();
+        root.close();
+    }
+
 }
