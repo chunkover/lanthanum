@@ -5,6 +5,7 @@ import dev.chunkover.lanthanum.core.placement.PlacementContext;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.placement.WorldPlacement;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import org.junit.jupiter.api.Test;
 
@@ -44,7 +45,7 @@ class SpatialRuntimeFocusManagerTest {
             assertSame(first, focus.focused().orElseThrow());
             assertTrue(focus.moveFocus(true));
             assertSame(second, focus.focused().orElseThrow());
-            assertTrue(focus.dispatchTextInput("日本語"));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("日本語")));
             assertEquals(List.of(UiEventType.TEXT_INPUT), received);
         }
 
