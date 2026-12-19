@@ -648,6 +648,80 @@ class SpatialRuntimeInputRouterTest {
     }
 
     @Test
+    void replacingWorldInstanceDoesNotTransferHeldPointerPressToNewInstance() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance oldInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldTarget = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        oldRoot.addChild(oldTarget);
+        SpatialNode oldSurface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        oldSurface.setUiRoot(oldRoot);
+        oldInstance.scene().root().addChild(oldSurface);
+
+        AtomicInteger oldDowns = new AtomicInteger();
+        AtomicInteger oldCancels = new AtomicInteger();
+        AtomicInteger newDowns = new AtomicInteger();
+        AtomicInteger newUps = new AtomicInteger();
+        AtomicInteger newClicks = new AtomicInteger();
+        oldTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> oldDowns.incrementAndGet());
+        oldTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> oldCancels.incrementAndGet());
+
+        UiElement newRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement newTarget = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        newRoot.addChild(newTarget);
+        SpatialNode newSurface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        newSurface.setUiRoot(newRoot);
+
+        newTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> newDowns.incrementAndGet());
+        newTarget.addEventListener(UiEventType.POINTER_UP, false,
+            event -> newUps.incrementAndGet());
+        newTarget.addEventListener(UiEventType.CLICK, false,
+            event -> newClicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertEquals(1, oldDowns.get());
+
+            assertTrue(runtime.removeInstance(oldInstance));
+            SpatialInstance newInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+            assertEquals(1, runtime.update(PlacementContext.empty()));
+            newInstance.scene().root().addChild(newSurface);
+
+            // The old physical press is cancelled with the removed world and
+            // must not become a new press in the replacement world.
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertEquals(1, oldCancels.get());
+            assertEquals(0, newDowns.get());
+
+            // Its eventual release is also stale and cannot complete a click.
+            assertTrue(router.update(Optional.of(ray), Set.of()));
+            assertEquals(0, newUps.get());
+            assertEquals(0, newClicks.get());
+
+            // Only a fresh press after the release may interact with the new world.
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            router.update(Optional.of(ray), Set.of());
+        }
+
+        assertEquals(1, oldDowns.get());
+        assertEquals(1, oldCancels.get());
+        assertEquals(1, newDowns.get());
+        assertEquals(1, newUps.get());
+        assertEquals(1, newClicks.get());
+        runtime.close();
+        oldRoot.close();
+        newRoot.close();
+    }
+
+    @Test
     void removedInstancesAreDroppedFromInputRouting() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
