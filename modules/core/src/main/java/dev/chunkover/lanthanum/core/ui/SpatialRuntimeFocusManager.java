@@ -225,20 +225,34 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
         UiElement target = focused().orElse(null);
         if (target == null || !target.acceptsTextInput()) return false;
+        UiElement targetRoot = focusedRoot;
+        FocusManager targetManager = managers.get(targetRoot);
+        if (targetManager == null) return false;
         if (textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
-            if (compositionOwner != null && compositionOwner != target) cancelComposition();
+            if (compositionOwner != null && compositionOwner != target) {
+                long mutationVersion = focusMutationVersion;
+                cancelComposition();
+                // A cancellation listener may synchronously move focus or
+                // mutate the scene. Never deliver this update to a stale owner.
+                if (focusMutationVersion != mutationVersion
+                    || focusedRoot != targetRoot
+                    || managers.get(targetRoot) != targetManager
+                    || targetManager.focused().orElse(null) != target
+                    || !target.acceptsTextInput()) {
+                    return false;
+                }
+            }
             // Establish ownership before dispatch: handlers may synchronously
             // transfer focus, which must cancel this composition before FOCUS_LOST.
             compositionOwner = target;
-            compositionRoot = focusedRoot;
+            compositionRoot = targetRoot;
         } else if (compositionOwner == target) {
             // A committed string terminates the active pre-edit composition.
             compositionOwner = null;
             compositionRoot = null;
         }
 
-        boolean delivered = managers.get(focusedRoot)
-            .dispatchToFocused(new UiEvent(UiEventType.TEXT_INPUT, textInputEvent));
+        boolean delivered = targetManager.dispatchToFocused(new UiEvent(UiEventType.TEXT_INPUT, textInputEvent));
         if (!delivered && compositionOwner == target
             && textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
             compositionOwner = null;
