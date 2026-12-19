@@ -337,4 +337,52 @@ class UiPointerRouterTest {
         }
         root.close();
     }
+
+    @Test
+    void invalidatedPressIsCancelledAndCannotReleaseToAnUnrelatedTarget() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement underPointer = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(pressed).addChild(underPointer);
+        List<String> events = new ArrayList<>();
+        pressed.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("pressed:cancel"));
+        underPointer.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("other:up"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(10, 10, 10, PointerButton.PRIMARY));
+            pressed.setEnabled(false);
+            router.move(root, PointerEventData.position(10, 60, 10));
+            router.release(root, PointerEventData.button(10, 60, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of("pressed:cancel"), events);
+        root.close();
+    }
+
+    @Test
+    void invalidatedCaptureIsCancelledBeforeFurtherPointerDelivery() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(pressed).addChild(captured);
+        List<UiEventType> captureEvents = new ArrayList<>();
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> captureEvents.add(event.type()));
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> captureEvents.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(11, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(11, captured));
+            captured.setVisible(false);
+            router.move(root, PointerEventData.position(11, 60, 10));
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_CANCEL), captureEvents);
+        root.close();
+    }
 }
