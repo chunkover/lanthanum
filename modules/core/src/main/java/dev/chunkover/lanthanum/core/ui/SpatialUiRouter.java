@@ -75,7 +75,18 @@ public final class SpatialUiRouter implements AutoCloseable {
                 "UI root bounds must start at (0, 0) and match the logical surface dimensions"
             );
         }
-        surfaces.put(node, new Surface(root, logicalWidth, logicalHeight));
+        Surface replacement = new Surface(root, logicalWidth, logicalHeight);
+        Surface previous = surfaces.get(node);
+        if (previous != null && !previous.equals(replacement)) {
+            // A logical surface replacement changes the coordinate space and
+            // ownership of every in-flight pointer sequence on this node.
+            // Cancel before publishing the replacement so no press/capture
+            // can leak from the old UI root into the new one.
+            for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
+                if (entry.getValue() == node) cancel(entry.getKey());
+            }
+        }
+        surfaces.put(node, replacement);
         return this;
     }
 
