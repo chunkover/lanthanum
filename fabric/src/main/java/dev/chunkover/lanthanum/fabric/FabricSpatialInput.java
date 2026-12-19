@@ -77,7 +77,9 @@ public final class FabricSpatialInput {
             ROUTER.processQueuedInput(INPUT_QUEUE);
             ROUTER.close();
             syncTextInputFocus(client);
-            FOCUS.close();
+            FOCUS.clearFocus();
+        syncTextInputFocus(Minecraft.getInstance());
+        FOCUS.close();
         });
     }
 
@@ -128,6 +130,8 @@ public final class FabricSpatialInput {
         ROUTER.processQueuedInput(INPUT_QUEUE);
         // Keep polling as a recovery path for focus changes and missed native callbacks.
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
+        // Pointer handlers may transfer keyboard focus during this update.
+        syncTextInputFocus(client);
     }
 
 
@@ -191,7 +195,7 @@ public final class FabricSpatialInput {
     }
 
     private static void syncTextInputFocus(Minecraft client) {
-        boolean active = FOCUS.focused().isPresent();
+        boolean active = FOCUS.focusedAcceptsTextInput();
         if (active == textInputFocusActive) return;
         client.textInputManager().onTextInputFocusChange(TEXT_INPUT_OWNER, active);
         textInputFocusActive = active;
