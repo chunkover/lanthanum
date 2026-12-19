@@ -723,4 +723,65 @@ class SpatialRuntimeFocusManagerTest {
         root.close();
     }
 
+
+    @Test
+    void worldInstanceReplacementCancelsOldImeOwnerAndDoesNotTransferFocus() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var oldInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement oldRoot = new UiElement().setHitTestEnabled(false);
+        UiElement oldInput = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        oldRoot.addChild(oldInput);
+        SpatialNode oldSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        oldSurface.setUiRoot(oldRoot);
+        oldInstance.scene().root().addChild(oldSurface);
+
+        List<TextInputEventData.Type> oldTextEvents = new ArrayList<>();
+        List<UiEventType> oldFocusEvents = new ArrayList<>();
+        oldInput.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> oldTextEvents.add(((TextInputEventData) event.payload()).type()));
+        oldInput.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> oldFocusEvents.add(event.type()));
+
+        UiElement newRoot = new UiElement().setHitTestEnabled(false);
+        UiElement newInput = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        newRoot.addChild(newInput);
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(oldInput));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+
+            assertTrue(runtime.removeInstance(oldInstance));
+            focus.synchronize();
+
+            assertTrue(focus.focused().isEmpty());
+            assertFalse(focus.focusedAcceptsTextInput());
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), oldTextEvents);
+            assertEquals(List.of(UiEventType.FOCUS_LOST), oldFocusEvents);
+            assertFalse(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+
+            var newInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+            assertEquals(1, runtime.update(PlacementContext.empty()));
+            SpatialNode newSurface = new SpatialNode().setSurfaceBounds(
+                new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+            newSurface.setUiRoot(newRoot);
+            newInstance.scene().root().addChild(newSurface);
+            focus.synchronize();
+
+            assertTrue(focus.focused().isEmpty());
+            assertFalse(focus.dispatchTextInput(TextInputEventData.committed("新しいワールド")));
+            assertTrue(focus.requestFocus(newInput));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("新しい入力")));
+        }
+
+        runtime.close();
+        oldRoot.close();
+        newRoot.close();
+    }
+
 }
