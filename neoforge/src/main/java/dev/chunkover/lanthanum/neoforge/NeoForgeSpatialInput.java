@@ -14,6 +14,9 @@ import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent
 import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.PreeditEvent;
+import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -76,16 +79,32 @@ final class NeoForgeSpatialInput {
         }
     }
 
-    @SubscribeEvent
-    static void onKey(InputEvent.Key event) {
+    /** Called from the keyboard mixin before vanilla dispatches the key. */
+    static boolean onKeyboardEvent(KeyEvent event, int action) {
         Minecraft client = Minecraft.getInstance();
-        if (!client.isWindowActive()) return;
-        KeyEventData key = keyEvent(event);
-        if (event.getAction() == InputConstants.PRESS || event.getAction() == InputConstants.REPEAT) {
-            FOCUS.dispatchKeyDown(key);
-        } else if (event.getAction() == InputConstants.RELEASE) {
-            FOCUS.dispatchKeyUp(key);
+        if (!client.isWindowActive()) return false;
+        KeyEventData key = keyEvent(event, action);
+        if (action == InputConstants.PRESS || action == InputConstants.REPEAT) {
+            return FOCUS.dispatchKeyDown(key);
         }
+        if (action == InputConstants.RELEASE) return FOCUS.dispatchKeyUp(key);
+        return false;
+    }
+
+    static boolean onTextInput(String text) {
+        if (!Minecraft.getInstance().isWindowActive()) return false;
+        return FOCUS.dispatchTextInput(TextInputEventData.committed(text));
+    }
+
+    static boolean onTextEditing(PreeditEvent event) {
+        if (!Minecraft.getInstance().isWindowActive()) return false;
+        if (event == null) {
+            return FOCUS.dispatchTextInput(TextInputEventData.cancelComposition());
+        }
+        String text = event.fullText();
+        int codePoints = Math.max(0, Math.min(event.caretPosition(), text.codePointCount(0, text.length())));
+        int caret = text.offsetByCodePoints(0, codePoints);
+        return FOCUS.dispatchTextInput(TextInputEventData.composition(text, caret, caret));
     }
 
     @SubscribeEvent
