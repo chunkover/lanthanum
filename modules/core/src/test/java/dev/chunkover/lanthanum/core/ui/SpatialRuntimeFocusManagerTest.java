@@ -674,4 +674,53 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+
+    @Test
+    void clearingFocusCancelsImeCompositionAndRejectsTextUntilRefocused() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> textEvents = new ArrayList<>();
+        List<UiEventType> focusEvents = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> textEvents.add(((TextInputEventData) event.payload()).type()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> focusEvents.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+
+            assertTrue(focus.clearFocus());
+            assertTrue(focus.focused().isEmpty());
+            assertFalse(focus.focusedAcceptsTextInput());
+            assertFalse(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), textEvents);
+            assertEquals(List.of(UiEventType.FOCUS_LOST), focusEvents);
+
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("再入力")));
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL,
+                TextInputEventData.Type.COMMIT
+            ), textEvents);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
 }
