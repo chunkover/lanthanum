@@ -590,4 +590,45 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+
+    @Test
+    void preservesReentrantFocusRequestWhenStaleOwnerIsLazilyCleared() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement firstRoot = new UiElement().setHitTestEnabled(false);
+        UiElement secondRoot = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement second = new UiElement().setFocusable(true);
+        firstRoot.addChild(first);
+        secondRoot.addChild(second);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        firstSurface.setUiRoot(firstRoot);
+        secondSurface.setUiRoot(secondRoot);
+        instance.scene().root().addChild(firstSurface).addChild(secondSurface);
+
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        first.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            assertTrue(holder[0].requestFocus(second));
+        });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(first));
+            firstRoot.removeChild(first);
+
+            assertSame(second, focus.focused().orElseThrow());
+            assertSame(second, focus.focused().orElseThrow());
+        }
+
+        runtime.close();
+        firstRoot.close();
+        secondRoot.close();
+    }
+
+
 }
