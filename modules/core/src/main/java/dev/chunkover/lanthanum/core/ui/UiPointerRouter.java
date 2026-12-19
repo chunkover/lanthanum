@@ -50,6 +50,7 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
+        cancelInvalidState(state, data);
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
@@ -63,6 +64,7 @@ public final class UiPointerRouter implements AutoCloseable {
         requireButton(data);
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
+        cancelInvalidState(state, data);
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
 
@@ -88,6 +90,7 @@ public final class UiPointerRouter implements AutoCloseable {
         requireButton(data);
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
+        cancelInvalidState(state, data);
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
 
@@ -122,6 +125,7 @@ public final class UiPointerRouter implements AutoCloseable {
         if (data.scrollX() == 0.0 && data.scrollY() == 0.0) return Optional.empty();
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
+        cancelInvalidState(state, data);
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
@@ -133,6 +137,7 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(target, "target");
         PointerState state = pointers.get(pointerId);
+        if (state != null) cancelInvalidState(state, state.lastData);
         if (state == null || state.presses.values().stream().noneMatch(press -> press.target != null)
             || !isDescendantOrSelf(state.root, target)
             || !target.isEffectivelyVisibleAndEnabled()) return false;
@@ -191,6 +196,42 @@ public final class UiPointerRouter implements AutoCloseable {
             pointers.put(pointerId, state);
         }
         return state;
+    }
+
+    /**
+     * Ends press/capture lifecycles whose targets stopped belonging to the
+     * active, enabled UI subtree. This runs before hit testing and delivery so
+     * a stale press can never cause POINTER_UP to be sent to an unrelated
+     * element under the pointer.
+     */
+    private void cancelInvalidState(PointerState state, PointerEventData data) {
+        for (Map.Entry<PointerButton, PressState> entry
+            : java.util.List.copyOf(state.presses.entrySet())) {
+            UiElement target = entry.getValue().target;
+            if (target != null && !isValidTarget(state.root, target)) {
+                state.presses.remove(entry.getKey());
+                if (!target.isDisposed()) {
+                    dispatch(target, UiEventType.POINTER_CANCEL, withButton(data, entry.getKey()));
+                }
+            }
+        }
+
+        UiElement capture = state.capturedTarget;
+        if (capture != null && !isValidTarget(state.root, capture)) {
+            state.capturedTarget = null;
+            boolean alreadyCancelled = state.presses.values().stream()
+                .anyMatch(press -> press.target == capture);
+            if (!alreadyCancelled && !capture.isDisposed()) {
+                dispatch(capture, UiEventType.POINTER_CANCEL, data);
+            }
+        }
+        if (state.presses.isEmpty()) state.capturedTarget = null;
+    }
+
+    private static boolean isValidTarget(UiElement root, UiElement target) {
+        return !root.isDisposed() && !target.isDisposed()
+            && target.isEffectivelyVisibleAndEnabled()
+            && isDescendantOrSelf(root, target);
     }
 
     private void updateDrags(PointerState state, PointerEventData data, boolean emitMove) {
