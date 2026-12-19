@@ -23,7 +23,7 @@ The Fabric and NeoForge examples are separate artifacts and are not bundled into
 
 ## Current scenario
 
-The shared scenario creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, secondary focus target, and a text-input target. The text target opts into text input and displays committed text separately from active IME pre-edit text. Composition cancellation clears only the pre-edit display; committed text remains intact.
+The shared scenario creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, secondary focus target, a text-input target, and a scroll target. The text target opts into text input and displays committed text separately from active IME pre-edit text. Composition cancellation clears only the pre-edit display; committed text remains intact. The scroll target displays a bounded counter updated by wheel input. The focus target also emits a small custom triangle mesh through `CustomGeometryCommand`, alongside its built-in background and text.
 
 This exercises the public focus and text event path at the common scenario boundary. It is still a smoke fixture: successful compilation does not prove actual keyboard, text, or IME delivery in a running client.
 
@@ -42,8 +42,8 @@ The scenario must be usable in a normal world without requiring commands, extern
 | --- | --- |
 | Bootstrap | The example initializes once and registers its scenario without crashing. |
 | Placement | The surface follows the configured camera-relative placement and disappears when its placement is unavailable. |
-| Rendering | Surface, background, text, custom geometry, depth, and transparency render consistently. |
-| Pointer | Hover, press, release, click, drag, and scroll reach the expected target. |
+| Rendering | Surface, background, text, and the custom triangle mesh render consistently; depth and transparency are verified separately. |
+| Pointer | Hover, press, release, click, drag, and scroll reach the expected target. The example's scroll counter changes only when the wheel is used over its scroll target. |
 | Focus | Pointer press focuses eligible controls; Tab and Shift+Tab move focus deterministically. |
 | Text | Committed text reaches the focused text control exactly once. |
 | IME | Composition update, commit, and cancellation preserve the correct owner and caret/selection metadata. |
@@ -76,7 +76,7 @@ Run the same sequence independently on Fabric and NeoForge:
 3. Move the pointer across the surface and verify hover transitions.
 4. Click the button repeatedly; verify exactly one increment per completed click.
 5. Press and hold while moving, then release; verify drag behavior and no accidental click.
-6. Scroll over the surface and outside it; verify only the UI consumes the former.
+6. Scroll over the scroll target and outside the surface; verify the visible counter changes only for the target and only the UI consumes the former.
 7. Focus each eligible control by pointer and keyboard; verify Tab and Shift+Tab traversal.
 8. Focus the text target, type Latin text, and use an IME composition/commit/cancel sequence. Verify committed text appears once, pre-edit text is temporary, and cancellation preserves prior committed text.
 9. Replace or hide the UI while a pointer sequence is active; verify cancellation and no stuck pressed state.
