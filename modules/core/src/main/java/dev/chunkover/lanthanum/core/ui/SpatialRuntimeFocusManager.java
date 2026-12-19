@@ -9,6 +9,7 @@ import dev.chunkover.lanthanum.core.ui.event.KeyModifier;
 import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEvent;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -42,7 +43,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         ensureOpen();
         if (runtime.isClosed()) {
             cancelComposition();
-        for (FocusManager manager : managers.values()) manager.close();
+            for (FocusManager manager : managers.values()) manager.close();
             managers.clear();
             orderedRoots.clear();
             focusedRoot = null;
@@ -54,8 +55,14 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             collect(instance.scene().root(), discovered);
         }
 
+        if (compositionOwner != null && (compositionOwner.isDisposed()
+            || !compositionOwner.isFocusable()
+            || !compositionOwner.isEffectivelyVisibleAndEnabled())) {
+            cancelComposition();
+        }
         for (UiElement root : List.copyOf(managers.keySet())) {
             if (!discovered.contains(root) || root.isDisposed()) {
+                if (compositionOwner != null && isWithinRoot(compositionOwner, root)) cancelComposition();
                 FocusManager removed = managers.remove(root);
                 if (focusedRoot == root) {
                     if (!root.isDisposed()) removed.clearFocus();
@@ -98,6 +105,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         synchronize();
         for (UiElement root : orderedRoots) {
             if (isWithinRoot(element, root)) {
+                if (compositionOwner != null && compositionOwner != element) cancelComposition();
                 if (focusedRoot != null && focusedRoot != root) {
                     cancelComposition();
                     managers.get(focusedRoot).clearFocus();
@@ -186,7 +194,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         UiElement owner = compositionOwner;
         compositionOwner = null;
         if (owner == null || owner.isDisposed()) return false;
-        new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher().dispatch(
+        new UiEventDispatcher().dispatch(
             owner, new UiEvent(UiEventType.TEXT_INPUT, TextInputEventData.cancelComposition())
         );
         return true;
@@ -227,6 +235,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     @Override
     public void close() {
         if (closed) return;
+        cancelComposition();
         for (FocusManager manager : managers.values()) manager.close();
         managers.clear();
         orderedRoots.clear();
