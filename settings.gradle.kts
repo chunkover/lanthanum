@@ -12,5 +12,5 @@ plugins {
 }
 rootProject.name = "lanthanum"
 include(":lanthanum-core", ":common", ":fabric", ":neoforge")
-include(":examples:common", ":examples:fabric", ":examples:neoforge")
+include(":examples:fabric", ":examples:neoforge")
 project(":lanthanum-core").projectDir = file("modules/core")
