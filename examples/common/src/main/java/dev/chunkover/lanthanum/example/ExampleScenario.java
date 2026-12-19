@@ -27,7 +27,9 @@ public final class ExampleScenario implements AutoCloseable {
     private static final AtomicBoolean ACTIVE = new AtomicBoolean();
 
     private final SpatialInstance instance;
+    private final SpatialNode surface;
     private final UiElement root;
+    private final UiElement replacementRoot;
     private final AtomicInteger clicks = new AtomicInteger();
     private final AtomicReference<String> committedText = new AtomicReference<>("");
     private final AtomicReference<String> composingText = new AtomicReference<>("");
@@ -36,6 +38,7 @@ public final class ExampleScenario implements AutoCloseable {
     private final AtomicInteger dragMoves = new AtomicInteger();
     private final AtomicInteger dragEnds = new AtomicInteger();
     private final AtomicInteger dragCancels = new AtomicInteger();
+    private final AtomicInteger replacementCancels = new AtomicInteger();
 
     private ExampleScenario() {
         instance = LanthanumCommon.clientRuntime().createInstance(context ->
@@ -45,7 +48,7 @@ public final class ExampleScenario implements AutoCloseable {
         );
 
         root = new UiElement()
-            .setBounds(new Bounds2(0.0, 0.0, 320.0, 220.0))
+            .setBounds(new Bounds2(0.0, 0.0, 320.0, 260.0))
             .setVisual((id, bounds, output) -> {
                 output.accept(new FillRectCommand(
                     id, bounds, new ColorRgba(0.035, 0.055, 0.085, 0.94), 8.0
@@ -173,12 +176,62 @@ public final class ExampleScenario implements AutoCloseable {
             if (event.payload() instanceof PointerEventData) dragCancels.incrementAndGet();
         });
 
-        root.addChild(counterButton).addChild(focusTarget).addChild(textInput)
-            .addChild(scrollTarget).addChild(dragTarget);
-        root.layoutTree();
+        surface = instance.scene().root();
+        surface.setSurfaceBounds(new Bounds2(0.0, 0.0, 1.6, 1.3));
 
-        SpatialNode surface = instance.scene().root();
-        surface.setSurfaceBounds(new Bounds2(0.0, 0.0, 1.6, 1.1));
+        replacementRoot = new UiElement()
+            .setBounds(new Bounds2(0.0, 0.0, 320.0, 260.0))
+            .setVisual((id, bounds, output) -> {
+                output.accept(new FillRectCommand(
+                    id, bounds, new ColorRgba(0.035, 0.075, 0.065, 0.96), 8.0
+                ));
+                output.accept(new TextCommand(
+                    id, new Bounds2(16.0, 28.0, 304.0, 74.0),
+                    "UI root replaced", 20.0,
+                    new ColorRgba(0.55, 1.0, 0.72, 1.0), TextAlignment.CENTER
+                ));
+                output.accept(new TextCommand(
+                    id, new Bounds2(16.0, 82.0, 304.0, 112.0),
+                    "Pointer cancellation count: " + replacementCancels.get(),
+                    12.0, ColorRgba.WHITE, TextAlignment.CENTER
+                ));
+            });
+        UiElement restoreControl = new UiElement()
+            .setBounds(new Bounds2(16.0, 132.0, 304.0, 184.0))
+            .setFocusable(true)
+            .setVisual((id, bounds, output) -> {
+                output.accept(new FillRectCommand(
+                    id, bounds, new ColorRgba(0.08, 0.34, 0.48, 1.0), 5.0
+                ));
+                output.accept(new TextCommand(
+                    id, bounds, "Restore original UI", 14.0,
+                    ColorRgba.WHITE, TextAlignment.CENTER
+                ));
+            });
+        restoreControl.addEventListener(UiEventType.CLICK, false, event -> surface.setUiRoot(root));
+        replacementRoot.addChild(restoreControl);
+
+        UiElement replaceControl = new UiElement()
+            .setBounds(new Bounds2(16.0, 224.0, 304.0, 252.0))
+            .setFocusable(true)
+            .setVisual((id, bounds, output) -> {
+                output.accept(new FillRectCommand(
+                    id, bounds, new ColorRgba(0.30, 0.22, 0.10, 1.0), 5.0
+                ));
+                output.accept(new TextCommand(
+                    id, bounds, "Replace UI root (cancel active press)", 11.0,
+                    ColorRgba.WHITE, TextAlignment.CENTER
+                ));
+            });
+        replaceControl.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            if (event.payload() instanceof PointerEventData) replacementCancels.incrementAndGet();
+        });
+        replaceControl.addEventListener(UiEventType.POINTER_DOWN, false, event -> surface.setUiRoot(replacementRoot));
+
+        root.addChild(counterButton).addChild(focusTarget).addChild(textInput)
+            .addChild(scrollTarget).addChild(dragTarget).addChild(replaceControl);
+        root.layoutTree();
+        replacementRoot.layoutTree();
         surface.setUiRoot(root);
     }
 
@@ -199,5 +252,6 @@ public final class ExampleScenario implements AutoCloseable {
         if (!ACTIVE.compareAndSet(true, false)) return;
         LanthanumCommon.clientRuntime().removeInstance(instance);
         root.close();
+        replacementRoot.close();
     }
 }

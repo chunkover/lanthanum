@@ -23,14 +23,13 @@ The Fabric and NeoForge examples are separate artifacts and are not bundled into
 
 ## Current scenario
 
-The shared scenario creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, secondary focus target, a text-input target, a scroll target, and a drag diagnostics target. The text target opts into text input and displays committed text separately from active IME pre-edit text. Composition cancellation clears only the pre-edit display; committed text remains intact. The scroll target displays a bounded counter updated by wheel input. The focus target also emits a small custom triangle mesh through `CustomGeometryCommand`, alongside its built-in background and text. The drag target displays separate `DRAG_START`, `DRAG_MOVE`, `DRAG_END`, and `POINTER_CANCEL` counts.
+The shared scenario creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, secondary focus target, a text-input target, a scroll target, a drag diagnostics target, and a UI-root replacement control. The text target opts into text input and displays committed text separately from active IME pre-edit text. Composition cancellation clears only the pre-edit display; committed text remains intact. The scroll target displays a bounded counter updated by wheel input. The focus target also emits a small custom triangle mesh through `CustomGeometryCommand`, alongside its built-in background and text. The drag target displays separate `DRAG_START`, `DRAG_MOVE`, `DRAG_END`, and `POINTER_CANCEL` counts. Pressing the replacement control swaps the surface to a second UI root during `POINTER_DOWN`; the replacement screen reports the cancellation count and provides a restore control.
 
 This exercises the public focus and text event path at the common scenario boundary. It is still a smoke fixture: successful compilation does not prove actual keyboard, text, or IME delivery in a running client.
 
 The scenario is intended to grow further to include:
 
-- A scrollable region with a visible scroll position.
-- A custom-geometry visual to prove the API is not limited to built-in widgets.
+- Additional custom shapes and materials beyond the initial triangle.
 - Resource replacement and lifecycle stress cases.
 
 The scenario must be usable in a normal world without requiring commands, external assets, or a resource pack.
@@ -46,7 +45,7 @@ The scenario must be usable in a normal world without requiring commands, extern
 | Focus | Pointer press focuses eligible controls; Tab and Shift+Tab move focus deterministically. |
 | Text | Committed text reaches the focused text control exactly once. |
 | IME | Composition update, commit, and cancellation preserve the correct owner and caret/selection metadata. |
-| Replacement | Replacing or disposing the UI root cancels active pointer and composition state. |
+| Replacement | Pressing the replacement control swaps the UI root during an active press, produces `POINTER_CANCEL` on the old target, and does not leak the old press into the replacement root. The replacement screen can restore the original UI. |
 | World lifecycle | Leaving and re-entering a world does not retain stale scene, focus, or pointer state. |
 | Shutdown | Client shutdown retires resources without blocking indefinitely or leaking callbacks into a later session. |
 
@@ -74,11 +73,11 @@ Run the same sequence independently on Fabric and NeoForge:
 2. Enter a world and confirm the spatial surface appears in the intended position and orientation.
 3. Move the pointer across the surface and verify hover transitions.
 4. Click the button repeatedly; verify exactly one increment per completed click.
-5. Press and hold on the drag target, move beyond the drag threshold, then release; verify `DRAG_START`, repeated `DRAG_MOVE`, and one `DRAG_END`, with no click. Repeat by removing/hiding the target or replacing the UI during the press; verify `POINTER_CANCEL` increments and no `DRAG_END` or click follows.
+5. Press and hold on the drag target, move beyond the drag threshold, then release; verify `DRAG_START`, repeated `DRAG_MOVE`, and one `DRAG_END`, with no click. Repeat by pressing the `Replace UI root` control; verify the replacement screen appears, the old control's cancellation count is reflected on the new screen, and no click or `DRAG_END` follows the cancelled press. Use `Restore original UI` to return.
 6. Scroll over the scroll target and outside the surface; verify the visible counter changes only for the target and only the UI consumes the former.
 7. Focus each eligible control by pointer and keyboard; verify Tab and Shift+Tab traversal.
 8. Focus the text target, type Latin text, and use an IME composition/commit/cancel sequence. Verify committed text appears once, pre-edit text is temporary, and cancellation preserves prior committed text.
-9. Replace or hide the UI while a pointer sequence is active; verify cancellation and no stuck pressed state.
+9. Press the `Replace UI root` control and verify the UI swaps during `POINTER_DOWN`, the old target receives `POINTER_CANCEL`, and the replacement root receives no stale release/click. Restore the original UI and repeat.
 10. Leave and re-enter the world; verify no stale input, focus, or scene state.
 11. Close the client; verify orderly teardown and inspect logs for exceptions.
 
