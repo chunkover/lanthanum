@@ -34,6 +34,7 @@ public class UiElement implements AutoCloseable {
     private boolean visible = true;
     private boolean enabled = true;
     private boolean focusable;
+    private boolean acceptsTextInput;
     private boolean hitTestEnabled = true;
     private boolean disposed;
 
@@ -124,6 +125,16 @@ public class UiElement implements AutoCloseable {
     public UiElement setFocusable(boolean focusable) {
         ensureAlive();
         this.focusable = focusable;
+        return this;
+    }
+
+    /** Returns whether this element accepts committed text and IME composition. */
+    public boolean acceptsTextInput() { return !disposed && acceptsTextInput; }
+
+    /** Declares whether this element accepts committed text and IME composition. */
+    public UiElement setAcceptsTextInput(boolean acceptsTextInput) {
+        ensureAlive();
+        this.acceptsTextInput = acceptsTextInput;
         return this;
     }
 
