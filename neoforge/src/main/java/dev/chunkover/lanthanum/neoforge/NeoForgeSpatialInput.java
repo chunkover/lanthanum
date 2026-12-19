@@ -152,16 +152,17 @@ public final class NeoForgeSpatialInput {
     }
 
 
-    private static KeyEventData keyEvent(InputEvent.Key event) {
+    private static KeyEventData keyEvent(KeyEvent event, int action) {
         String translatedName = InputConstants.Type.KEYBOARD
-            .getOrCreate(event.getKey()).getName();
+            .getOrCreate(event.key()).getName();
         String prefix = "key.keyboard.";
         String symbolic = translatedName.startsWith(prefix)
-            ? translatedName.substring(prefix.length()).toUpperCase(Locale.ROOT).replace('.', '_')
+            ? translatedName.substring(prefix.length()).toUpperCase(Locale.ROOT)
+                .replace('.', '_').replace(' ', '_')
             : "UNKNOWN";
         KeyCode key = KeyCode.named(symbolic);
 
-        int modifiers = event.getModifiers();
+        int modifiers = event.modifiers();
         EnumSet<KeyModifier> active = EnumSet.noneOf(KeyModifier.class);
         if ((modifiers & InputConstants.MOD_SHIFT) != 0) active.add(KeyModifier.SHIFT);
         if ((modifiers & InputConstants.MOD_CONTROL) != 0) active.add(KeyModifier.CONTROL);
@@ -170,8 +171,13 @@ public final class NeoForgeSpatialInput {
         if ((modifiers & InputConstants.MOD_CAPS_LOCK) != 0) active.add(KeyModifier.CAPS_LOCK);
         if ((modifiers & InputConstants.MOD_NUM_LOCK) != 0) active.add(KeyModifier.NUM_LOCK);
 
-        return new KeyEventData(key, active, KeyEventData.KeyLocation.STANDARD,
-            event.getAction() == InputConstants.REPEAT || event.getKeyEvent().repeat());
+        KeyEventData.KeyLocation location = symbolic.contains("KEYPAD")
+            ? KeyEventData.KeyLocation.NUMPAD
+            : symbolic.startsWith("LEFT_") ? KeyEventData.KeyLocation.LEFT
+            : symbolic.startsWith("RIGHT_") ? KeyEventData.KeyLocation.RIGHT
+            : KeyEventData.KeyLocation.STANDARD;
+        return new KeyEventData(key, active, location,
+            action == InputConstants.REPEAT || event.repeat());
     }
 
     private static boolean synchronizeWindowFocus(Minecraft client) {
