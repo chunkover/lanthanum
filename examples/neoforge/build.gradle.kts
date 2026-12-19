@@ -9,6 +9,7 @@ architectury {
 }
 val commonBundle = configurations.maybeCreate("commonBundle")
 val shadowCommon = configurations.maybeCreate("shadowCommon")
+val lanthanumNeoForgeJar = project(":neoforge").tasks.named("shadowJar")
 val neoForgeDependencyConfiguration = configurations.maybeCreate("neoForge")
 configurations {
     compileClasspath.get().extendsFrom(commonBundle, neoForgeDependencyConfiguration)
@@ -20,7 +21,7 @@ dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     add(neoForgeDependencyConfiguration.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
-    implementation(files(project(":neoforge").tasks.named("shadowJar")))
+    implementation(files(lanthanumNeoForgeJar))
     add("commonBundle", project(":examples:common")) { isTransitive = false }
     add("shadowCommon", project(path = ":examples:common", configuration = "transformProductionNeoForge")) { isTransitive = false }
 }
