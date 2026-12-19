@@ -29,6 +29,72 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpatialRuntimeInputRouterTest {
+
+    @Test
+    void pointerPressRequestsFocusBeforePointerDownHandlersRun() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(40, 40, 60, 60))
+            .setFocusable(true);
+        UiElement redirected = new UiElement().setFocusable(true);
+        root.addChild(pressed).addChild(redirected);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
+             SpatialRuntimeInputRouter router =
+                 new SpatialRuntimeInputRouter(runtime, focus::requestFocus)) {
+            pressed.addEventListener(UiEventType.POINTER_DOWN, false,
+                event -> assertSame(pressed, focus.focused().orElseThrow()));
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertSame(pressed, focus.focused().orElseThrow());
+
+            // A pointer-down handler may intentionally override the default
+            // focus after the press target has received focus.
+            pressed.addEventListener(UiEventType.POINTER_UP, false,
+                event -> focus.requestFocus(redirected));
+            assertTrue(router.update(Optional.of(ray), Set.of()));
+            assertSame(pressed, focus.focused().orElseThrow());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void pointerPressOnNonFocusableElementPreservesKeyboardFocus() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement focused = new UiElement().setFocusable(true);
+        UiElement nonFocusable = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        root.addChild(focused).addChild(nonFocusable);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
+             SpatialRuntimeInputRouter router =
+                 new SpatialRuntimeInputRouter(runtime, focus::requestFocus)) {
+            assertTrue(focus.requestFocus(focused));
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertSame(focused, focus.focused().orElseThrow());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
     @Test
     void routesPointerAcrossRuntimeAndSynthesizesButtonClick() {
         SpatialRuntime runtime = new SpatialRuntime();
