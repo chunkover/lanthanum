@@ -2,6 +2,7 @@ package dev.chunkover.lanthanum.core.ui;
 
 import dev.chunkover.lanthanum.core.geometry.Bounds2;
 import dev.chunkover.lanthanum.core.math.Ray3;
+import dev.chunkover.lanthanum.core.math.Transform3;
 import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.RayHit;
@@ -451,13 +452,31 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             if (node.isInteractive() && node.surfaceGeometry().isPresent()) {
                 node.uiRoot().filter(root -> !root.isDisposed()).ifPresent(root -> {
                     Bounds2 bounds = root.bounds();
-                    output.put(node, new Registration(root, bounds.width(), bounds.height()));
+                    output.put(node, new Registration(
+                        root, bounds.width(), bounds.height(), node.worldTransform(), ancestry(node)
+                    ));
                 });
             }
             for (SpatialNode child : node.children()) collect(child, output);
         }
 
-        private record Registration(UiElement root, double logicalWidth, double logicalHeight) {}
+        private static List<SpatialNode> ancestry(SpatialNode node) {
+            java.util.ArrayList<SpatialNode> path = new java.util.ArrayList<>();
+            SpatialNode current = node.parent().orElse(null);
+            while (current != null) {
+                path.add(current);
+                current = current.parent().orElse(null);
+            }
+            return List.copyOf(path);
+        }
+
+        private record Registration(
+            UiElement root,
+            double logicalWidth,
+            double logicalHeight,
+            Transform3 worldTransform,
+            List<SpatialNode> ancestry
+        ) {}
 
         @Override
         public void close() {

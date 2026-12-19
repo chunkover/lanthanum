@@ -929,4 +929,110 @@ class SpatialRuntimeInputRouterTest {
         nearSurface.dispose();
     }
 
+
+    @Test
+    void reparentingSurfaceCancelsActivePointerBeforeNewTransformTakesEffect() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode firstParent = new SpatialNode()
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0), Quaternion.IDENTITY, Vec3.ONE));
+        SpatialNode secondParent = new SpatialNode()
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0.5), Quaternion.IDENTITY, Vec3.ONE));
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        root.addChild(target);
+        surface.setUiRoot(root);
+        firstParent.addChild(surface);
+        instance.scene().root().addChild(firstParent).addChild(secondParent);
+
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        AtomicInteger ups = new AtomicInteger();
+        AtomicInteger clicks = new AtomicInteger();
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> cancels.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_UP, false, event -> ups.incrementAndGet());
+        target.addEventListener(UiEventType.CLICK, false, event -> clicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 3), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(1, downs.get());
+
+            // addChild reparents the surface. The changed ancestry and world
+            // transform invalidate the previous coordinate-space registration.
+            secondParent.addChild(surface);
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(1, cancels.get());
+            assertEquals(1, downs.get());
+
+            // The original physical release cannot complete against the
+            // reparented surface's new coordinate space.
+            router.update(Optional.of(ray), PointerButton.NONE);
+            assertEquals(0, ups.get());
+            assertEquals(0, clicks.get());
+
+            // A new press against the reparented surface works normally.
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+        }
+
+        assertEquals(2, downs.get());
+        assertEquals(1, cancels.get());
+        assertEquals(1, ups.get());
+        assertEquals(1, clicks.get());
+        runtime.close();
+        root.close();
+        firstParent.dispose();
+        secondParent.dispose();
+    }
+
+    @Test
+    void reparentingAncestorInvalidatesDescendantSurfaceRegistration() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode firstParent = new SpatialNode();
+        SpatialNode secondParent = new SpatialNode()
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0.25), Quaternion.IDENTITY, Vec3.ONE));
+        SpatialNode intermediate = new SpatialNode();
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        root.addChild(target);
+        surface.setUiRoot(root);
+        intermediate.addChild(surface);
+        firstParent.addChild(intermediate);
+        instance.scene().root().addChild(firstParent).addChild(secondParent);
+
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> cancels.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(1, downs.get());
+
+            secondParent.addChild(intermediate);
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            assertEquals(1, cancels.get());
+            assertEquals(1, downs.get());
+        }
+
+        runtime.close();
+        root.close();
+        firstParent.dispose();
+        secondParent.dispose();
+    }
+
 }
