@@ -483,4 +483,55 @@ class SpatialRuntimeFocusManagerTest {
         input.close();
     }
 
+
+    @Test
+    void cancelsCompositionAndReleasesFocusWhenInputMovesBetweenRegisteredRoots() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement firstRoot = new UiElement().setHitTestEnabled(false);
+        UiElement secondRoot = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        firstRoot.addChild(input);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        firstSurface.setUiRoot(firstRoot);
+        secondSurface.setUiRoot(secondRoot);
+        instance.scene().root().addChild(firstSurface).addChild(secondSurface);
+
+        List<TextInputEventData.Type> textEvents = new ArrayList<>();
+        List<UiEventType> focusEvents = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> textEvents.add(((TextInputEventData) event.payload()).type()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> focusEvents.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+
+            firstRoot.removeChild(input);
+            secondRoot.addChild(input);
+            focus.synchronize();
+
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), textEvents);
+            assertTrue(focus.focused().isEmpty());
+            assertEquals(List.of(UiEventType.FOCUS_LOST), focusEvents);
+            assertFalse(focus.focusedAcceptsTextInput());
+            assertTrue(focus.requestFocus(input));
+            assertSame(input, focus.focused().orElseThrow());
+        }
+
+        runtime.close();
+        firstRoot.close();
+        secondRoot.close();
+    }
+
+
 }
