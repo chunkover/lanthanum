@@ -6,7 +6,9 @@ architectury {
     platformSetupLoomIde()
     neoForge()
 }
-val lanthanumNeoForgeJar = project(":neoforge").tasks.named("shadowJar")
+val lanthanumNeoForgeProject = project(":neoforge")
+val lanthanumNeoForgeJar = lanthanumNeoForgeProject.tasks.named("shadowJar")
+val lanthanumNeoForgeCompileClasspath = lanthanumNeoForgeProject.configurations.getByName("compileClasspath")
 val neoForgeDependencyConfiguration = configurations.maybeCreate("neoForge")
 configurations {
     compileClasspath.get().extendsFrom(neoForgeDependencyConfiguration)
@@ -17,7 +19,8 @@ repositories { maven("https://maven.neoforged.net/releases/") }
 sourceSets.main { java.srcDir("../common/src/main/java") }
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
-    implementation("net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
+    add(neoForgeDependencyConfiguration.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
+    compileOnly(files(lanthanumNeoForgeCompileClasspath))
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
     implementation(files(lanthanumNeoForgeJar))
 }
