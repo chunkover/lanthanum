@@ -47,6 +47,8 @@ public final class FabricSpatialInput {
     private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
     private static final SpatialRuntimeFocusManager FOCUS =
         new SpatialRuntimeFocusManager(LanthanumCommon.clientRuntime());
+    private static final Object TEXT_INPUT_OWNER = new Object();
+    private static boolean textInputFocusActive;
 
     private static volatile boolean pointerOverUi;
     private static volatile boolean rayWasAvailable;
@@ -74,6 +76,7 @@ public final class FabricSpatialInput {
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
             ROUTER.processQueuedInput(INPUT_QUEUE);
             ROUTER.close();
+            syncTextInputFocus(client);
             FOCUS.close();
         });
     }
@@ -104,6 +107,7 @@ public final class FabricSpatialInput {
 
     private static void onEndClientTick(Minecraft client) {
         FOCUS.synchronize();
+        syncTextInputFocus(client);
         if (!synchronizeWindowFocus(client)) {
             pointerOverUi = false;
             rayWasAvailable = false;
@@ -133,7 +137,9 @@ public final class FabricSpatialInput {
         if (!client.isWindowActive()) return false;
         KeyEventData key = keyEvent(event, action);
         if (action == InputConstants.PRESS || action == InputConstants.REPEAT) {
-            return FOCUS.dispatchKeyDown(key);
+            boolean handled = FOCUS.dispatchKeyDown(key);
+            syncTextInputFocus(client);
+            return handled;
         }
         if (action == InputConstants.RELEASE) return FOCUS.dispatchKeyUp(key);
         return false;
@@ -184,12 +190,20 @@ public final class FabricSpatialInput {
             action == InputConstants.REPEAT || event.repeat());
     }
 
+    private static void syncTextInputFocus(Minecraft client) {
+        boolean active = FOCUS.focused().isPresent();
+        if (active == textInputFocusActive) return;
+        client.textInputManager().onTextInputFocusChange(TEXT_INPUT_OWNER, active);
+        textInputFocusActive = active;
+    }
+
     private static boolean synchronizeWindowFocus(Minecraft client) {
         boolean focused = client.isWindowActive();
         if (windowFocusKnown && windowWasFocused && !focused) {
             // A lost window cannot deliver the matching key-up or IME completion.
             // Release keyboard focus as well as cancelling the pointer sequence.
             FOCUS.clearFocus();
+            syncTextInputFocus(Minecraft.getInstance());
             INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
             ROUTER.processQueuedInput(INPUT_QUEUE);
