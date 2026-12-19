@@ -59,6 +59,9 @@ public final class FocusManager implements AutoCloseable {
         long transition = ++focusGeneration;
         dispatchFocusEvent(previous, UiEventType.FOCUS_LOST);
         if (focusGeneration != transition || focused != null) return true;
+        // Event handlers may mutate or dispose the requested target while the
+        // previous owner is being notified. Never install a stale focus owner.
+        if (!isEligible(element) || !isWithinRoot(element)) return false;
 
         focused = element;
         ++focusGeneration;
@@ -112,10 +115,12 @@ public final class FocusManager implements AutoCloseable {
         UiElement previous = focused;
         focused = null;
         ++focusGeneration;
+        // Mark closed before notifying listeners so reentrant calls cannot
+        // resurrect focus while teardown is in progress.
+        closed = true;
         if (previous != null && !previous.isDisposed()) {
             dispatcher.dispatch(previous, new UiEvent(UiEventType.FOCUS_LOST));
         }
-        closed = true;
     }
 
     private void collectFocusable(UiElement element, List<UiElement> output) {
