@@ -8,6 +8,7 @@ import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.UiElement;
+import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import dev.chunkover.lanthanum.core.ui.render.ColorRgba;
 import dev.chunkover.lanthanum.core.ui.render.FillRectCommand;
@@ -16,6 +17,7 @@ import dev.chunkover.lanthanum.core.ui.render.TextCommand;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Shared in-game smoke scenario implemented solely with public Lanthanum APIs. */
 public final class ExampleScenario implements AutoCloseable {
@@ -24,6 +26,8 @@ public final class ExampleScenario implements AutoCloseable {
     private final SpatialInstance instance;
     private final UiElement root;
     private final AtomicInteger clicks = new AtomicInteger();
+    private final AtomicReference<String> committedText = new AtomicReference<>("");
+    private final AtomicReference<String> composingText = new AtomicReference<>("");
 
     private ExampleScenario() {
         instance = LanthanumCommon.clientRuntime().createInstance(context ->
@@ -79,7 +83,36 @@ public final class ExampleScenario implements AutoCloseable {
                 ));
             });
 
-        root.addChild(counterButton).addChild(focusTarget);
+        UiElement textInput = new UiElement()
+            .setBounds(new Bounds2(16.0, 136.0, 304.0, 168.0))
+            .setFocusable(true)
+            .setAcceptsTextInput(true)
+            .setVisual((id, bounds, output) -> {
+                output.accept(new FillRectCommand(
+                    id, bounds, new ColorRgba(0.12, 0.15, 0.22, 1.0), 5.0
+                ));
+                String committed = committedText.get();
+                String composing = composingText.get();
+                String shown = committed.isEmpty() ? "Type here (Latin / IME)" : committed;
+                if (!composing.isEmpty()) shown += "  [" + composing + "]";
+                output.accept(new TextCommand(
+                    id, bounds, shown, 12.0,
+                    new ColorRgba(0.88, 0.91, 0.96, 1.0), TextAlignment.START
+                ));
+            });
+        textInput.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            if (!(event.payload() instanceof TextInputEventData input)) return;
+            switch (input.type()) {
+                case COMPOSITION_UPDATE -> composingText.set(input.text());
+                case COMMIT -> {
+                    committedText.updateAndGet(current -> current + input.text());
+                    composingText.set("");
+                }
+                case CANCEL -> composingText.set("");
+            }
+        });
+
+        root.addChild(counterButton).addChild(focusTarget).addChild(textInput);
         root.layoutTree();
 
         SpatialNode surface = instance.scene().root();
