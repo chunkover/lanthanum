@@ -34,6 +34,10 @@ public final class FocusManager implements AutoCloseable {
         }
     }
 
+    UiElement root() {
+        return root;
+    }
+
     public Optional<UiElement> focused() {
         ensureOpen();
         if (focused != null && !isEligible(focused)) clearFocus();
