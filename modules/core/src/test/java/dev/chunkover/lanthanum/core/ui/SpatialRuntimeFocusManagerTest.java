@@ -534,4 +534,60 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+
+    @Test
+    void cancelsCompositionWhenAnAncestorBecomesHiddenOrDisabled() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement container = new UiElement();
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(container);
+        container.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> textEvents = new ArrayList<>();
+        List<UiEventType> focusEvents = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> textEvents.add(((TextInputEventData) event.payload()).type()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> focusEvents.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            container.setVisible(false);
+            focus.synchronize();
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), textEvents);
+            assertEquals(List.of(UiEventType.FOCUS_LOST), focusEvents);
+            assertTrue(focus.focused().isEmpty());
+
+            container.setVisible(true);
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("入力", 2, 2)));
+            container.setEnabled(false);
+            focus.synchronize();
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL,
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), textEvents);
+            assertEquals(List.of(UiEventType.FOCUS_LOST, UiEventType.FOCUS_LOST), focusEvents);
+            assertTrue(focus.focused().isEmpty());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
 }
