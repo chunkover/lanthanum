@@ -32,6 +32,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private final List<UiElement> orderedRoots = new ArrayList<>();
     private UiElement focusedRoot;
     private UiElement compositionOwner;
+    private UiElement compositionRoot;
     private long focusMutationVersion;
     private boolean closed;
 
@@ -88,7 +89,9 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                 || !compositionOwner.isFocusable()
                 || !compositionOwner.isEffectivelyVisibleAndEnabled()
                 || !compositionOwner.acceptsTextInput()
-                || !belongsToRegisteredRoot(compositionOwner)
+                || compositionRoot == null
+                || !managers.containsKey(compositionRoot)
+                || !isWithinRoot(compositionOwner, compositionRoot)
                 || removedRootOwns(compositionOwner, removed));
         try {
             if (compositionInvalid) cancelComposition();
@@ -97,13 +100,6 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             // registry. Closing them now delivers their final focus-loss event.
             removed.forEach(FocusManager::close);
         }
-    }
-
-    private boolean belongsToRegisteredRoot(UiElement element) {
-        for (UiElement root : orderedRoots) {
-            if (isWithinRoot(element, root)) return true;
-        }
-        return false;
     }
 
     private boolean removedRootOwns(UiElement element, List<FocusManager> removed) {
@@ -234,9 +230,11 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             // Establish ownership before dispatch: handlers may synchronously
             // transfer focus, which must cancel this composition before FOCUS_LOST.
             compositionOwner = target;
+            compositionRoot = focusedRoot;
         } else if (compositionOwner == target) {
             // A committed string terminates the active pre-edit composition.
             compositionOwner = null;
+            compositionRoot = null;
         }
 
         boolean delivered = managers.get(focusedRoot)
@@ -244,6 +242,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         if (!delivered && compositionOwner == target
             && textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
             compositionOwner = null;
+            compositionRoot = null;
         }
         return delivered;
     }
@@ -252,6 +251,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private boolean cancelComposition() {
         UiElement owner = compositionOwner;
         compositionOwner = null;
+        compositionRoot = null;
         if (owner == null || owner.isDisposed()) return false;
         new UiEventDispatcher().dispatch(
             owner, new UiEvent(UiEventType.TEXT_INPUT, TextInputEventData.cancelComposition())
