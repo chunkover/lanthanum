@@ -17,7 +17,7 @@ repositories { maven("https://maven.neoforged.net/releases/") }
 sourceSets.main { java.srcDir("../common/src/main/java") }
 dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
-    add(neoForgeDependencyConfiguration.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
+    implementation("net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
     implementation(files(lanthanumNeoForgeJar))
 }
