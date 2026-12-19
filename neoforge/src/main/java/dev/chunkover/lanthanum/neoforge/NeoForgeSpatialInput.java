@@ -215,9 +215,8 @@ public final class NeoForgeSpatialInput {
     }
 
     private static void releaseFocusOutsideWorldInput(Minecraft client) {
-        if (client.screen == null && client.level != null && client.player != null
-            && client.mouseHandler.isMouseGrabbed()) return;
-        FOCUS.clearFocus();
+        if (hasWorldInputContext(client)) return;
+        if (FOCUS.focused().isPresent()) FOCUS.clearFocus();
         syncTextInputFocus(client);
     }
 
