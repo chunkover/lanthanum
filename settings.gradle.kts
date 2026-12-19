@@ -7,16 +7,10 @@ pluginManagement {
         maven("https://maven.neoforged.net/releases/")
     }
 }
-
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
-
 rootProject.name = "lanthanum"
-
-include(":lanthanum-core")
-include(":common")
-include(":fabric")
-include(":neoforge")
-
+include(":lanthanum-core", ":common", ":fabric", ":neoforge")
+include(":examples:common", ":examples:fabric", ":examples:neoforge")
 project(":lanthanum-core").projectDir = file("modules/core")

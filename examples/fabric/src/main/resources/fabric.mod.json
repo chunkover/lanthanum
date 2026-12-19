@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "lanthanum_example",
+  "version": "${version}",
+  "name": "Lanthanum Example",
+  "description": "In-game integration and regression scenario for Lanthanum.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.chunkover.lanthanum.example.fabric.LanthanumExampleFabricClient"]
+  },
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "fabric-api": ">=${fabric_api_version}",
+    "minecraft": "~${minecraft_version}",
+    "architectury": ">=${architectury_api_version}",
+    "lanthanum": "*"
+  }
+}
