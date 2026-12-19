@@ -105,4 +105,32 @@ class FocusManagerTest {
         }
         root.close();
     }
+
+    @Test
+    void reentrantFocusLossHandlerSupersedesThePendingGain() {
+        UiElement root = new UiElement();
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement second = new UiElement().setFocusable(true);
+        UiElement third = new UiElement().setFocusable(true);
+        root.addChild(first).addChild(second).addChild(third);
+        List<String> events = new ArrayList<>();
+        FocusManager[] holder = new FocusManager[1];
+        first.addEventListener(UiEventType.FOCUS_GAINED, false, event -> events.add("first+"));
+        first.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            events.add("first-");
+            assertTrue(holder[0].requestFocus(third));
+        });
+        second.addEventListener(UiEventType.FOCUS_GAINED, false, event -> events.add("second+"));
+        third.addEventListener(UiEventType.FOCUS_GAINED, false, event -> events.add("third+"));
+
+        try (FocusManager focus = new FocusManager(root)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(first));
+            assertTrue(focus.requestFocus(second));
+            assertSame(third, focus.focused().orElseThrow());
+            assertEquals(List.of("first+", "first-", "third+"), events);
+        }
+        root.close();
+    }
+
 }
