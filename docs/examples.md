@@ -73,7 +73,7 @@ Run the same sequence independently on Fabric and NeoForge:
 2. Enter a world and confirm the spatial surface appears in the intended position and orientation.
 3. Move the pointer across the surface and verify hover transitions.
 4. Click the button repeatedly; verify exactly one increment per completed click.
-5. Press and hold on the drag target, move beyond the drag threshold, then release; verify `DRAG_START`, repeated `DRAG_MOVE`, and one `DRAG_END`, with no click. Repeat by pressing the `Replace UI root` control; verify the replacement screen appears, the old control's cancellation count is reflected on the new screen, and no click or `DRAG_END` follows the cancelled press. Use `Restore original UI` to return.
+5. Press and hold on the drag target, move beyond the drag threshold, then release; verify `DRAG_START`, repeated `DRAG_MOVE`, and one `DRAG_END`, with no click.
 6. Scroll over the scroll target and outside the surface; verify the visible counter changes only for the target and only the UI consumes the former.
 7. Focus each eligible control by pointer and keyboard; verify Tab and Shift+Tab traversal.
 8. Focus the text target, type Latin text, and use an IME composition/commit/cancel sequence. Verify committed text appears once, pre-edit text is temporary, and cancellation preserves prior committed text.

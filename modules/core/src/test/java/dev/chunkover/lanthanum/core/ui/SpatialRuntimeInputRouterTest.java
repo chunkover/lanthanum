@@ -662,4 +662,86 @@ class SpatialRuntimeInputRouterTest {
         }
         runtime.close();
     }
+
+    @Test
+    void replacingUiRootCancelsEveryHeldButtonAndDoesNotLeakIntoReplacement() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement originalRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement originalTarget = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementTarget = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        originalRoot.addChild(originalTarget);
+        replacementRoot.addChild(replacementTarget);
+        surface.setUiRoot(originalRoot);
+        instance.scene().root().addChild(surface);
+
+        AtomicInteger originalDowns = new AtomicInteger();
+        AtomicInteger originalCancels = new AtomicInteger();
+        AtomicInteger originalUps = new AtomicInteger();
+        AtomicInteger originalClicks = new AtomicInteger();
+        AtomicInteger replacementDowns = new AtomicInteger();
+        AtomicInteger replacementUps = new AtomicInteger();
+        AtomicInteger replacementClicks = new AtomicInteger();
+        originalTarget.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            originalDowns.incrementAndGet();
+            // Defer registration replacement until the next runtime update;
+            // both simultaneous button transitions still belong to this root.
+            surface.setUiRoot(replacementRoot);
+        });
+        originalTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> originalCancels.incrementAndGet());
+        originalTarget.addEventListener(UiEventType.POINTER_UP, false,
+            event -> originalUps.incrementAndGet());
+        originalTarget.addEventListener(UiEventType.CLICK, false,
+            event -> originalClicks.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> replacementDowns.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.POINTER_UP, false,
+            event -> replacementUps.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.CLICK, false,
+            event -> replacementClicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray),
+                Set.of(PointerButton.PRIMARY, PointerButton.SECONDARY)));
+            assertEquals(2, originalDowns.get());
+
+            // Synchronization observes the changed UI root and cancels both
+            // button-specific press lifecycles on the old tree.
+            assertTrue(router.update(Optional.of(ray),
+                Set.of(PointerButton.PRIMARY, PointerButton.SECONDARY)));
+            assertEquals(2, originalCancels.get());
+            assertEquals(0, replacementDowns.get());
+
+            // Releasing the old physical buttons cannot target the new tree.
+            assertTrue(router.update(Optional.of(ray), Set.of()));
+            assertEquals(0, originalUps.get());
+            assertEquals(0, originalClicks.get());
+            assertEquals(0, replacementUps.get());
+            assertEquals(0, replacementClicks.get());
+
+            // A genuinely new interaction on the replacement root works.
+            assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(Optional.of(ray), Set.of()));
+        }
+
+        assertEquals(2, originalDowns.get());
+        assertEquals(2, originalCancels.get());
+        assertEquals(0, originalUps.get());
+        assertEquals(0, originalClicks.get());
+        assertEquals(1, replacementDowns.get());
+        assertEquals(1, replacementUps.get());
+        assertEquals(1, replacementClicks.get());
+        runtime.close();
+        originalRoot.close();
+        replacementRoot.close();
+    }
+
 }
