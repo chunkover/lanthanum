@@ -353,7 +353,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             }
         }
         for (SpatialInstance instance : current) {
-            instances.computeIfAbsent(instance, current -> new InstanceState(current, pressFocusHandler))
+            instances.computeIfAbsent(instance, candidate -> new InstanceState(candidate, pressFocusHandler))
                 .refreshRegistrations();
         }
     }
