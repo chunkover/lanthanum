@@ -108,7 +108,8 @@ public final class NeoForgeSpatialInput {
         String text = event.fullText();
         int codePoints = Math.max(0, Math.min(event.caretPosition(), text.codePointCount(0, text.length())));
         int caret = text.offsetByCodePoints(0, codePoints);
-        return FOCUS.dispatchTextInput(TextInputEventData.composition(text, caret, caret));
+        return FOCUS.dispatchTextInput(TextInputEventData.composition(
+            text, caret, caret, event.blocks(), event.focusedBlock()));
     }
 
     @SubscribeEvent
