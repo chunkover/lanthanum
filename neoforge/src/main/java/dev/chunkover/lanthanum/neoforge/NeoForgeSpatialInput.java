@@ -135,7 +135,7 @@ final class NeoForgeSpatialInput {
 
     private static KeyEventData keyEvent(InputEvent.Key event) {
         String translatedName = InputConstants.Type.KEYBOARD
-            .getOrCreate(event.getKeycode()).getName();
+            .getOrCreate(event.getKey()).getName();
         String prefix = "key.keyboard.";
         String symbolic = translatedName.startsWith(prefix)
             ? translatedName.substring(prefix.length()).toUpperCase(Locale.ROOT).replace('.', '_')
@@ -143,7 +143,7 @@ final class NeoForgeSpatialInput {
         KeyCode key = KeyCode.named(symbolic);
 
         int modifiers = event.getModifiers();
-        EnumSet< KeyModifier > active = EnumSet.noneOf(KeyModifier.class);
+        EnumSet<KeyModifier> active = EnumSet.noneOf(KeyModifier.class);
         if ((modifiers & InputConstants.MOD_SHIFT) != 0) active.add(KeyModifier.SHIFT);
         if ((modifiers & InputConstants.MOD_CONTROL) != 0) active.add(KeyModifier.CONTROL);
         if ((modifiers & InputConstants.MOD_ALT) != 0) active.add(KeyModifier.ALT);
