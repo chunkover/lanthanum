@@ -25,6 +25,6 @@ side="CLIENT"
 [[dependencies.lanthanum_example]]
 modId="lanthanum"
 type="required"
-versionRange="[0.1.0,)"
+versionRange="[0.1.0-SNAPSHOT,)"
 ordering="AFTER"
 side="CLIENT"

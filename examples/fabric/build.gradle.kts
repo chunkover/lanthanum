@@ -20,7 +20,7 @@ dependencies {
     implementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
     implementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
     implementation("dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
-    modImplementation(project(":fabric"))
+    implementation(project(":fabric"))
     add("commonBundle", project(":examples:common")) { isTransitive = false }
     add("shadowCommon", project(path = ":examples:common", configuration = "transformProductionFabric")) { isTransitive = false }
 }

@@ -20,7 +20,7 @@ dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     add(neoForgeDependencyConfiguration.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
-    modImplementation(project(":neoforge"))
+    implementation(project(":neoforge"))
     add("commonBundle", project(":examples:common")) { isTransitive = false }
     add("shadowCommon", project(path = ":examples:common", configuration = "transformProductionNeoForge")) { isTransitive = false }
 }
