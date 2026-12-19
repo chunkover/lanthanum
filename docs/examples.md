@@ -21,18 +21,20 @@ examples/
 
 The Fabric and NeoForge examples are separate artifacts and are not bundled into either production Lanthanum loader artifact. The common directory is a shared source directory, not a separate Gradle subproject; each example compiles the same scenario sources against its own loader. Loader-specific entrypoints only bootstrap the scenario and own loader lifecycle integration.
 
-## Baseline scenario
+## Current scenario
 
-The initial smoke scenario now creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, and a second focusable target. This validates the first end-to-end rendering and pointer/focus path. The complete target scenario is intended to grow to include:
+The shared scenario creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, secondary focus target, and a text-input target. The text target opts into text input and displays committed text separately from active IME pre-edit text. Composition cancellation clears only the pre-edit display; committed text remains intact.
 
-- A visible background and title.
-- A button whose label and counter change on click.
-- A focusable text-input control that accepts committed text and IME composition.
-- A focusable secondary control to verify Tab and Shift+Tab traversal.
+This exercises the public focus and text event path at the common scenario boundary. It is still a smoke fixture: successful compilation does not prove actual keyboard, text, or IME delivery in a running client.
+
+The scenario is intended to grow further to include:
+
 - A scrollable region with a visible scroll position.
 - A custom-geometry visual to prove the API is not limited to built-in widgets.
+- Explicit pointer drag and cancellation diagnostics.
+- Resource replacement and lifecycle stress cases.
 
-The scenario must be usable in a normal world without requiring commands, external assets, or a resource pack. A documented development key may toggle visibility, but pointer interaction must use the normal in-world mouse path.
+The scenario must be usable in a normal world without requiring commands, external assets, or a resource pack.
 
 ## Shared behavior contract
 
@@ -76,7 +78,7 @@ Run the same sequence independently on Fabric and NeoForge:
 5. Press and hold while moving, then release; verify drag behavior and no accidental click.
 6. Scroll over the surface and outside it; verify only the UI consumes the former.
 7. Focus each eligible control by pointer and keyboard; verify Tab and Shift+Tab traversal.
-8. Type Latin text and use an IME composition/commit/cancel sequence; verify no duplicate committed characters and no stale composition.
+8. Focus the text target, type Latin text, and use an IME composition/commit/cancel sequence. Verify committed text appears once, pre-edit text is temporary, and cancellation preserves prior committed text.
 9. Replace or hide the UI while a pointer sequence is active; verify cancellation and no stuck pressed state.
 10. Leave and re-enter the world; verify no stale input, focus, or scene state.
 11. Close the client; verify orderly teardown and inspect logs for exceptions.
