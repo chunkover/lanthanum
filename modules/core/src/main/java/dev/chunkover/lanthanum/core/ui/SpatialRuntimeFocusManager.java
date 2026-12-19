@@ -43,34 +43,35 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public void synchronize() {
         ensureOpen();
         if (runtime.isClosed()) {
-            cancelComposition();
-            for (FocusManager manager : managers.values()) manager.close();
+            List<FocusManager> removed = new ArrayList<>(managers.values());
             managers.clear();
             orderedRoots.clear();
             focusedRoot = null;
+            // Publish the empty registry before callbacks so reentrant requests
+            // cannot target roots belonging to a closed runtime.
+            try {
+                cancelComposition();
+            } finally {
+                removed.forEach(FocusManager::close);
+            }
             return;
         }
+
         List<UiElement> discovered = new ArrayList<>();
         for (SpatialInstance instance : runtime.instances()) {
             if (instance.isDisposed() || !instance.isAvailable()) continue;
             collect(instance.scene().root(), discovered);
         }
 
-        if (compositionOwner != null && (compositionOwner.isDisposed()
-            || !compositionOwner.isFocusable()
-            || !compositionOwner.isEffectivelyVisibleAndEnabled()
-            || !compositionOwner.acceptsTextInput())) {
-            cancelComposition();
-        }
+        // Stage the complete registry transition before dispatching any user
+        // callbacks. FOCUS_LOST / composition-cancel listeners may reenter this
+        // manager and must observe only the new scene topology.
+        List<FocusManager> removed = new ArrayList<>();
         for (UiElement root : List.copyOf(managers.keySet())) {
             if (!discovered.contains(root) || root.isDisposed()) {
-                if (compositionOwner != null && isWithinRoot(compositionOwner, root)) cancelComposition();
-                FocusManager removed = managers.remove(root);
-                if (focusedRoot == root) {
-                    if (!root.isDisposed()) removed.clearFocus();
-                    focusedRoot = null;
-                }
-                removed.close();
+                FocusManager manager = managers.remove(root);
+                if (manager != null) removed.add(manager);
+                if (focusedRoot == root) focusedRoot = null;
             }
         }
         for (UiElement root : discovered) {
@@ -81,7 +82,27 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             if (managers.containsKey(root) && !orderedRoots.contains(root)) orderedRoots.add(root);
         }
         if (focusedRoot != null && !managers.containsKey(focusedRoot)) focusedRoot = null;
-        if (focusedRoot != null) managers.get(focusedRoot).focused();
+
+        boolean compositionInvalid = compositionOwner != null
+            && (compositionOwner.isDisposed()
+                || !compositionOwner.isFocusable()
+                || !compositionOwner.isEffectivelyVisibleAndEnabled()
+                || !compositionOwner.acceptsTextInput()
+                || removedRootOwns(compositionOwner, removed));
+        try {
+            if (compositionInvalid) cancelComposition();
+        } finally {
+            // Removed managers are already unreachable from the public
+            // registry. Closing them now delivers their final focus-loss event.
+            removed.forEach(FocusManager::close);
+        }
+    }
+
+    private boolean removedRootOwns(UiElement element, List<FocusManager> removed) {
+        for (FocusManager manager : removed) {
+            if (isWithinRoot(element, manager.root())) return true;
+        }
+        return false;
     }
 
     public Optional<UiElement> focused() {
@@ -265,12 +286,18 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     @Override
     public void close() {
         if (closed) return;
-        cancelComposition();
-        for (FocusManager manager : managers.values()) manager.close();
+        // Make teardown atomic from listeners' point of view. Reentrant public
+        // calls fail rather than repopulating a manager that is being closed.
+        closed = true;
+        List<FocusManager> closingManagers = new ArrayList<>(managers.values());
         managers.clear();
         orderedRoots.clear();
         focusedRoot = null;
-        closed = true;
+        try {
+            cancelComposition();
+        } finally {
+            closingManagers.forEach(FocusManager::close);
+        }
     }
 
     private void ensureOpen() {
