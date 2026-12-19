@@ -11,6 +11,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Routes logical pointer samples to a retained UI tree.
@@ -22,15 +23,16 @@ public final class UiPointerRouter implements AutoCloseable {
     private final UiHitTester hitTester;
     private final UiEventDispatcher dispatcher;
     private final double dragThreshold;
+    private final Consumer<UiElement> pressFocusHandler;
     private final Map<Integer, PointerState> pointers = new HashMap<>();
     private boolean closed;
 
     public UiPointerRouter() {
-        this(new UiHitTester(), new UiEventDispatcher(), 4.0);
+        this(new UiHitTester(), new UiEventDispatcher(), 4.0, ignored -> {});
     }
 
     public UiPointerRouter(UiHitTester hitTester, UiEventDispatcher dispatcher) {
-        this(hitTester, dispatcher, 4.0);
+        this(hitTester, dispatcher, 4.0, ignored -> {});
     }
 
     public UiPointerRouter(
@@ -38,8 +40,18 @@ public final class UiPointerRouter implements AutoCloseable {
         UiEventDispatcher dispatcher,
         double dragThreshold
     ) {
+        this(hitTester, dispatcher, dragThreshold, ignored -> {});
+    }
+
+    public UiPointerRouter(
+        UiHitTester hitTester,
+        UiEventDispatcher dispatcher,
+        double dragThreshold,
+        Consumer<UiElement> pressFocusHandler
+    ) {
         this.hitTester = Objects.requireNonNull(hitTester, "hitTester");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
+        this.pressFocusHandler = Objects.requireNonNull(pressFocusHandler, "pressFocusHandler");
         if (!Double.isFinite(dragThreshold) || dragThreshold < 0.0) {
             throw new IllegalArgumentException("Drag threshold must be finite and non-negative");
         }
@@ -81,7 +93,19 @@ public final class UiPointerRouter implements AutoCloseable {
 
         PressState current = new PressState(target.orElse(null), data.x(), data.y());
         state.presses.put(data.button(), current);
-        target.ifPresent(element -> dispatch(element, UiEventType.POINTER_DOWN, data));
+        UiElement pressedTarget = current.target;
+        if (pressedTarget != null && pressedTarget.isFocusable()) {
+            // Focus is established before POINTER_DOWN so the element's event
+            // handlers may deliberately transfer focus afterward.
+            pressFocusHandler.accept(pressedTarget);
+        }
+        // Focus callbacks are user code: they may synchronously mutate the UI
+        // tree or reenter pointer routing. Do not dispatch down to a stale press.
+        cancelInvalidState(state, data);
+        if (state.presses.get(data.button()) == current
+            && (pressedTarget == null || isValidTarget(root, pressedTarget))) {
+            if (pressedTarget != null) dispatch(pressedTarget, UiEventType.POINTER_DOWN, data);
+        }
         return target;
     }
 
