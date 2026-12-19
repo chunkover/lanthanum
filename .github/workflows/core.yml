@@ -30,3 +30,7 @@ jobs:
           gradle-version: '9.8.0'
       - name: Build all modules and run core tests
         run: gradle --no-daemon --stacktrace build
+      - name: Validate example client run task graphs
+        run: |
+          gradle --no-daemon :examples:fabric:runClient --dry-run
+          gradle --no-daemon :examples:neoforge:runClient --dry-run

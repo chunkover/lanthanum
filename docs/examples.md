@@ -56,7 +56,7 @@ The intended entrypoints are:
 - Fabric: `gradle :examples:fabric:runClient`
 - NeoForge: `gradle :examples:neoforge:runClient`
 
-These task paths become supported only after the example projects and their run configurations are implemented. Do not document a command as verified until it has actually been executed.
+Both loader projects and their Loom platform settings are now part of the Gradle build. CI validates that the client run task graphs can be configured with `--dry-run`; this does not launch Minecraft and is not evidence of in-game behavior.
 
 ## Verification layers
 
