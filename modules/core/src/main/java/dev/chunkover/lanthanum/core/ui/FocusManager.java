@@ -70,7 +70,12 @@ public final class FocusManager implements AutoCloseable {
         focused = element;
         ++focusGeneration;
         dispatchFocusEvent(element, UiEventType.FOCUS_GAINED);
-        return true;
+        // FOCUS_GAINED handlers are allowed to mutate the retained tree or
+        // change eligibility synchronously. Do not leave a stale owner behind.
+        if (focused == element && (!isEligible(element) || !isWithinRoot(element))) {
+            clearFocus();
+        }
+        return focused == element;
     }
 
     public boolean clearFocus() {
