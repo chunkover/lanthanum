@@ -39,6 +39,13 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     /** Refreshes registered roots after scene or UI-tree mutations. */
     public void synchronize() {
         ensureOpen();
+        if (runtime.isClosed()) {
+            for (FocusManager manager : managers.values()) manager.close();
+            managers.clear();
+            orderedRoots.clear();
+            focusedRoot = null;
+            return;
+        }
         List<UiElement> discovered = new ArrayList<>();
         for (SpatialInstance instance : runtime.instances()) {
             if (instance.isDisposed() || !instance.isAvailable()) continue;
@@ -123,7 +130,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public boolean dispatchKeyDown(KeyEventData keyEvent) {
         Objects.requireNonNull(keyEvent, "keyEvent");
         if (keyEvent.key().equals(KeyCode.TAB)
-            && keyEvent.modifiers().stream().allMatch(modifier -> modifier == KeyModifier.SHIFT)) {
+            && keyEvent.modifiers().stream().noneMatch(modifier ->
+                modifier == KeyModifier.CONTROL
+                    || modifier == KeyModifier.ALT
+                    || modifier == KeyModifier.META)) {
             return moveFocus(!keyEvent.modifiers().contains(KeyModifier.SHIFT));
         }
         return dispatch(UiEventType.KEY_DOWN, keyEvent);
