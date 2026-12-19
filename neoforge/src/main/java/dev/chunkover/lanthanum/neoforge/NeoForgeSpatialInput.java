@@ -85,6 +85,10 @@ public final class NeoForgeSpatialInput {
     public static boolean onKeyboardEvent(KeyEvent event, int action) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isWindowActive()) return false;
+        if (!hasWorldInputContext(client)) {
+            releaseFocusOutsideWorldInput(client);
+            return false;
+        }
         KeyEventData key = keyEvent(event, action);
         if (action == InputConstants.PRESS || action == InputConstants.REPEAT) {
             boolean handled = FOCUS.dispatchKeyDown(key);
@@ -96,14 +100,24 @@ public final class NeoForgeSpatialInput {
     }
 
     public static boolean onTextInput(String text) {
-        if (!Minecraft.getInstance().isWindowActive()) return false;
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return false;
+        if (!hasWorldInputContext(client)) {
+            releaseFocusOutsideWorldInput(client);
+            return false;
+        }
         boolean handled = FOCUS.dispatchTextInput(TextInputEventData.committed(text));
         syncTextInputFocus(Minecraft.getInstance());
         return handled;
     }
 
     public static boolean onTextEditing(PreeditEvent event) {
-        if (!Minecraft.getInstance().isWindowActive()) return false;
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return false;
+        if (!hasWorldInputContext(client)) {
+            releaseFocusOutsideWorldInput(client);
+            return false;
+        }
         if (event == null) {
             boolean handled = FOCUS.dispatchTextInput(TextInputEventData.cancelComposition());
             syncTextInputFocus(Minecraft.getInstance());
@@ -128,6 +142,7 @@ public final class NeoForgeSpatialInput {
             rayWasAvailable = false;
             return;
         }
+        releaseFocusOutsideWorldInput(client);
 
         Optional<Ray3> ray = currentRay(client);
         if (ray.isPresent()) {
@@ -192,6 +207,18 @@ public final class NeoForgeSpatialInput {
             : KeyEventData.KeyLocation.STANDARD;
         return new KeyEventData(key, active, location,
             action == InputConstants.REPEAT || event.repeat());
+    }
+
+    private static boolean hasWorldInputContext(Minecraft client) {
+        return client.screen == null && client.level != null && client.player != null
+            && client.mouseHandler.isMouseGrabbed() && client.isWindowActive();
+    }
+
+    private static void releaseFocusOutsideWorldInput(Minecraft client) {
+        if (client.screen == null && client.level != null && client.player != null
+            && client.mouseHandler.isMouseGrabbed()) return;
+        FOCUS.clearFocus();
+        syncTextInputFocus(client);
     }
 
     private static void syncTextInputFocus(Minecraft client) {
