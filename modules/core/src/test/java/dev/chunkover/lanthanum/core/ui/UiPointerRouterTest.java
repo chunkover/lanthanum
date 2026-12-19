@@ -385,4 +385,25 @@ class UiPointerRouterTest {
         assertEquals(List.of(UiEventType.POINTER_CANCEL), captureEvents);
         root.close();
     }
+
+    @Test
+    void invalidatedCapturedPressReceivesOnlyOneCancellation() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(12, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(12, target));
+            target.setEnabled(false);
+            router.move(root, PointerEventData.position(12, 60, 60));
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_CANCEL), events);
+        root.close();
+    }
 }
