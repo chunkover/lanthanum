@@ -82,6 +82,13 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         return current;
     }
 
+    /** Returns true only when the runtime's focus owner explicitly accepts text input. */
+    public boolean focusedAcceptsTextInput() {
+        ensureOpen();
+        synchronize();
+        return focusedRoot != null && managers.get(focusedRoot).focusedAcceptsTextInput();
+    }
+
     /** Requests focus for an element belonging to a currently registered UI root. */
     public boolean requestFocus(UiElement element) {
         ensureOpen();
