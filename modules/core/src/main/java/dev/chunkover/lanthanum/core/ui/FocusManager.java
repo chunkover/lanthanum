@@ -39,6 +39,11 @@ public final class FocusManager implements AutoCloseable {
         return Optional.ofNullable(focused);
     }
 
+    /** Returns true only when the current focus owner explicitly accepts text input. */
+    public boolean focusedAcceptsTextInput() {
+        return focused().filter(UiElement::acceptsTextInput).isPresent();
+    }
+
     public boolean requestFocus(UiElement element) {
         ensureOpen();
         Objects.requireNonNull(element, "element");
