@@ -708,7 +708,7 @@ class SpatialRuntimeInputRouterTest {
 
             // Only a fresh press after the release may interact with the new world.
             assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
-            router.update(Optional.of(ray), Set.of());
+            assertTrue(router.update(Optional.of(ray), Set.of()));
         }
 
         assertEquals(1, oldDowns.get());
