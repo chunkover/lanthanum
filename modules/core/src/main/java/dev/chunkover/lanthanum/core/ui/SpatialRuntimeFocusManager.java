@@ -32,6 +32,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private final List<UiElement> orderedRoots = new ArrayList<>();
     private UiElement focusedRoot;
     private UiElement compositionOwner;
+    private long focusMutationVersion;
     private boolean closed;
 
     public SpatialRuntimeFocusManager(SpatialRuntime runtime) {
@@ -104,21 +105,38 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(element, "element");
         synchronize();
+        long requestVersion = ++focusMutationVersion;
         for (UiElement root : orderedRoots) {
             if (isWithinRoot(element, root)) {
                 if (compositionOwner != null && compositionOwner != element
                     && element.isFocusable() && element.isEffectivelyVisibleAndEnabled()) {
                     cancelComposition();
+                    if (focusMutationVersion != requestVersion) {
+                        return focused().filter(current -> current == element).isPresent();
+                    }
                 }
                 if (focusedRoot != null && focusedRoot != root) {
                     cancelComposition();
-                    managers.get(focusedRoot).clearFocus();
+                    if (focusMutationVersion != requestVersion) {
+                        return focused().filter(current -> current == element).isPresent();
+                    }
+                    UiElement previousRoot = focusedRoot;
+                    FocusManager previousManager = managers.get(previousRoot);
+                    if (previousManager != null) previousManager.clearFocus();
+                    if (focusMutationVersion != requestVersion) {
+                        return focused().filter(current -> current == element).isPresent();
+                    }
                 }
-                if (managers.get(root).requestFocus(element)) {
-                    focusedRoot = root;
-                    return true;
+                focusedRoot = root;
+                boolean accepted = managers.get(root).requestFocus(element);
+                if (focusMutationVersion != requestVersion) {
+                    return focused().filter(current -> current == element).isPresent();
                 }
-                return false;
+                if (!accepted) {
+                    if (focusedRoot == root && managers.get(root).focused().isEmpty()) focusedRoot = null;
+                    return false;
+                }
+                return true;
             }
         }
         return false;
@@ -127,9 +145,11 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public boolean clearFocus() {
         ensureOpen();
         synchronize();
+        long requestVersion = ++focusMutationVersion;
         if (focusedRoot == null) return false;
         FocusManager manager = managers.get(focusedRoot);
         cancelComposition();
+        if (focusMutationVersion != requestVersion) return true;
         focusedRoot = null;
         return manager != null && manager.clearFocus();
     }
