@@ -50,17 +50,14 @@ class SpatialRuntimeInputRouterTest {
         try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
              SpatialRuntimeInputRouter router =
                  new SpatialRuntimeInputRouter(runtime, focus::requestFocus)) {
-            pressed.addEventListener(UiEventType.POINTER_DOWN, false,
-                event -> assertSame(pressed, focus.focused().orElseThrow()));
+            // The default focus is installed before POINTER_DOWN. A handler
+            // may then deliberately transfer focus to another element.
+            pressed.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                assertSame(pressed, focus.focused().orElseThrow());
+                assertTrue(focus.requestFocus(redirected));
+            });
             assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
-            assertSame(pressed, focus.focused().orElseThrow());
-
-            // A pointer-down handler may intentionally override the default
-            // focus after the press target has received focus.
-            pressed.addEventListener(UiEventType.POINTER_UP, false,
-                event -> focus.requestFocus(redirected));
-            assertTrue(router.update(Optional.of(ray), Set.of()));
-            assertSame(pressed, focus.focused().orElseThrow());
+            assertSame(redirected, focus.focused().orElseThrow());
         }
 
         runtime.close();
