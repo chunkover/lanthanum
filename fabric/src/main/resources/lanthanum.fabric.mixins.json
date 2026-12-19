@@ -3,7 +3,8 @@
   "minVersion": "0.8",
   "package": "dev.chunkover.lanthanum.fabric.mixin",
   "client": [
-    "MouseHandlerMixin"
+    "MouseHandlerMixin",
+    "KeyboardHandlerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
