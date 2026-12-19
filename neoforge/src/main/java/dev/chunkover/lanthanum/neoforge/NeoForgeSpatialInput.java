@@ -38,7 +38,7 @@ import java.util.Set;
  * paths. The locked first-person camera direction is the pointer ray.</p>
  */
 @EventBusSubscriber(modid = LanthanumCommon.MOD_ID, value = Dist.CLIENT)
-final class NeoForgeSpatialInput {
+public final class NeoForgeSpatialInput {
     // GLFW input action/button values are part of the public callback contract.
     private static final int ACTION_RELEASE = 0;
     private static final int ACTION_PRESS = 1;
@@ -80,7 +80,7 @@ final class NeoForgeSpatialInput {
     }
 
     /** Called from the keyboard mixin before vanilla dispatches the key. */
-    static boolean onKeyboardEvent(KeyEvent event, int action) {
+    public static boolean onKeyboardEvent(KeyEvent event, int action) {
         Minecraft client = Minecraft.getInstance();
         if (!client.isWindowActive()) return false;
         KeyEventData key = keyEvent(event, action);
@@ -91,12 +91,12 @@ final class NeoForgeSpatialInput {
         return false;
     }
 
-    static boolean onTextInput(String text) {
+    public static boolean onTextInput(String text) {
         if (!Minecraft.getInstance().isWindowActive()) return false;
         return FOCUS.dispatchTextInput(TextInputEventData.committed(text));
     }
 
-    static boolean onTextEditing(PreeditEvent event) {
+    public static boolean onTextEditing(PreeditEvent event) {
         if (!Minecraft.getInstance().isWindowActive()) return false;
         if (event == null) {
             return FOCUS.dispatchTextInput(TextInputEventData.cancelComposition());
