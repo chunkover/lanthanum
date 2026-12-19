@@ -15,7 +15,6 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpatialRuntimeFocusManagerTest {
-    private static final SpatialRuntimeFocusManager[] focusHolder = new SpatialRuntimeFocusManager[1];
     @Test
     void traversesFocusAcrossSpatialUiRootsAndRoutesTextSeparately() {
         SpatialRuntime runtime = new SpatialRuntime();
@@ -280,6 +279,7 @@ class SpatialRuntimeFocusManagerTest {
         instance.scene().root().addChild(surface);
 
         List<TextInputEventData.Type> types = new ArrayList<>();
+        SpatialRuntimeFocusManager[] focusHolder = new SpatialRuntimeFocusManager[1];
         first.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
             TextInputEventData data = (TextInputEventData) event.payload();
             types.add(data.type());
