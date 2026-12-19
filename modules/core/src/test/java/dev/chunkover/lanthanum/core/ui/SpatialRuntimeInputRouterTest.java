@@ -744,4 +744,127 @@ class SpatialRuntimeInputRouterTest {
         replacementRoot.close();
     }
 
+
+    @Test
+    void disposingUiRootWhileMultiplePointersArePressedDoesNotLeakIntoRecreatedRoot() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement originalRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement originalTarget = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        originalRoot.addChild(originalTarget);
+        surface.setUiRoot(originalRoot);
+        instance.scene().root().addChild(surface);
+
+        AtomicInteger originalDowns = new AtomicInteger();
+        AtomicInteger replacementDowns = new AtomicInteger();
+        AtomicInteger replacementUps = new AtomicInteger();
+        AtomicInteger replacementClicks = new AtomicInteger();
+        originalTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> originalDowns.incrementAndGet());
+
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementTarget = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        replacementRoot.addChild(replacementTarget);
+        replacementTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> replacementDowns.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.POINTER_UP, false,
+            event -> replacementUps.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.CLICK, false,
+            event -> replacementClicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(31, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(32, Optional.of(ray), Set.of(PointerButton.SECONDARY)));
+            assertEquals(2, originalDowns.get());
+
+            // Disposal makes the old target ineligible for callbacks. The next
+            // synchronization must still discard both in-flight pointer states.
+            originalRoot.close();
+            surface.clearUiRoot();
+            assertFalse(router.update(31, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertFalse(router.update(32, Optional.of(ray), Set.of(PointerButton.SECONDARY)));
+
+            surface.setUiRoot(replacementRoot);
+            assertTrue(router.update(31, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(32, Optional.of(ray), Set.of(PointerButton.SECONDARY)));
+            assertEquals(0, replacementDowns.get());
+
+            // Releases belonging to the old physical presses cannot complete
+            // against the newly registered root.
+            router.update(31, Optional.of(ray), Set.of());
+            router.update(32, Optional.of(ray), Set.of());
+            assertEquals(0, replacementUps.get());
+            assertEquals(0, replacementClicks.get());
+
+            // Fresh presses after both releases are routed normally.
+            router.update(31, Optional.of(ray), Set.of(PointerButton.PRIMARY));
+            router.update(31, Optional.of(ray), Set.of());
+        }
+
+        assertEquals(2, originalDowns.get());
+        assertEquals(1, replacementDowns.get());
+        assertEquals(1, replacementUps.get());
+        assertEquals(1, replacementClicks.get());
+        runtime.close();
+        replacementRoot.close();
+    }
+
+    @Test
+    void removingSurfaceFromSceneCancelsEveryActivePointerSequence() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        root.addChild(target);
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        AtomicInteger ups = new AtomicInteger();
+        AtomicInteger clicks = new AtomicInteger();
+        target.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> cancels.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_UP, false,
+            event -> ups.incrementAndGet());
+        target.addEventListener(UiEventType.CLICK, false,
+            event -> clicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            router.update(41, Optional.of(ray), Set.of(PointerButton.PRIMARY));
+            router.update(42, Optional.of(ray), Set.of(PointerButton.SECONDARY));
+            assertEquals(2, downs.get());
+
+            assertTrue(instance.scene().root().removeChild(surface));
+            router.update(41, Optional.of(ray), Set.of(PointerButton.PRIMARY));
+            router.update(42, Optional.of(ray), Set.of(PointerButton.SECONDARY));
+            assertEquals(2, cancels.get());
+
+            // A release after removal cannot be delivered to the detached tree.
+            router.update(41, Optional.of(ray), Set.of());
+            router.update(42, Optional.of(ray), Set.of());
+        }
+
+        assertEquals(2, downs.get());
+        assertEquals(2, cancels.get());
+        assertEquals(0, ups.get());
+        assertEquals(0, clicks.get());
+        runtime.close();
+        root.close();
+        surface.dispose();
+    }
+
 }
