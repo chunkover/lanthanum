@@ -341,4 +341,80 @@ class SpatialRuntimeFocusManagerTest {
         root.close();
     }
 
+
+    @Test
+    void rootRemovalPublishesNewRegistryBeforeCompositionCancellationCallbacks() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement removedRoot = new UiElement().setHitTestEnabled(false);
+        UiElement composingInput = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        removedRoot.addChild(composingInput);
+        UiElement survivingRoot = new UiElement().setHitTestEnabled(false);
+        UiElement survivingInput = new UiElement().setFocusable(true);
+        survivingRoot.addChild(survivingInput);
+
+        SpatialNode removedSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        SpatialNode survivingSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        removedSurface.setUiRoot(removedRoot);
+        survivingSurface.setUiRoot(survivingRoot);
+        instance.scene().root().addChild(removedSurface).addChild(survivingSurface);
+
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        composingInput.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            if (data.type() == TextInputEventData.Type.CANCEL) {
+                assertTrue(holder[0].requestFocus(survivingInput));
+            }
+        });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(composingInput));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            instance.scene().root().removeChild(removedSurface);
+            focus.synchronize();
+            assertSame(survivingInput, focus.focused().orElseThrow());
+            assertFalse(focus.requestFocus(composingInput));
+        }
+
+        runtime.close();
+        removedRoot.close();
+        survivingRoot.close();
+    }
+
+    @Test
+    void closePublishesClosedStateBeforeCompositionCancellationCallbacks() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            if (data.type() == TextInputEventData.Type.CANCEL) {
+                assertThrows(IllegalStateException.class, () -> focus.requestFocus(input));
+            }
+        });
+
+        assertTrue(focus.requestFocus(input));
+        assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+        assertDoesNotThrow(focus::close);
+        assertThrows(IllegalStateException.class, () -> focus.requestFocus(input));
+
+        runtime.close();
+        root.close();
+    }
+
 }
