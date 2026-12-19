@@ -1,5 +1,6 @@
 package dev.chunkover.lanthanum.core.ui.event;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -8,27 +9,50 @@ import java.util.Objects;
  * <p>Selection offsets are UTF-16 indices into {@code text}, matching Java's
  * string indexing. They must be within the string and may not split a
  * surrogate pair. COMPOSITION_UPDATE carries the current pre-edit text,
- * COMMIT carries committed text, and CANCEL carries no text.</p>
+ * selection/caret, and optional platform-neutral clause segmentation.
+ * COMMIT carries committed text, and CANCEL carries no text or metadata.</p>
+ *
+ * @param compositionBlocks ordered IME composition clauses; empty when unavailable
+ * @param focusedBlock index of the active clause, or -1 when unavailable
  */
 public record TextInputEventData(
     Type type,
     String text,
     int selectionStart,
-    int selectionEnd
+    int selectionEnd,
+    List<String> compositionBlocks,
+    int focusedBlock
 ) {
     public TextInputEventData {
         Objects.requireNonNull(type, "type");
         Objects.requireNonNull(text, "text");
+        compositionBlocks = List.copyOf(Objects.requireNonNull(compositionBlocks, "compositionBlocks"));
         validateUnicode(text);
+        for (String block : compositionBlocks) {
+            Objects.requireNonNull(block, "composition block");
+            validateUnicode(block);
+        }
         if (selectionStart < 0 || selectionEnd < selectionStart || selectionEnd > text.length()) {
             throw new IllegalArgumentException("Text selection is outside the supplied text");
         }
         if (!isCodePointBoundary(text, selectionStart) || !isCodePointBoundary(text, selectionEnd)) {
             throw new IllegalArgumentException("Text selection cannot split a surrogate pair");
         }
+        if (focusedBlock < -1 || focusedBlock >= compositionBlocks.size()) {
+            throw new IllegalArgumentException("Focused composition block is outside the supplied block list");
+        }
+        if (type != Type.COMPOSITION_UPDATE
+            && (!compositionBlocks.isEmpty() || focusedBlock != -1)) {
+            throw new IllegalArgumentException("Only composition updates may contain IME block metadata");
+        }
         if (type == Type.CANCEL && (!text.isEmpty() || selectionStart != 0 || selectionEnd != 0)) {
             throw new IllegalArgumentException("A cancelled composition must not contain text or selection");
         }
+    }
+
+    /** Backwards-compatible constructor without IME clause metadata. */
+    public TextInputEventData(Type type, String text, int selectionStart, int selectionEnd) {
+        this(type, text, selectionStart, selectionEnd, List.of(), -1);
     }
 
     public static TextInputEventData committed(String text) {
@@ -36,10 +60,18 @@ public record TextInputEventData(
         return new TextInputEventData(Type.COMMIT, text, text.length(), text.length());
     }
 
-    public static TextInputEventData composition(
-        String text, int selectionStart, int selectionEnd
-    ) {
+    public static TextInputEventData composition(String text, int selectionStart, int selectionEnd) {
         return new TextInputEventData(Type.COMPOSITION_UPDATE, text, selectionStart, selectionEnd);
+    }
+
+    public static TextInputEventData composition(
+        String text, int selectionStart, int selectionEnd,
+        List<String> compositionBlocks, int focusedBlock
+    ) {
+        return new TextInputEventData(
+            Type.COMPOSITION_UPDATE, text, selectionStart, selectionEnd,
+            compositionBlocks, focusedBlock
+        );
     }
 
     public static TextInputEventData cancelComposition() {
