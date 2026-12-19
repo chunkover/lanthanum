@@ -15,6 +15,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 class SpatialRuntimeFocusManagerTest {
+    private static final SpatialRuntimeFocusManager[] focusHolder = new SpatialRuntimeFocusManager[1];
     @Test
     void traversesFocusAcrossSpatialUiRootsAndRoutesTextSeparately() {
         SpatialRuntime runtime = new SpatialRuntime();
@@ -256,6 +257,47 @@ class SpatialRuntimeFocusManagerTest {
             input.setEnabled(false);
             assertFalse(focus.focusedAcceptsTextInput());
             assertEquals(TextInputEventData.Type.CANCEL, events.get(1).type());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
+    @Test
+    void cancelsCompositionWhenItsUpdateHandlerTransfersFocusReentrantly() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        UiElement second = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(first).addChild(second);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> types = new ArrayList<>();
+        first.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            types.add(data.type());
+            if (data.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
+                // The focus transfer happens synchronously inside event dispatch.
+                assertTrue(focusHolder[0].requestFocus(second));
+            }
+        });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            focusHolder[0] = focus;
+            assertTrue(focus.requestFocus(first));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            assertSame(second, focus.focused().orElseThrow());
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), types);
         }
 
         runtime.close();
