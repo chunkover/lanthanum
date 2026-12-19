@@ -57,7 +57,8 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
         if (compositionOwner != null && (compositionOwner.isDisposed()
             || !compositionOwner.isFocusable()
-            || !compositionOwner.isEffectivelyVisibleAndEnabled())) {
+            || !compositionOwner.isEffectivelyVisibleAndEnabled()
+            || !compositionOwner.acceptsTextInput())) {
             cancelComposition();
         }
         for (UiElement root : List.copyOf(managers.keySet())) {
