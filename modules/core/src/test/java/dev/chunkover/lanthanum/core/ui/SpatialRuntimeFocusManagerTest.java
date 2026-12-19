@@ -563,18 +563,19 @@ class SpatialRuntimeFocusManagerTest {
             assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
             container.setVisible(false);
             focus.synchronize();
+            assertTrue(focus.focused().isEmpty());
             assertEquals(List.of(
                 TextInputEventData.Type.COMPOSITION_UPDATE,
                 TextInputEventData.Type.CANCEL
             ), textEvents);
             assertEquals(List.of(UiEventType.FOCUS_LOST), focusEvents);
-            assertTrue(focus.focused().isEmpty());
 
             container.setVisible(true);
             assertTrue(focus.requestFocus(input));
             assertTrue(focus.dispatchTextInput(TextInputEventData.composition("入力", 2, 2)));
             container.setEnabled(false);
             focus.synchronize();
+            assertTrue(focus.focused().isEmpty());
             assertEquals(List.of(
                 TextInputEventData.Type.COMPOSITION_UPDATE,
                 TextInputEventData.Type.CANCEL,
@@ -582,7 +583,6 @@ class SpatialRuntimeFocusManagerTest {
                 TextInputEventData.Type.CANCEL
             ), textEvents);
             assertEquals(List.of(UiEventType.FOCUS_LOST, UiEventType.FOCUS_LOST), focusEvents);
-            assertTrue(focus.focused().isEmpty());
         }
 
         runtime.close();
