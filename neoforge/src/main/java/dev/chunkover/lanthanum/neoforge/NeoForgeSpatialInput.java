@@ -183,6 +183,9 @@ public final class NeoForgeSpatialInput {
     private static boolean synchronizeWindowFocus(Minecraft client) {
         boolean focused = client.isWindowActive();
         if (windowFocusKnown && windowWasFocused && !focused) {
+            // A lost window cannot deliver the matching key-up or IME completion.
+            // Release keyboard focus as well as cancelling the pointer sequence.
+            FOCUS.clearFocus();
             INPUT_QUEUE.enqueue(Type.CANCEL, SpatialRuntimeInputRouter.DEFAULT_POINTER_ID,
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
             ROUTER.processQueuedInput(INPUT_QUEUE);
