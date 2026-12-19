@@ -122,7 +122,8 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
     public boolean dispatchKeyDown(KeyEventData keyEvent) {
         Objects.requireNonNull(keyEvent, "keyEvent");
-        if (keyEvent.key().equals(KeyCode.TAB)) {
+        if (keyEvent.key().equals(KeyCode.TAB)
+            && keyEvent.modifiers().stream().allMatch(modifier -> modifier == KeyModifier.SHIFT)) {
             return moveFocus(!keyEvent.modifiers().contains(KeyModifier.SHIFT));
         }
         return dispatch(UiEventType.KEY_DOWN, keyEvent);
