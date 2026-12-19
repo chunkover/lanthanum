@@ -32,6 +32,10 @@ public final class ExampleScenario implements AutoCloseable {
     private final AtomicReference<String> committedText = new AtomicReference<>("");
     private final AtomicReference<String> composingText = new AtomicReference<>("");
     private final AtomicInteger scrollSteps = new AtomicInteger();
+    private final AtomicInteger dragStarts = new AtomicInteger();
+    private final AtomicInteger dragMoves = new AtomicInteger();
+    private final AtomicInteger dragEnds = new AtomicInteger();
+    private final AtomicInteger dragCancels = new AtomicInteger();
 
     private ExampleScenario() {
         instance = LanthanumCommon.clientRuntime().createInstance(context ->
@@ -41,7 +45,7 @@ public final class ExampleScenario implements AutoCloseable {
         );
 
         root = new UiElement()
-            .setBounds(new Bounds2(0.0, 0.0, 320.0, 180.0))
+            .setBounds(new Bounds2(0.0, 0.0, 320.0, 220.0))
             .setVisual((id, bounds, output) -> {
                 output.accept(new FillRectCommand(
                     id, bounds, new ColorRgba(0.035, 0.055, 0.085, 0.94), 8.0
@@ -143,11 +147,38 @@ public final class ExampleScenario implements AutoCloseable {
             scrollSteps.updateAndGet(current -> Math.max(-99, Math.min(99, current + delta)));
         });
 
-        root.addChild(counterButton).addChild(focusTarget).addChild(textInput).addChild(scrollTarget);
+        UiElement dragTarget = new UiElement()
+            .setBounds(new Bounds2(16.0, 184.0, 304.0, 212.0))
+            .setVisual((id, bounds, output) -> {
+                output.accept(new FillRectCommand(
+                    id, bounds, new ColorRgba(0.24, 0.18, 0.12, 1.0), 5.0
+                ));
+                output.accept(new TextCommand(
+                    id, bounds,
+                    "Drag: start " + dragStarts.get() + " / move " + dragMoves.get()
+                        + " / end " + dragEnds.get() + " / cancel " + dragCancels.get(),
+                    10.0, ColorRgba.WHITE, TextAlignment.CENTER
+                ));
+            });
+        dragTarget.addEventListener(UiEventType.DRAG_START, false, event -> {
+            if (event.payload() instanceof PointerEventData) dragStarts.incrementAndGet();
+        });
+        dragTarget.addEventListener(UiEventType.DRAG_MOVE, false, event -> {
+            if (event.payload() instanceof PointerEventData) dragMoves.incrementAndGet();
+        });
+        dragTarget.addEventListener(UiEventType.DRAG_END, false, event -> {
+            if (event.payload() instanceof PointerEventData) dragEnds.incrementAndGet();
+        });
+        dragTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            if (event.payload() instanceof PointerEventData) dragCancels.incrementAndGet();
+        });
+
+        root.addChild(counterButton).addChild(focusTarget).addChild(textInput)
+            .addChild(scrollTarget).addChild(dragTarget);
         root.layoutTree();
 
         SpatialNode surface = instance.scene().root();
-        surface.setSurfaceBounds(new Bounds2(0.0, 0.0, 1.6, 0.9));
+        surface.setSurfaceBounds(new Bounds2(0.0, 0.0, 1.6, 1.1));
         surface.setUiRoot(root);
     }
 
