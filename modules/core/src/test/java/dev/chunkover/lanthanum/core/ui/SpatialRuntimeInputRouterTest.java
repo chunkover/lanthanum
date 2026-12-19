@@ -867,4 +867,66 @@ class SpatialRuntimeInputRouterTest {
         surface.dispose();
     }
 
+
+    @Test
+    void unregisteringOneSurfacePreservesSharedUiRootOnAnotherSurface() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement sharedRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        sharedRoot.addChild(target);
+
+        SpatialNode nearSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE))
+            .setUiRoot(sharedRoot);
+        SpatialNode farSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 0), Quaternion.IDENTITY, Vec3.ONE))
+            .setUiRoot(sharedRoot);
+        instance.scene().root().addChild(nearSurface).addChild(farSurface);
+
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        AtomicInteger ups = new AtomicInteger();
+        AtomicInteger clicks = new AtomicInteger();
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> cancels.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_UP, false, event -> ups.incrementAndGet());
+        target.addEventListener(UiEventType.CLICK, false, event -> clicks.incrementAndGet());
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 3), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(1, downs.get());
+
+            // Removing the nearer registration cancels its active sequence.
+            // The same retained UI root remains registered by the far surface.
+            assertTrue(instance.scene().root().removeChild(nearSurface));
+            assertTrue(router.update(Optional.of(ray), PointerButton.PRIMARY));
+            assertEquals(1, cancels.get());
+            assertEquals(1, downs.get());
+
+            // The old physical release cannot complete the cancelled press.
+            router.update(Optional.of(ray), PointerButton.NONE);
+            assertEquals(0, ups.get());
+            assertEquals(0, clicks.get());
+
+            // A fresh press is routed through the still-registered far surface.
+            router.update(Optional.of(ray), PointerButton.PRIMARY);
+            router.update(Optional.of(ray), PointerButton.NONE);
+        }
+
+        assertEquals(2, downs.get());
+        assertEquals(1, cancels.get());
+        assertEquals(1, ups.get());
+        assertEquals(1, clicks.get());
+        runtime.close();
+        sharedRoot.close();
+        nearSurface.dispose();
+    }
+
 }
