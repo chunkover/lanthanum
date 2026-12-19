@@ -78,4 +78,42 @@ class SpatialRuntimeFocusManagerTest {
         runtime.close();
         root.close();
     }
+    @Test
+    void tabAndShiftTabTraverseRootsWithoutAnExistingFocus() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement firstRoot = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement secondRoot = new UiElement().setHitTestEnabled(false);
+        UiElement second = new UiElement().setFocusable(true);
+        firstRoot.addChild(first);
+        secondRoot.addChild(second);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        firstSurface.setUiRoot(firstRoot);
+        secondSurface.setUiRoot(secondRoot);
+        instance.scene().root().addChild(firstSurface).addChild(secondSurface);
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.dispatchKeyDown(new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+                dev.chunkover.lanthanum.core.ui.event.KeyCode.TAB, java.util.Set.of(),
+                dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false)));
+            assertSame(first, focus.focused().orElseThrow());
+
+            assertTrue(focus.dispatchKeyDown(new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+                dev.chunkover.lanthanum.core.ui.event.KeyCode.TAB,
+                java.util.Set.of(dev.chunkover.lanthanum.core.ui.event.KeyModifier.SHIFT),
+                dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false)));
+            assertSame(second, focus.focused().orElseThrow());
+        }
+
+        runtime.close();
+        firstRoot.close();
+        secondRoot.close();
+    }
+
 }
