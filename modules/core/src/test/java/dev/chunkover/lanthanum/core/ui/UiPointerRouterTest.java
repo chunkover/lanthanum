@@ -406,4 +406,45 @@ class UiPointerRouterTest {
         assertEquals(List.of(UiEventType.POINTER_CANCEL), events);
         root.close();
     }
+
+    @Test
+    void cancellingPointerFromPointerUpDoesNotEmitClickAfterCancellation() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add(event.type());
+                router.cancel(20);
+            });
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.CLICK, false,
+                event -> events.add(event.type()));
+            router.press(root, PointerEventData.button(20, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(20, 10, 10, PointerButton.PRIMARY));
+        }
+        assertEquals(List.of(UiEventType.POINTER_UP, UiEventType.POINTER_CANCEL), events);
+        root.close();
+    }
+
+    @Test
+    void disablingTargetFromPointerUpSuppressesClick() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        int[] clicks = {0};
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_UP, false,
+                event -> target.setEnabled(false));
+            target.addEventListener(UiEventType.CLICK, false, event -> clicks[0]++);
+            router.press(root, PointerEventData.button(21, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(21, 10, 10, PointerButton.PRIMARY));
+        }
+        assertEquals(0, clicks[0]);
+        root.close();
+    }
 }
