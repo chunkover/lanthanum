@@ -233,7 +233,7 @@ class SpatialRuntimeFocusManagerTest {
     }
 
     @Test
-    void cancelsImeCompositionWhenItsOwnerBecomesIneligible() {
+    void cancelsImeCompositionWhenItsOwnerStopsAcceptingTextInput() {
         SpatialRuntime runtime = new SpatialRuntime();
         var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
         assertEquals(1, runtime.update(PlacementContext.empty()));
@@ -253,7 +253,7 @@ class SpatialRuntimeFocusManagerTest {
         try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
             assertTrue(focus.requestFocus(input));
             assertTrue(focus.dispatchTextInput(TextInputEventData.composition("test", 4, 4)));
-            input.setEnabled(false);
+            input.setAcceptsTextInput(false);
             assertFalse(focus.focusedAcceptsTextInput());
             assertEquals(TextInputEventData.Type.CANCEL, events.get(1).type());
         }
