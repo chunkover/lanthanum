@@ -4,6 +4,11 @@ import dev.chunkover.lanthanum.LanthanumCommon;
 import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.ui.SpatialRuntimeInputRouter;
+import dev.chunkover.lanthanum.core.ui.SpatialRuntimeFocusManager;
+import dev.chunkover.lanthanum.core.ui.event.KeyCode;
+import dev.chunkover.lanthanum.core.ui.event.KeyEventData;
+import dev.chunkover.lanthanum.core.ui.event.KeyModifier;
+import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
 import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent.Type;
@@ -14,9 +19,13 @@ import net.fabricmc.fabric.api.event.client.player.ClientHotbarScrollEvents;
 import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.PreeditEvent;
+import com.mojang.blaze3d.platform.InputConstants;
 
 import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -36,6 +45,8 @@ public final class FabricSpatialInput {
     private static final SpatialRuntimeInputRouter ROUTER =
         new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
     private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
+    private static final SpatialRuntimeFocusManager FOCUS =
+        new SpatialRuntimeFocusManager(LanthanumCommon.clientRuntime());
 
     private static volatile boolean pointerOverUi;
     private static volatile boolean rayWasAvailable;
@@ -63,6 +74,7 @@ public final class FabricSpatialInput {
                 PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
             ROUTER.processQueuedInput(INPUT_QUEUE);
             ROUTER.close();
+            FOCUS.close();
         });
     }
 
@@ -91,6 +103,7 @@ public final class FabricSpatialInput {
     }
 
     private static void onEndClientTick(Minecraft client) {
+        FOCUS.synchronize();
         if (!synchronizeWindowFocus(client)) {
             pointerOverUi = false;
             rayWasAvailable = false;
@@ -111,6 +124,64 @@ public final class FabricSpatialInput {
         ROUTER.processQueuedInput(INPUT_QUEUE);
         // Keep polling as a recovery path for focus changes and missed native callbacks.
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
+    }
+
+
+    /** Called by the keyboard mixin before vanilla routes the key to gameplay or a screen. */
+    public static boolean onKeyboardEvent(KeyEvent event, int action) {
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return false;
+        KeyEventData key = keyEvent(event, action);
+        if (action == InputConstants.PRESS || action == InputConstants.REPEAT) {
+            return FOCUS.dispatchKeyDown(key);
+        }
+        if (action == InputConstants.RELEASE) return FOCUS.dispatchKeyUp(key);
+        return false;
+    }
+
+    /** Routes SDL's committed Unicode text without synthesizing key presses. */
+    public static boolean onTextInput(String text) {
+        if (!Minecraft.getInstance().isWindowActive()) return false;
+        return FOCUS.dispatchTextInput(TextInputEventData.committed(text));
+    }
+
+    /** Routes the current SDL IME pre-edit state; a null event cancels composition. */
+    public static boolean onTextEditing(PreeditEvent event) {
+        if (!Minecraft.getInstance().isWindowActive()) return false;
+        if (event == null) {
+            return FOCUS.dispatchTextInput(TextInputEventData.cancelComposition());
+        }
+        String text = event.fullText();
+        int codePoints = Math.max(0, Math.min(event.caretPosition(), text.codePointCount(0, text.length())));
+        int caret = text.offsetByCodePoints(0, codePoints);
+        return FOCUS.dispatchTextInput(TextInputEventData.composition(text, caret, caret));
+    }
+
+    private static KeyEventData keyEvent(KeyEvent event, int action) {
+        String translatedName = InputConstants.Type.KEYBOARD.getOrCreate(event.key()).getName();
+        String prefix = "key.keyboard.";
+        String symbolic = translatedName.startsWith(prefix)
+            ? translatedName.substring(prefix.length()).toUpperCase(Locale.ROOT).replace('.', '_').replace(' ', '_')
+            : "UNKNOWN";
+        KeyCode key = KeyCode.named(symbolic);
+
+        int modifiers = event.modifiers();
+        EnumSet<KeyModifier> active = EnumSet.noneOf(KeyModifier.class);
+        if ((modifiers & InputConstants.MOD_SHIFT) != 0) active.add(KeyModifier.SHIFT);
+        if ((modifiers & InputConstants.MOD_CONTROL) != 0) active.add(KeyModifier.CONTROL);
+        if ((modifiers & InputConstants.MOD_ALT) != 0) active.add(KeyModifier.ALT);
+        if ((modifiers & InputConstants.MOD_SUPER) != 0) active.add(KeyModifier.META);
+        if ((modifiers & InputConstants.MOD_CAPS_LOCK) != 0) active.add(KeyModifier.CAPS_LOCK);
+        if ((modifiers & InputConstants.MOD_NUM_LOCK) != 0) active.add(KeyModifier.NUM_LOCK);
+
+        KeyEventData.KeyLocation location = symbolic.contains("KEYPAD")
+            ? KeyEventData.KeyLocation.NUMPAD
+            : symbolic.startsWith("LEFT_") ? KeyEventData.KeyLocation.LEFT
+            : symbolic.startsWith("RIGHT_") ? KeyEventData.KeyLocation.RIGHT
+            : KeyEventData.KeyLocation.STANDARD;
+
+        return new KeyEventData(key, active, location,
+            action == InputConstants.REPEAT || event.repeat());
     }
 
     private static boolean synchronizeWindowFocus(Minecraft client) {
