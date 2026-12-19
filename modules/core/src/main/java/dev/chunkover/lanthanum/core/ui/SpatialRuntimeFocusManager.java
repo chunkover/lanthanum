@@ -105,7 +105,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         synchronize();
         for (UiElement root : orderedRoots) {
             if (isWithinRoot(element, root)) {
-                if (compositionOwner != null && compositionOwner != element) cancelComposition();
+                if (compositionOwner != null && compositionOwner != element
+                    && element.isFocusable() && element.isEffectivelyVisibleAndEnabled()) {
+                    cancelComposition();
+                }
                 if (focusedRoot != null && focusedRoot != root) {
                     cancelComposition();
                     managers.get(focusedRoot).clearFocus();
