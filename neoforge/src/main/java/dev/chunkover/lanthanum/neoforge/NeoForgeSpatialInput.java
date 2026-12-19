@@ -97,19 +97,25 @@ public final class NeoForgeSpatialInput {
 
     public static boolean onTextInput(String text) {
         if (!Minecraft.getInstance().isWindowActive()) return false;
-        return FOCUS.dispatchTextInput(TextInputEventData.committed(text));
+        boolean handled = FOCUS.dispatchTextInput(TextInputEventData.committed(text));
+        syncTextInputFocus(Minecraft.getInstance());
+        return handled;
     }
 
     public static boolean onTextEditing(PreeditEvent event) {
         if (!Minecraft.getInstance().isWindowActive()) return false;
         if (event == null) {
-            return FOCUS.dispatchTextInput(TextInputEventData.cancelComposition());
+            boolean handled = FOCUS.dispatchTextInput(TextInputEventData.cancelComposition());
+            syncTextInputFocus(Minecraft.getInstance());
+            return handled;
         }
         String text = event.fullText();
         int codePoints = Math.max(0, Math.min(event.caretPosition(), text.codePointCount(0, text.length())));
         int caret = text.offsetByCodePoints(0, codePoints);
-        return FOCUS.dispatchTextInput(TextInputEventData.composition(
+        boolean handled = FOCUS.dispatchTextInput(TextInputEventData.composition(
             text, caret, caret, event.blocks(), event.focusedBlock()));
+        syncTextInputFocus(Minecraft.getInstance());
+        return handled;
     }
 
     @SubscribeEvent
