@@ -14,16 +14,16 @@ The Fabric and NeoForge examples are executable integration fixtures for Lanthan
 
 ```text
 examples/
-  common/       # Shared scenario, UI tree, event counters, assertions
-  fabric/       # Fabric client entrypoint and development run configuration
-  neoforge/     # NeoForge client entrypoint and development run configuration
+  common/src/main/java/  # Shared source directory compiled into both loader examples
+  fabric/                # Fabric client entrypoint and development run configuration
+  neoforge/              # NeoForge client entrypoint and development run configuration
 ```
 
-The examples remain separate artifacts and are not bundled into either production loader artifact. The common example module owns the scenario; loader modules only bootstrap it and expose loader-specific diagnostics when required.
+The Fabric and NeoForge examples are separate artifacts and are not bundled into either production Lanthanum loader artifact. The common directory is a shared source directory, not a separate Gradle subproject; each example compiles the same scenario sources against its own loader. Loader-specific entrypoints only bootstrap the scenario and own loader lifecycle integration.
 
 ## Baseline scenario
 
-The first scenario should create a camera-relative spatial instance with a flat UI surface containing:
+The initial smoke scenario now creates a camera-relative spatial instance with a flat UI surface, background, title, clickable counter, and a second focusable target. This validates the first end-to-end rendering and pointer/focus path. The complete target scenario is intended to grow to include:
 
 - A visible background and title.
 - A button whose label and counter change on click.
