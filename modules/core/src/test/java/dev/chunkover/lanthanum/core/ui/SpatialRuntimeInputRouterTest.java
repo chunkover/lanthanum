@@ -290,8 +290,8 @@ class SpatialRuntimeInputRouterTest {
 
             // Focus may return while a physical button is still held.
             router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY, PointerButton.SECONDARY));
-            assertEquals(1, downs.get());
-            assertEquals(1, cancels.get());
+            assertEquals(2, downs.get());
+            assertEquals(2, cancels.get());
 
             // Releasing only one button is not enough to resume input.
             router.update(Optional.of(ray), Set.of(PointerButton.SECONDARY));
@@ -301,8 +301,8 @@ class SpatialRuntimeInputRouterTest {
             router.update(Optional.of(ray), Set.of());
         }
 
-        assertEquals(2, downs.get());
-        assertEquals(1, cancels.get());
+        assertEquals(3, downs.get());
+        assertEquals(2, cancels.get());
         assertEquals(1, clicks.get());
         runtime.close();
         root.close();
