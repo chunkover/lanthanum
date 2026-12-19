@@ -113,8 +113,21 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         ensureOpen();
         synchronize();
         if (focusedRoot == null) return Optional.empty();
-        Optional<UiElement> current = managers.get(focusedRoot).focused();
-        if (current.isEmpty()) focusedRoot = null;
+        UiElement root = focusedRoot;
+        FocusManager manager = managers.get(root);
+        if (manager == null) {
+            if (focusedRoot == root) focusedRoot = null;
+            return Optional.empty();
+        }
+        long mutationVersion = focusMutationVersion;
+        Optional<UiElement> current = manager.focused();
+        // FocusManager may dispatch FOCUS_LOST while lazily clearing a
+        // detached/disabled target. A listener can reentrantly request focus
+        // in another root; do not overwrite that newer runtime-wide owner.
+        if (focusMutationVersion != mutationVersion) return focused();
+        if (current.isEmpty() && focusedRoot == root && managers.get(root) == manager) {
+            focusedRoot = null;
+        }
         return current;
     }
 
