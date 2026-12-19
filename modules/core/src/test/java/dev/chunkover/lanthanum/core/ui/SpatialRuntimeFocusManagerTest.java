@@ -631,4 +631,47 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+
+    @Test
+    void preservesFocusAndImeCompositionWhenOneOfSeveralSharedSurfacesIsRemoved() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        var bounds = new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        instance.scene().root().addChild(firstSurface).addChild(secondSurface);
+
+        List<TextInputEventData> events = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> events.add((TextInputEventData) event.payload()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+
+            instance.scene().root().removeChild(firstSurface);
+            focus.synchronize();
+
+            assertSame(input, focus.focused().orElseThrow());
+            assertTrue(focus.focusedAcceptsTextInput());
+            assertEquals(1, events.size());
+            assertEquals(TextInputEventData.Type.COMPOSITION_UPDATE, events.get(0).type());
+
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+            assertEquals(2, events.size());
+            assertEquals(TextInputEventData.Type.COMMIT, events.get(1).type());
+        }
+
+        runtime.close();
+        root.close();
+        firstSurface.dispose();
+        secondSurface.dispose();
+    }
+
+
 }
