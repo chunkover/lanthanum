@@ -4,12 +4,17 @@ import dev.chunkover.lanthanum.LanthanumCommon;
 import dev.chunkover.lanthanum.core.math.Ray3;
 import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.ui.SpatialRuntimeInputRouter;
+import dev.chunkover.lanthanum.core.ui.SpatialRuntimeFocusManager;
+import dev.chunkover.lanthanum.core.ui.event.KeyCode;
+import dev.chunkover.lanthanum.core.ui.event.KeyEventData;
+import dev.chunkover.lanthanum.core.ui.event.KeyModifier;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
 import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent.Type;
 import dev.chunkover.lanthanum.core.ui.event.PointerSource;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.platform.InputConstants;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -18,6 +23,7 @@ import net.neoforged.neoforge.client.event.InputEvent;
 
 import java.util.EnumSet;
 import java.util.Optional;
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -39,6 +45,8 @@ final class NeoForgeSpatialInput {
     private static final SpatialRuntimeInputRouter ROUTER =
         new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
     private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
+    private static final SpatialRuntimeFocusManager FOCUS =
+        new SpatialRuntimeFocusManager(LanthanumCommon.clientRuntime());
 
     private static volatile boolean pointerOverUi;
     private static volatile boolean rayWasAvailable;
@@ -69,7 +77,20 @@ final class NeoForgeSpatialInput {
     }
 
     @SubscribeEvent
+    static void onKey(InputEvent.Key event) {
+        Minecraft client = Minecraft.getInstance();
+        if (!client.isWindowActive()) return;
+        KeyEventData key = keyEvent(event);
+        if (event.getAction() == InputConstants.PRESS || event.getAction() == InputConstants.REPEAT) {
+            FOCUS.dispatchKeyDown(key);
+        } else if (event.getAction() == InputConstants.RELEASE) {
+            FOCUS.dispatchKeyUp(key);
+        }
+    }
+
+    @SubscribeEvent
     static void onClientTick(ClientTickEvent.Post event) {
+        FOCUS.synchronize();
         Minecraft client = Minecraft.getInstance();
         if (!synchronizeWindowFocus(client)) {
             pointerOverUi = false;
@@ -109,6 +130,29 @@ final class NeoForgeSpatialInput {
         if (ROUTER.scroll(ray, event.getScrollDeltaX(), event.getScrollDeltaY())) {
             event.setCanceled(true);
         }
+    }
+
+
+    private static KeyEventData keyEvent(InputEvent.Key event) {
+        String translatedName = InputConstants.Type.KEYBOARD
+            .getOrCreate(event.getKeycode()).getName();
+        String prefix = "key.keyboard.";
+        String symbolic = translatedName.startsWith(prefix)
+            ? translatedName.substring(prefix.length()).toUpperCase(Locale.ROOT).replace('.', '_')
+            : "UNKNOWN";
+        KeyCode key = KeyCode.named(symbolic);
+
+        int modifiers = event.getModifiers();
+        EnumSet< KeyModifier > active = EnumSet.noneOf(KeyModifier.class);
+        if ((modifiers & InputConstants.MOD_SHIFT) != 0) active.add(KeyModifier.SHIFT);
+        if ((modifiers & InputConstants.MOD_CONTROL) != 0) active.add(KeyModifier.CONTROL);
+        if ((modifiers & InputConstants.MOD_ALT) != 0) active.add(KeyModifier.ALT);
+        if ((modifiers & InputConstants.MOD_SUPER) != 0) active.add(KeyModifier.META);
+        if ((modifiers & InputConstants.MOD_CAPS_LOCK) != 0) active.add(KeyModifier.CAPS_LOCK);
+        if ((modifiers & InputConstants.MOD_NUM_LOCK) != 0) active.add(KeyModifier.NUM_LOCK);
+
+        return new KeyEventData(key, active, KeyEventData.KeyLocation.STANDARD,
+            event.getAction() == InputConstants.REPEAT || event.getKeyEvent().repeat());
     }
 
     private static boolean synchronizeWindowFocus(Minecraft client) {
@@ -165,5 +209,6 @@ final class NeoForgeSpatialInput {
             PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         ROUTER.processQueuedInput(INPUT_QUEUE);
         ROUTER.close();
+        FOCUS.close();
     }
 }
