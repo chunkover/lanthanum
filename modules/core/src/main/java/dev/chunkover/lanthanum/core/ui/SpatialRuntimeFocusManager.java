@@ -88,6 +88,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                 || !compositionOwner.isFocusable()
                 || !compositionOwner.isEffectivelyVisibleAndEnabled()
                 || !compositionOwner.acceptsTextInput()
+                || !belongsToRegisteredRoot(compositionOwner)
                 || removedRootOwns(compositionOwner, removed));
         try {
             if (compositionInvalid) cancelComposition();
@@ -96,6 +97,13 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             // registry. Closing them now delivers their final focus-loss event.
             removed.forEach(FocusManager::close);
         }
+    }
+
+    private boolean belongsToRegisteredRoot(UiElement element) {
+        for (UiElement root : orderedRoots) {
+            if (isWithinRoot(element, root)) return true;
+        }
+        return false;
     }
 
     private boolean removedRootOwns(UiElement element, List<FocusManager> removed) {
