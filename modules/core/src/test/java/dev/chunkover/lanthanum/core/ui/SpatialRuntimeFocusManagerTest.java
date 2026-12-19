@@ -24,7 +24,7 @@ class SpatialRuntimeFocusManagerTest {
         UiElement firstRoot = new UiElement().setHitTestEnabled(false);
         UiElement first = new UiElement().setFocusable(true);
         UiElement secondRoot = new UiElement().setHitTestEnabled(false);
-        UiElement second = new UiElement().setFocusable(true);
+        UiElement second = new UiElement().setFocusable(true).setAcceptsTextInput(true);
         firstRoot.addChild(first);
         secondRoot.addChild(second);
 
@@ -225,7 +225,7 @@ class SpatialRuntimeFocusManagerTest {
             assertEquals(2, firstEvents.size());
             assertEquals(TextInputEventData.Type.COMPOSITION_UPDATE, firstEvents.get(0).type());
             assertEquals(TextInputEventData.cancelComposition(), firstEvents.get(1));
-            assertFalse(focus.dispatchTextInput(TextInputEventData.committed("入力")));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("入力")));
         }
 
         runtime.close();
