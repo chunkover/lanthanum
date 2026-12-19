@@ -136,6 +136,11 @@ public final class UiPointerRouter implements AutoCloseable {
                 || state.presses.get(data.button()) != press) {
                 return target;
             }
+            cancelInvalidState(state, data);
+            if (pointers.get(data.pointerId()) != state
+                || state.presses.get(data.button()) != press) {
+                return target;
+            }
             if (press.dragging && press.target != null && isValidTarget(root, press.target)) {
                 UiElement dragTarget = validCapture(state) ? state.capturedTarget : press.target;
                 dispatch(dragTarget, UiEventType.DRAG_END, withButton(data, data.button()));
