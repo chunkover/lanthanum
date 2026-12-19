@@ -30,6 +30,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private final Map<UiElement, FocusManager> managers = new IdentityHashMap<>();
     private final List<UiElement> orderedRoots = new ArrayList<>();
     private UiElement focusedRoot;
+    private UiElement compositionOwner;
     private boolean closed;
 
     public SpatialRuntimeFocusManager(SpatialRuntime runtime) {
@@ -40,7 +41,8 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public void synchronize() {
         ensureOpen();
         if (runtime.isClosed()) {
-            for (FocusManager manager : managers.values()) manager.close();
+            cancelComposition();
+        for (FocusManager manager : managers.values()) manager.close();
             managers.clear();
             orderedRoots.clear();
             focusedRoot = null;
@@ -96,7 +98,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         synchronize();
         for (UiElement root : orderedRoots) {
             if (isWithinRoot(element, root)) {
-                if (focusedRoot != null && focusedRoot != root) managers.get(focusedRoot).clearFocus();
+                if (focusedRoot != null && focusedRoot != root) {
+                    cancelComposition();
+                    managers.get(focusedRoot).clearFocus();
+                }
                 if (managers.get(root).requestFocus(element)) {
                     focusedRoot = root;
                     return true;
@@ -112,6 +117,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         synchronize();
         if (focusedRoot == null) return false;
         FocusManager manager = managers.get(focusedRoot);
+        cancelComposition();
         focusedRoot = null;
         return manager != null && manager.clearFocus();
     }
@@ -152,7 +158,38 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
     /** Delivers IME composition, commit, or cancellation without synthesizing key events. */
     public boolean dispatchTextInput(TextInputEventData textInputEvent) {
-        return dispatch(UiEventType.TEXT_INPUT, Objects.requireNonNull(textInputEvent, "textInputEvent"));
+        ensureOpen();
+        Objects.requireNonNull(textInputEvent, "textInputEvent");
+        synchronize();
+
+        if (textInputEvent.type() == TextInputEventData.Type.CANCEL) {
+            return cancelComposition();
+        }
+
+        UiElement target = focused().orElse(null);
+        if (target == null || !target.acceptsTextInput()) return false;
+        boolean delivered = managers.get(focusedRoot)
+            .dispatchToFocused(new UiEvent(UiEventType.TEXT_INPUT, textInputEvent));
+        if (!delivered) return false;
+
+        if (textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
+            compositionOwner = target;
+        } else if (compositionOwner == target) {
+            // A committed string terminates the active pre-edit composition.
+            compositionOwner = null;
+        }
+        return true;
+    }
+
+    /** Cancels the active pre-edit composition before its owner loses focus. */
+    private boolean cancelComposition() {
+        UiElement owner = compositionOwner;
+        compositionOwner = null;
+        if (owner == null || owner.isDisposed()) return false;
+        new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher().dispatch(
+            owner, new UiEvent(UiEventType.TEXT_INPUT, TextInputEventData.cancelComposition())
+        );
+        return true;
     }
 
     private boolean dispatch(UiEventType type, Object payload) {
