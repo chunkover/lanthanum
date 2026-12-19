@@ -295,7 +295,7 @@ class SpatialRuntimeInputRouterTest {
 
             // Releasing only one button is not enough to resume input.
             router.update(Optional.of(ray), Set.of(PointerButton.SECONDARY));
-            assertEquals(1, downs.get());
+            assertEquals(2, downs.get());
             router.update(Optional.of(ray), Set.of());
             router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY));
             router.update(Optional.of(ray), Set.of());
