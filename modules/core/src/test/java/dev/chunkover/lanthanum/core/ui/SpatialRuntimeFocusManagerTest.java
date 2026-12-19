@@ -55,6 +55,37 @@ class SpatialRuntimeFocusManagerTest {
     }
 
     @Test
+    void textInputIsEnabledOnlyForTheFocusedElementThatOptsIn() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement button = new UiElement().setFocusable(true);
+        UiElement textField = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(button).addChild(textField);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(button));
+            assertFalse(focus.focusedAcceptsTextInput());
+            assertTrue(focus.requestFocus(textField));
+            assertTrue(focus.focusedAcceptsTextInput());
+            textField.setAcceptsTextInput(false);
+            assertFalse(focus.focusedAcceptsTextInput());
+            textField.setAcceptsTextInput(true);
+            assertTrue(focus.focusedAcceptsTextInput());
+            assertTrue(focus.clearFocus());
+            assertFalse(focus.focusedAcceptsTextInput());
+        }
+        runtime.close();
+        root.close();
+    }
+
+    @Test
     void releasesFocusWhenItsSpatialUiRootIsRemoved() {
         SpatialRuntime runtime = new SpatialRuntime();
         var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
