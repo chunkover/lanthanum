@@ -133,4 +133,49 @@ class FocusManagerTest {
         root.close();
     }
 
+
+    @Test
+    void focusGainedHandlerHidingTargetImmediatelyReleasesFocus() {
+        UiElement root = new UiElement();
+        UiElement input = new UiElement().setFocusable(true);
+        root.addChild(input);
+        List<UiEventType> events = new ArrayList<>();
+        input.addEventListener(UiEventType.FOCUS_GAINED, false, event -> {
+            events.add(event.type());
+            input.setVisible(false);
+        });
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> events.add(event.type()));
+
+        try (FocusManager focus = new FocusManager(root)) {
+            assertFalse(focus.requestFocus(input));
+            assertTrue(focus.focused().isEmpty());
+            assertEquals(List.of(UiEventType.FOCUS_GAINED, UiEventType.FOCUS_LOST), events);
+        }
+        root.close();
+    }
+
+    @Test
+    void focusGainedHandlerDetachingTargetImmediatelyReleasesFocus() {
+        UiElement root = new UiElement();
+        UiElement input = new UiElement().setFocusable(true);
+        root.addChild(input);
+        List<UiEventType> events = new ArrayList<>();
+        input.addEventListener(UiEventType.FOCUS_GAINED, false, event -> {
+            events.add(event.type());
+            root.removeChild(input);
+        });
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> events.add(event.type()));
+
+        try (FocusManager focus = new FocusManager(root)) {
+            assertFalse(focus.requestFocus(input));
+            assertTrue(focus.focused().isEmpty());
+            assertEquals(List.of(UiEventType.FOCUS_GAINED, UiEventType.FOCUS_LOST), events);
+        }
+        root.close();
+        input.close();
+    }
+
+
 }
