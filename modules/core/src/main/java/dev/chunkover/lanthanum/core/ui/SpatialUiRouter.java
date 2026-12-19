@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 /**
  * Bridges world-space scene ray hits to logical UI pointer events.
@@ -30,6 +31,13 @@ public final class SpatialUiRouter implements AutoCloseable {
 
     public SpatialUiRouter() {
         this(new UiPointerRouter());
+    }
+
+    public SpatialUiRouter(Consumer<UiElement> pressFocusHandler) {
+        this(new UiPointerRouter(
+            new UiHitTester(), new UiEventDispatcher(), 4.0,
+            Objects.requireNonNull(pressFocusHandler, "pressFocusHandler")
+        ));
     }
 
     public SpatialUiRouter(UiPointerRouter pointerRouter) {
