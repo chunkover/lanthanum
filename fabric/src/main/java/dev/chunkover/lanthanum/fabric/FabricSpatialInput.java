@@ -42,11 +42,11 @@ public final class FabricSpatialInput {
     private static final int MOUSE_BUTTON_RIGHT = 1;
     private static final int MOUSE_BUTTON_MIDDLE = 2;
 
-    private static final SpatialRuntimeInputRouter ROUTER =
-        new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime());
-    private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
     private static final SpatialRuntimeFocusManager FOCUS =
         new SpatialRuntimeFocusManager(LanthanumCommon.clientRuntime());
+    private static final SpatialRuntimeInputRouter ROUTER =
+        new SpatialRuntimeInputRouter(LanthanumCommon.clientRuntime(), FOCUS::requestFocus);
+    private static final PointerInputQueue INPUT_QUEUE = new PointerInputQueue();
     private static final Object TEXT_INPUT_OWNER = new Object();
     private static boolean textInputFocusActive;
 
