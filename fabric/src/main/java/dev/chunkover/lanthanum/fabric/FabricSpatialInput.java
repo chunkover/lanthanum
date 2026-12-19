@@ -217,7 +217,9 @@ public final class FabricSpatialInput {
     }
 
     private static boolean hasWorldInputContext(Minecraft client) {
-        return client.screen == null && client.level != null && client.player != null
+        // In 26.4, the active screen is no longer exposed as a public Minecraft field.
+        // A captured mouse plus a live player/world is the same gate used by currentRay().
+        return client.level != null && client.player != null
             && client.mouseHandler.isMouseGrabbed() && client.isWindowActive();
     }
 
