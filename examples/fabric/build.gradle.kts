@@ -20,7 +20,7 @@ dependencies {
     implementation("net.fabricmc:fabric-loader:${rootProject.property("fabric_loader_version")}")
     implementation("net.fabricmc.fabric-api:fabric-api:${rootProject.property("fabric_api_version")}")
     implementation("dev.architectury:architectury-fabric:${rootProject.property("architectury_api_version")}")
-    implementation(project(":fabric"))
+    implementation(files(project(":fabric").tasks.named("shadowJar")))
     add("commonBundle", project(":examples:common")) { isTransitive = false }
     add("shadowCommon", project(path = ":examples:common", configuration = "transformProductionFabric")) { isTransitive = false }
 }
@@ -50,3 +50,4 @@ tasks.shadowJar {
 }
 tasks.jar { archiveClassifier.set("dev") }
 tasks.build { dependsOn(tasks.shadowJar) }
+tasks.matching { it.name == "runClient" }.configureEach { dependsOn(":fabric:shadowJar") }

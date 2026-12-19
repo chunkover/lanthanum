@@ -20,7 +20,7 @@ dependencies {
     minecraft("net.minecraft:minecraft:${rootProject.property("minecraft_version")}")
     add(neoForgeDependencyConfiguration.name, "net.neoforged:neoforge:${rootProject.property("neoforge_version")}")
     implementation("dev.architectury:architectury-neoforge:${rootProject.property("architectury_api_version")}")
-    implementation(project(":neoforge"))
+    implementation(files(project(":neoforge").tasks.named("shadowJar")))
     add("commonBundle", project(":examples:common")) { isTransitive = false }
     add("shadowCommon", project(path = ":examples:common", configuration = "transformProductionNeoForge")) { isTransitive = false }
 }
@@ -48,3 +48,4 @@ tasks.shadowJar {
 }
 tasks.jar { archiveClassifier.set("dev") }
 tasks.build { dependsOn(tasks.shadowJar) }
+tasks.matching { it.name == "runClient" }.configureEach { dependsOn(":neoforge:shadowJar") }
