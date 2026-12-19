@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Routes independent platform pointers across every available scene in a spatial runtime.
@@ -38,13 +39,26 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     public static final int DEFAULT_POINTER_ID = 0;
 
     private final SpatialRuntime runtime;
+    private final Consumer<UiElement> pressFocusHandler;
     private final Map<SpatialInstance, InstanceState> instances = new IdentityHashMap<>();
     private final Map<Integer, RuntimePointerState> pointers = new HashMap<>();
     private final Set<Integer> overflowQuarantinedPointers = new HashSet<>();
     private boolean closed;
 
     public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
+        this(runtime, ignored -> {});
+    }
+
+    /**
+     * Creates a runtime router that requests keyboard focus when a pointer
+     * presses a focusable UI element. The callback runs before POINTER_DOWN,
+     * allowing event handlers to intentionally override the default focus.
+     */
+    public SpatialRuntimeInputRouter(
+        SpatialRuntime runtime, Consumer<UiElement> pressFocusHandler
+    ) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.pressFocusHandler = Objects.requireNonNull(pressFocusHandler, "pressFocusHandler");
     }
 
     /** Compatibility overload for a single pointer and one logical button. */
@@ -339,7 +353,8 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             }
         }
         for (SpatialInstance instance : current) {
-            instances.computeIfAbsent(instance, InstanceState::new).refreshRegistrations();
+            instances.computeIfAbsent(instance, current -> new InstanceState(current, pressFocusHandler))
+                .refreshRegistrations();
         }
     }
 
@@ -394,12 +409,16 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
     private static final class InstanceState implements AutoCloseable {
         private final SpatialInstance instance;
-        private final SpatialUiRouter router = new SpatialUiRouter();
+        private final SpatialUiRouter router;
+
         private final Map<SpatialNode, Registration> registered = new IdentityHashMap<>();
         private boolean closed;
 
-        private InstanceState(SpatialInstance instance) {
+        private InstanceState(
+            SpatialInstance instance, Consumer<UiElement> pressFocusHandler
+        ) {
             this.instance = instance;
+            this.router = new SpatialUiRouter(pressFocusHandler);
         }
 
         private void refreshRegistrations() {
