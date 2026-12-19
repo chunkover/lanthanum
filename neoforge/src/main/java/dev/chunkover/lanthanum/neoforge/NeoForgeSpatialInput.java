@@ -135,6 +135,8 @@ public final class NeoForgeSpatialInput {
 
         ROUTER.processQueuedInput(INPUT_QUEUE);
         pointerOverUi = ROUTER.update(ray, heldButtons(client));
+        // Pointer handlers may transfer keyboard focus during this update.
+        syncTextInputFocus(client);
     }
 
 
@@ -186,7 +188,7 @@ public final class NeoForgeSpatialInput {
     }
 
     private static void syncTextInputFocus(Minecraft client) {
-        boolean active = FOCUS.focused().isPresent();
+        boolean active = FOCUS.focusedAcceptsTextInput();
         if (active == textInputFocusActive) return;
         client.textInputManager().onTextInputFocusChange(TEXT_INPUT_OWNER, active);
         textInputFocusActive = active;
@@ -250,6 +252,8 @@ public final class NeoForgeSpatialInput {
             PointerSource.MOUSE, Optional.empty(), PointerButton.NONE);
         ROUTER.processQueuedInput(INPUT_QUEUE);
         ROUTER.close();
+        syncTextInputFocus(Minecraft.getInstance());
+        FOCUS.clearFocus();
         syncTextInputFocus(Minecraft.getInstance());
         FOCUS.close();
     }
