@@ -3,6 +3,10 @@ package dev.chunkover.lanthanum.core.ui;
 import dev.chunkover.lanthanum.core.runtime.SpatialInstance;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.ui.event.KeyCode;
+import dev.chunkover.lanthanum.core.ui.event.KeyEventData;
+import dev.chunkover.lanthanum.core.ui.event.KeyModifier;
+import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEvent;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 
@@ -116,26 +120,26 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         return requestFocus(candidates.get(next));
     }
 
-    public boolean dispatchKeyDown(Object keyEvent) {
+    public boolean dispatchKeyDown(KeyEventData keyEvent) {
+        Objects.requireNonNull(keyEvent, "keyEvent");
+        if (keyEvent.key().equals(KeyCode.TAB)) {
+            return moveFocus(!keyEvent.modifiers().contains(KeyModifier.SHIFT));
+        }
         return dispatch(UiEventType.KEY_DOWN, keyEvent);
     }
 
-    public boolean dispatchKeyUp(Object keyEvent) {
-        return dispatch(UiEventType.KEY_UP, keyEvent);
+    public boolean dispatchKeyUp(KeyEventData keyEvent) {
+        return dispatch(UiEventType.KEY_UP, Objects.requireNonNull(keyEvent, "keyEvent"));
     }
 
-    /** Delivers committed text or platform composition data without key synthesis. */
-    public boolean dispatchTextInput(Object textInputEvent) {
-        return dispatch(UiEventType.TEXT_INPUT, textInputEvent);
+    /** Delivers IME composition, commit, or cancellation without synthesizing key events. */
+    public boolean dispatchTextInput(TextInputEventData textInputEvent) {
+        return dispatch(UiEventType.TEXT_INPUT, Objects.requireNonNull(textInputEvent, "textInputEvent"));
     }
 
     private boolean dispatch(UiEventType type, Object payload) {
         ensureOpen();
         synchronize();
-        if (type == UiEventType.KEY_DOWN && payload instanceof FocusTraversalKey traversal
-            && traversal.tab()) {
-            return moveFocus(!traversal.shift());
-        }
         UiElement target = focused().orElse(null);
         if (target == null) return false;
         return managers.get(focusedRoot).dispatchToFocused(new UiEvent(type, payload));
@@ -179,6 +183,4 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         if (closed) throw new IllegalStateException("SpatialRuntimeFocusManager has been closed");
     }
 
-    /** Platform-neutral representation of Tab and Shift+Tab. */
-    public record FocusTraversalKey(boolean tab, boolean shift) {}
 }
