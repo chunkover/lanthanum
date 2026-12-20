@@ -380,7 +380,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             if (!delivered && compositionOwner == target) {
                 compositionOwner = null;
                 compositionRoot = null;
-            } else if (delivered && compositionOwner == target) {
+            } else if (delivered && compositionOwner == target && !closed) {
                 // Event handlers may synchronously disable, hide, detach, or
                 // dispose the owner without requesting focus explicitly. Re-run
                 // lifecycle validation before returning to the platform adapter.
