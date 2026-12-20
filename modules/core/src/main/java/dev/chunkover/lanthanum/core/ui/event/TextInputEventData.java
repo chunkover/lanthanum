@@ -55,6 +55,15 @@ public record TextInputEventData(
         this(type, text, selectionStart, selectionEnd, List.of(), -1);
     }
 
+    /** Converts a platform code-point caret index to a safe UTF-16 offset. */
+    public static int codePointIndexToUtf16Offset(String text, int codePointIndex) {
+        Objects.requireNonNull(text, "text");
+        validateUnicode(text);
+        int count = text.codePointCount(0, text.length());
+        int clampedIndex = Math.max(0, Math.min(codePointIndex, count));
+        return text.offsetByCodePoints(0, clampedIndex);
+    }
+
     public static TextInputEventData committed(String text) {
         Objects.requireNonNull(text, "text");
         return new TextInputEventData(Type.COMMIT, text, text.length(), text.length());
