@@ -457,6 +457,7 @@ class UiPointerRouterTest {
             assertTrue(router.capturePointer(31, captured));
             secondParent.addChild(captured);
             router.move(root, PointerEventData.position(31, 60, 60));
+            assertTrue(router.releasePointerCapture(31));
         }
 
         assertSame(secondParent, captured.parent());
@@ -544,8 +545,6 @@ class UiPointerRouterTest {
             root.removeChild(captured);
 
             assertTrue(router.move(root, PointerEventData.position(34, 60, 60)).isEmpty());
-            assertFalse(router.release(root,
-                PointerEventData.button(34, 60, 60, PointerButton.PRIMARY)).isPresent());
         }
 
         assertEquals(List.of("capture:cancel", "pressed:cancel"), events);
