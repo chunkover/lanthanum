@@ -859,4 +859,55 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void closeDetachesAllPointersAndContinuesAfterListenerFailure() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("cancel:" + event.data().pointerId());
+            if (event.data().pointerId() == 70) throw new IllegalStateException("listener failure");
+        });
+        target.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> events.add("exit:" + event.data().pointerId()));
+
+        router.press(root, PointerEventData.button(70, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(70, 10, 10));
+        router.press(root, PointerEventData.button(71, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(71, 10, 10));
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, router::close);
+        assertEquals("listener failure", failure.getMessage());
+        assertEquals(List.of("cancel:70", "exit:70", "cancel:71", "exit:71"), events);
+        assertDoesNotThrow(router::close);
+        assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(70, 10, 10)));
+        root.close();
+    }
+
+    @Test
+    void closeIsIdempotentWhenInvokedReentrantlyFromCancellationListener() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add(event.type());
+            assertDoesNotThrow(router::close);
+        });
+        target.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> events.add(event.type()));
+
+        router.press(root, PointerEventData.button(72, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(72, 10, 10));
+        assertDoesNotThrow(router::close);
+        assertEquals(List.of(UiEventType.POINTER_CANCEL, UiEventType.POINTER_EXIT), events);
+        root.close();
+    }
 }
