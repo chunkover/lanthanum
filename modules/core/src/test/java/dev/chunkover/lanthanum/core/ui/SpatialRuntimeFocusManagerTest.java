@@ -980,13 +980,12 @@ class SpatialRuntimeFocusManagerTest {
             false
         );
         List<UiEventType> events = new ArrayList<>();
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
         first.addEventListener(UiEventType.KEY_DOWN, false, event -> events.add(event.type()));
         first.addEventListener(UiEventType.KEY_CANCEL, false, event -> {
             events.add(event.type());
             assertFalse(holder[0].dispatchKeyDown(keyA));
         });
-
-        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
         try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
             holder[0] = focus;
             assertTrue(focus.requestFocus(first));
