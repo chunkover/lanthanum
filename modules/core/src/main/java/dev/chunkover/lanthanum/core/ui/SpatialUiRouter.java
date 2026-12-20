@@ -188,9 +188,9 @@ public final class SpatialUiRouter implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
-        pointerRouter.close();
         activeSurfaces.clear();
         surfaces.clear();
+        pointerRouter.close();
     }
 
     private Optional<Resolved> resolve(SpatialScene scene, int pointerId, Ray3 ray) {
