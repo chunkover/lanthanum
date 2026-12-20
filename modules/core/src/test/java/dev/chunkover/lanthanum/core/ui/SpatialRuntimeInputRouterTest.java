@@ -1004,6 +1004,66 @@ class SpatialRuntimeInputRouterTest {
     }
 
 
+
+    @Test
+    void clearingOneSharedRootSurfaceCancelsOnlyItsPointerStream() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement sharedRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(40, 40, 60, 60));
+        sharedRoot.addChild(target);
+
+        SpatialNode nearSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE))
+            .setUiRoot(sharedRoot);
+        SpatialNode farSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(3, 0, 1), Quaternion.IDENTITY, Vec3.ONE))
+            .setUiRoot(sharedRoot);
+        instance.scene().root().addChild(nearSurface).addChild(farSurface);
+
+        AtomicInteger downs = new AtomicInteger();
+        AtomicInteger cancels = new AtomicInteger();
+        AtomicInteger ups = new AtomicInteger();
+        AtomicInteger clicks = new AtomicInteger();
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> cancels.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_UP, false, event -> ups.incrementAndGet());
+        target.addEventListener(UiEventType.CLICK, false, event -> clicks.incrementAndGet());
+
+        Ray3 nearRay = new Ray3(new Vec3(0, 0, 3), new Vec3(0, 0, -1));
+        Ray3 farRay = new Ray3(new Vec3(3, 0, 3), new Vec3(0, 0, -1));
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(601, Optional.of(nearRay), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(602, Optional.of(farRay), Set.of(PointerButton.PRIMARY)));
+            assertEquals(2, downs.get());
+
+            nearSurface.clearUiRoot();
+            assertFalse(router.update(601, Optional.of(nearRay), Set.of(PointerButton.PRIMARY)),
+                "the now-unregistered nearer surface remains an occluder");
+            assertTrue(router.update(602, Optional.of(farRay), Set.of(PointerButton.PRIMARY)),
+                "the other surface continues routing its independent pointer");
+            assertEquals(1, cancels.get());
+            assertEquals(2, downs.get());
+
+            router.update(601, Optional.of(nearRay), Set.of());
+            assertTrue(router.update(602, Optional.of(farRay), Set.of()));
+            assertEquals(1, ups.get());
+            assertEquals(1, clicks.get());
+        }
+
+        assertEquals(1, cancels.get());
+        runtime.close();
+        sharedRoot.close();
+        nearSurface.dispose();
+        farSurface.dispose();
+    }
+
+
     @Test
     void reparentingSurfaceCancelsActivePointerBeforeNewTransformTakesEffect() {
         SpatialRuntime runtime = new SpatialRuntime();
