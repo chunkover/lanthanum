@@ -870,10 +870,10 @@ class UiPointerRouterTest {
         UiPointerRouter router = new UiPointerRouter();
         target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
             events.add("cancel:" + ((PointerEventData) event.payload()).pointerId());
-            if (event.data().pointerId() == 70) throw new IllegalStateException("listener failure");
+            if (((PointerEventData) event.payload()).pointerId() == 70) throw new IllegalStateException("listener failure");
         });
         target.addEventListener(UiEventType.POINTER_EXIT, false,
-            event -> events.add("exit:" + event.data().pointerId()));
+            event -> events.add("exit:" + ((PointerEventData) event.payload()).pointerId()));
 
         router.press(root, PointerEventData.button(70, 10, 10, PointerButton.PRIMARY));
         router.move(root, PointerEventData.position(70, 10, 10));
@@ -992,18 +992,18 @@ class UiPointerRouterTest {
         List<String> events = new ArrayList<>();
         UiPointerRouter router = new UiPointerRouter();
         target.addEventListener(UiEventType.DRAG_START, false, event ->
-            events.add("drag-start:" + event.data().pointerId()));
+            events.add("drag-start:" + ((PointerEventData) event.payload()).pointerId()));
         target.addEventListener(UiEventType.DRAG_MOVE, false, event ->
-            events.add("drag-move:" + event.data().pointerId()));
+            events.add("drag-move:" + ((PointerEventData) event.payload()).pointerId()));
         target.addEventListener(UiEventType.DRAG_END, false, event -> {
-            int pointerId = event.data().pointerId();
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
             events.add("drag-end:" + pointerId);
             if (pointerId == 401) {
                 assertTrue(router.cancel(402));
             }
         });
         target.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
-            events.add("cancel:" + event.data().pointerId()));
+            events.add("cancel:" + ((PointerEventData) event.payload()).pointerId()));
 
         router.press(root, PointerEventData.button(401, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(402, 10, 10, PointerButton.PRIMARY));
@@ -1036,11 +1036,11 @@ class UiPointerRouterTest {
 
         try (UiPointerRouter router = new UiPointerRouter()) {
             disabled.addEventListener(UiEventType.POINTER_CANCEL, false,
-                event -> events.add("disabled:" + event.data().pointerId()));
+                event -> events.add("disabled:" + ((PointerEventData) event.payload()).pointerId()));
             disabled.addEventListener(UiEventType.CLICK, false,
                 event -> events.add("disabled-click"));
             disposed.addEventListener(UiEventType.POINTER_CANCEL, false,
-                event -> events.add("disposed:" + event.data().pointerId()));
+                event -> events.add("disposed:" + ((PointerEventData) event.payload()).pointerId()));
             disposed.addEventListener(UiEventType.CLICK, false,
                 event -> events.add("disposed-click"));
 
