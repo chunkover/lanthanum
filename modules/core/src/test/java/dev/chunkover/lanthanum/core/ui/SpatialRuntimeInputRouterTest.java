@@ -1425,6 +1425,7 @@ class SpatialRuntimeInputRouterTest {
             cancelled.add(id);
             if (id == 701) {
                 assertTrue(holder[0].update(702, Optional.of(ray), Set.of()));
+                throw new IllegalStateException("retiring instance cancellation failed");
             }
         });
         remainingTarget.addEventListener(UiEventType.POINTER_MOVE, false,
@@ -1436,7 +1437,11 @@ class SpatialRuntimeInputRouterTest {
             assertTrue(router.update(703, Optional.of(ray), Set.of(PointerButton.SECONDARY)));
             assertTrue(runtime.removeInstance(retiring));
 
-            assertFalse(router.update(701, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> router.update(701, Optional.of(ray), Set.of(PointerButton.PRIMARY))
+            );
+            assertEquals("retiring instance cancellation failed", failure.getMessage());
             assertEquals(Set.of(701, 703), Set.copyOf(cancelled),
                 "closing a superseded retired state must cancel every remaining pointer");
             assertEquals(2, cancelled.size(), "each pointer on the retired instance is cancelled once");
