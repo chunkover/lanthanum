@@ -68,8 +68,9 @@ public final class UiPointerRouter implements AutoCloseable {
         if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
         updateDrags(state, data, true);
-        return target;
+        return pointers.get(data.pointerId()) == state ? target : Optional.empty();
     }
 
     public Optional<UiElement> press(UiElement root, PointerEventData data) {
@@ -123,7 +124,9 @@ public final class UiPointerRouter implements AutoCloseable {
         if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
 
         PressState press = state.presses.get(data.button());
-        if (press != null) updateDrag(press, data, false, data.button());
+        if (press != null && !updateDrag(state, press, data, false, data.button())) {
+            return Optional.empty();
+        }
 
         boolean hasActivePress = press != null;
         boolean hasCapture = validCapture(state);
@@ -289,29 +292,40 @@ public final class UiPointerRouter implements AutoCloseable {
 
     private void updateDrags(PointerState state, PointerEventData data, boolean emitMove) {
         for (Map.Entry<PointerButton, PressState> entry : java.util.List.copyOf(state.presses.entrySet())) {
-            updateDrag(entry.getValue(), data, emitMove, entry.getKey());
+            if (pointers.get(state.pointerId) != state
+                || state.presses.get(entry.getKey()) != entry.getValue()) return;
+            if (!updateDrag(state, entry.getValue(), data, emitMove, entry.getKey())) return;
         }
     }
 
-    private void updateDrag(
+    private boolean updateDrag(
+        PointerState state,
         PressState press,
         PointerEventData data,
         boolean emitMove,
         PointerButton button
     ) {
+        if (pointers.get(state.pointerId) != state
+            || state.presses.get(button) != press) return false;
         if (press.target == null || press.target.isDisposed()
-            || !press.target.isEffectivelyVisibleAndEnabled()) return;
+            || !press.target.isEffectivelyVisibleAndEnabled()) return true;
         double dx = data.x() - press.pressX;
         double dy = data.y() - press.pressY;
         PointerEventData buttonData = withButton(data, button);
         if (!press.dragging && dx * dx + dy * dy >= dragThreshold * dragThreshold) {
             press.dragging = true;
-            dispatch(capturedOr(press.target, pointers.get(data.pointerId())), UiEventType.DRAG_START, buttonData);
+            dispatch(capturedOr(press.target, state), UiEventType.DRAG_START, buttonData);
+            // DRAG_START listeners may cancel the pointer or replace this
+            // button's press. Never deliver DRAG_MOVE for the stale press.
+            if (pointers.get(state.pointerId) != state
+                || state.presses.get(button) != press) return false;
         }
         if (press.dragging && emitMove) {
-            PointerState state = pointers.get(data.pointerId());
             dispatch(capturedOr(press.target, state), UiEventType.DRAG_MOVE, buttonData);
+            if (pointers.get(state.pointerId) != state
+                || state.presses.get(button) != press) return false;
         }
+        return true;
     }
 
     private static UiElement capturedOr(UiElement fallback, PointerState state) {
