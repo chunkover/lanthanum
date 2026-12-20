@@ -645,8 +645,8 @@ class UiPointerRouterTest {
                 event -> events.add("third:exit"));
 
             router.move(root, PointerEventData.position(41, 10, 10));
-            router.move(root, PointerEventData.position(41, 50, 10));
-            router.move(root, PointerEventData.position(41, 90, 10));
+            assertTrue(router.move(root, PointerEventData.position(41, 50, 10)).isEmpty());
+            assertSame(third, router.move(root, PointerEventData.position(41, 90, 10)).orElseThrow());
         }
 
         assertEquals(List.of("first:exit", "third:enter", "third:exit"), events);
