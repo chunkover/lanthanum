@@ -1230,4 +1230,42 @@ class SpatialRuntimeInputRouterTest {
         runtime.close();
         root.close();
     }
+
+    @Test
+    void reentrantRegistrationRefreshSupersedesOuterRemovalSnapshot() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(button);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        AtomicInteger nestedMoves = new AtomicInteger();
+        SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
+        button.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> nestedMoves.incrementAndGet());
+        button.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            surface.setVisible(true);
+            assertTrue(holder[0].update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+        });
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            holder[0] = router;
+            assertTrue(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            surface.setVisible(false);
+            assertTrue(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(nestedMoves.get() > 0);
+            assertTrue(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(nestedMoves.get() > 1);
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
