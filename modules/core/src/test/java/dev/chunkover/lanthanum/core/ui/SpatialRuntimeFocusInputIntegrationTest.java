@@ -49,7 +49,7 @@ class SpatialRuntimeFocusInputIntegrationTest {
             events.add(event.type());
             // A nested sample with no held buttons supersedes the outer press.
             assertTrue(routerRef.get().update(
-                41, Optional.of(ray), Set.of(PointerButton.NONE)
+                41, Optional.of(ray), Set.of()
             ) || true);
         });
         target.addEventListener(UiEventType.POINTER_DOWN, false,
