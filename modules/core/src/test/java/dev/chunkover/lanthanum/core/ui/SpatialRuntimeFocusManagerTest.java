@@ -1509,4 +1509,69 @@ class SpatialRuntimeFocusManagerTest {
         runtime.close();
         root.close();
     }
+
+
+    @Test
+    void compositionStartedAfterRootReregistrationSurvivesOldManagerTeardown() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement target = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<String> events = new ArrayList<>();
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        boolean[] reRegisterDuringTeardown = { true };
+        target.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            events.add("text:" + data.type());
+        });
+        target.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            events.add("focus-lost");
+            if (reRegisterDuringTeardown[0]) {
+                reRegisterDuringTeardown[0] = false;
+                surface.setUiRoot(root);
+                assertTrue(holder[0].requestFocus(target));
+                assertTrue(holder[0].dispatchTextInput(
+                    TextInputEventData.composition("新", 1, 1)
+                ));
+            }
+        });
+        target.addEventListener(UiEventType.FOCUS_GAINED, false,
+            event -> events.add("focus-gained"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(target));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("旧", 1, 1)));
+            events.clear();
+
+            surface.setUiRoot(null);
+            focus.synchronize();
+
+            assertSame(target, focus.focused().orElseThrow());
+            assertEquals(List.of(
+                "text:CANCEL",
+                "focus-lost",
+                "focus-gained",
+                "text:COMPOSITION_UPDATE"
+            ), events);
+
+            events.clear();
+            assertTrue(focus.clearFocus());
+            assertEquals(List.of(
+                "text:CANCEL",
+                "focus-lost"
+            ), events);
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
