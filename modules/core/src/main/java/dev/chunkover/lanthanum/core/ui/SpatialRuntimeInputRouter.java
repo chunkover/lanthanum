@@ -456,6 +456,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         private final SpatialUiRouter router;
 
         private final Map<SpatialNode, Registration> registered = new IdentityHashMap<>();
+        private long refreshGeneration;
         private boolean closed;
 
         private InstanceState(
@@ -467,27 +468,46 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
 
         private void refreshRegistrations() {
             if (closed || instance.isDisposed()) return;
+            long generation = ++refreshGeneration;
             Map<SpatialNode, Registration> discovered = new IdentityHashMap<>();
             collect(instance.scene().root(), discovered);
 
             for (Map.Entry<SpatialNode, Registration> entry : discovered.entrySet()) {
-                Registration previous = registered.get(entry.getKey());
+                if (!isCurrentRefresh(generation)) return;
+                SpatialNode node = entry.getKey();
+                Registration previous = registered.get(node);
                 Registration current = entry.getValue();
-                if (!current.equals(previous)) {
-                    if (previous != null) router.unregister(entry.getKey());
-                    router.register(
-                        entry.getKey(), current.root(), current.logicalWidth(), current.logicalHeight()
-                    );
-                    registered.put(entry.getKey(), current);
+                if (current.equals(previous)) continue;
+
+                // Retire our bookkeeping before callbacks. A nested refresh can
+                // then establish the new authoritative registration without
+                // the outer refresh later overwriting it.
+                if (previous != null) {
+                    registered.remove(node, previous);
+                    router.unregister(node);
+                    if (!isCurrentRefresh(generation)) return;
                 }
+
+                router.register(
+                    node, current.root(), current.logicalWidth(), current.logicalHeight()
+                );
+                if (!isCurrentRefresh(generation)) return;
+                registered.put(node, current);
             }
 
             for (SpatialNode existing : List.copyOf(registered.keySet())) {
+                if (!isCurrentRefresh(generation)) return;
                 if (!discovered.containsKey(existing)) {
+                    Registration previous = registered.remove(existing);
+                    if (previous == null) continue;
                     router.unregister(existing);
-                    registered.remove(existing);
+                    if (!isCurrentRefresh(generation)) return;
                 }
             }
+        }
+
+        private boolean isCurrentRefresh(long generation) {
+            return !closed && !instance.isDisposed() && refreshGeneration == generation;
         }
 
         private static void collect(SpatialNode node, Map<SpatialNode, Registration> output) {
@@ -524,6 +544,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         public void close() {
             if (closed) return;
             closed = true;
+            refreshGeneration++;
             registered.clear();
             router.close();
         }
