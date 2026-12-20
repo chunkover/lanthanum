@@ -745,4 +745,44 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+
+    @Test
+    void unregisterDuringReplacementCancellationPreventsStaleReplacementPublication() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, oldRoot, 100, 100);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        assertTrue(router.press(scene, 75, ray, PointerButton.PRIMARY).isPresent());
+
+        int[] unregisterCount = {0};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            unregisterCount[0]++;
+            assertTrue(router.unregister(surface),
+                "the cancellation callback must be able to supersede the pending replacement");
+        });
+
+        router.register(surface, replacementRoot, 100, 100);
+        assertEquals(1, unregisterCount[0]);
+        assertTrue(router.press(scene, 75, ray, PointerButton.PRIMARY).isEmpty(),
+            "the outer replacement must not resurrect a registration removed reentrantly");
+
+        router.close();
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
