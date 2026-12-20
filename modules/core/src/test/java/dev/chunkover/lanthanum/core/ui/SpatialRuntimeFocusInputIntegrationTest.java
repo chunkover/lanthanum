@@ -271,4 +271,80 @@ class SpatialRuntimeFocusInputIntegrationTest {
         runtime.close();
         root.close();
     }
+
+
+    @Test
+    void simultaneousPointersKeepIndependentCaptureAndCrossCancellationIsIsolated() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement left = new UiElement().setBounds(new Bounds2(0, 0, 50, 100));
+        UiElement right = new UiElement().setBounds(new Bounds2(50, 0, 50, 100));
+        root.addChild(left).addChild(right);
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1),
+                dev.chunkover.lanthanum.core.math.Quaternion.IDENTITY, Vec3.ONE));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 leftRay = new Ray3(new Vec3(-0.5, 0, 2), new Vec3(0, 0, -1));
+        Ray3 rightRay = new Ray3(new Vec3(0.5, 0, 2), new Vec3(0, 0, -1));
+        List<String> events = new ArrayList<>();
+        AtomicReference<SpatialRuntimeInputRouter> routerRef = new AtomicReference<>();
+        boolean[] cascade = { false };
+
+        left.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            int id = event.data().pointerId();
+            events.add("left-down:" + id);
+            assertTrue(routerRef.get().capturePointer(id, left));
+        });
+        right.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            int id = event.data().pointerId();
+            events.add("right-down:" + id);
+            assertTrue(routerRef.get().capturePointer(id, right));
+        });
+        left.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("left-move:" + event.data().pointerId()));
+        right.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("right-move:" + event.data().pointerId()));
+        left.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int id = event.data().pointerId();
+            events.add("left-cancel:" + id);
+            if (id == 101 && !cascade[0]) {
+                cascade[0] = true;
+                assertTrue(routerRef.get().cancel(202));
+            }
+        });
+        right.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("right-cancel:" + event.data().pointerId()));
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            routerRef.set(router);
+            assertTrue(router.update(101, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(202, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)));
+
+            assertTrue(router.update(101, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(202, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            assertTrue(events.contains("left-move:101"));
+            assertTrue(events.contains("right-move:202"));
+
+            assertTrue(router.cancel(101));
+            assertTrue(cascade[0]);
+            assertTrue(events.contains("left-cancel:101"));
+            assertTrue(events.contains("right-cancel:202"));
+
+            // Cancelling pointer 202 from pointer 101's callback must not
+            // invalidate pointer 101's independent state machine.
+            assertTrue(router.update(101, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)));
+            assertEquals("left-move:101", events.get(events.size() - 1));
+            assertFalse(router.cancel(202));
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
