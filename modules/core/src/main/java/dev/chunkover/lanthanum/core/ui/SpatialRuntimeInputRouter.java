@@ -42,6 +42,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private final Consumer<UiElement> pressFocusHandler;
     private final Map<SpatialInstance, InstanceState> instances = new IdentityHashMap<>();
     private final Map<Integer, RuntimePointerState> pointers = new HashMap<>();
+    private final Map<Integer, Object> updateTransitions = new HashMap<>();
     private final Set<Integer> overflowQuarantinedPointers = new HashSet<>();
     private boolean closed;
 
@@ -128,9 +129,16 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             currentButtons.add(button);
         }
         Set<PointerButton> snapshot = Set.copyOf(currentButtons);
+        Object transition = new Object();
+        updateTransitions.put(pointerId, transition);
 
         synchronizeInstances();
-        RuntimePointerState pointer = pointers.computeIfAbsent(pointerId, ignored -> new RuntimePointerState());
+        if (!isCurrentUpdate(pointerId, transition, null)) return false;
+
+        RuntimePointerState pointer = pointers.computeIfAbsent(
+            pointerId, ignored -> new RuntimePointerState()
+        );
+        if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
         requireStableSource(pointer, source);
         if (overflowQuarantinedPointers.contains(pointerId)) {
             if (snapshot.isEmpty()) {
@@ -138,12 +146,14 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                 pointer.previousButtons = Set.of();
             } else {
                 cancelActive(pointerId, pointer);
+                if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
                 pointer.previousButtons = snapshot;
                 return false;
             }
         }
         if (ray.isEmpty()) {
             cancelActive(pointerId, pointer);
+            if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
             pointer.previousButtons = snapshot;
             return false;
         }
@@ -152,36 +162,49 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         InstanceState nextState = nearestState(currentRay);
         if (nextState != pointer.activeState) {
             cancelActive(pointerId, pointer);
+            if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
             pointer.activeState = nextState;
         }
 
-        boolean overUiSurface = pointer.activeState != null
-            && pointer.activeState.router.move(
-                pointer.activeState.instance.scene(), pointerId, currentRay, source
-            ).isPresent();
+        InstanceState active = pointer.activeState;
+        boolean overUiSurface = active != null
+            && active.router.move(active.instance.scene(), pointerId, currentRay, source).isPresent();
+        if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
 
-        if (pointer.activeState != null) {
+        if (active != null && pointer.activeState == active) {
             for (PointerButton previous : PointerButton.values()) {
                 if (previous != PointerButton.NONE && pointer.activeButtons.contains(previous)
                     && !currentButtons.contains(previous)) {
-                    pointer.activeState.router.release(
-                        pointer.activeState.instance.scene(), pointerId, currentRay, previous, source
+                    active.router.release(
+                        active.instance.scene(), pointerId, currentRay, previous, source
                     );
+                    if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
+                    if (pointer.activeState != active) return false;
                     pointer.activeButtons.remove(previous);
                 }
             }
             for (PointerButton current : PointerButton.values()) {
                 if (current != PointerButton.NONE && currentButtons.contains(current)
                     && !pointer.previousButtons.contains(current)) {
-                    pointer.activeState.router.press(
-                        pointer.activeState.instance.scene(), pointerId, currentRay, current, source
+                    active.router.press(
+                        active.instance.scene(), pointerId, currentRay, current, source
                     );
+                    if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
+                    if (pointer.activeState != active) return false;
                     pointer.activeButtons.add(current);
                 }
             }
         }
+        if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
         pointer.previousButtons = snapshot;
         return overUiSurface;
+    }
+
+    private boolean isCurrentUpdate(
+        int pointerId, Object transition, RuntimePointerState expectedPointer
+    ) {
+        return !closed && updateTransitions.get(pointerId) == transition
+            && (expectedPointer == null || pointers.get(pointerId) == expectedPointer);
     }
 
     /**
@@ -324,6 +347,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         ensureOpen();
         List<Map.Entry<Integer, RuntimePointerState>> states = List.copyOf(pointers.entrySet());
         pointers.clear();
+        updateTransitions.clear();
         overflowQuarantinedPointers.clear();
         Throwable failure = null;
         for (Map.Entry<Integer, RuntimePointerState> entry : states) {
@@ -348,6 +372,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         InstanceState[] states = instances.values().toArray(InstanceState[]::new);
         instances.clear();
         pointers.clear();
+        updateTransitions.clear();
         overflowQuarantinedPointers.clear();
 
         Throwable failure = null;
