@@ -179,8 +179,7 @@ public final class FabricSpatialInput {
             return handled;
         }
         String text = event.fullText();
-        int codePoints = Math.max(0, Math.min(event.caretPosition(), text.codePointCount(0, text.length())));
-        int caret = text.offsetByCodePoints(0, codePoints);
+        int caret = TextInputEventData.codePointIndexToUtf16Offset(text, event.caretPosition());
         boolean handled = FOCUS.dispatchTextInput(TextInputEventData.composition(
             text, caret, caret, event.blocks(), event.focusedBlock()));
         syncTextInputFocus(Minecraft.getInstance());
