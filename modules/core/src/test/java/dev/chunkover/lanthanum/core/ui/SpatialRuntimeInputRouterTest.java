@@ -1489,8 +1489,9 @@ class SpatialRuntimeInputRouterTest {
                 () -> router.update(601, Optional.of(ray), Set.of(PointerButton.PRIMARY))
             );
             assertEquals("first surface cancellation failed", failure.getMessage());
-            assertEquals(List.of(601, 602), cancelled,
+            assertEquals(Set.of(601, 602), Set.copyOf(cancelled),
                 "a listener failure must not strand later pointer streams on the old root");
+            assertEquals(2, cancelled.size(), "each old pointer must be cancelled exactly once");
             assertFalse(router.update(601, Optional.empty(), Set.of()));
             assertFalse(router.update(602, Optional.empty(), Set.of()));
         }
