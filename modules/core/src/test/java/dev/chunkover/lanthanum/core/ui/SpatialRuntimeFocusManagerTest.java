@@ -1275,4 +1275,45 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+    @Test
+    void revalidatesFocusWhenCommitHandlerDisablesItsOwner() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> events = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            events.add(data.type());
+            if (data.type() == TextInputEventData.Type.COMMIT) {
+                input.setEnabled(false);
+            }
+        });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.COMMIT
+            ), events);
+            assertTrue(focus.focused().isEmpty());
+            assertFalse(focus.dispatchTextInput(TextInputEventData.committed("追加")));
+            assertEquals(2, events.size());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
 }
