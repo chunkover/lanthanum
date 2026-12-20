@@ -676,4 +676,102 @@ class UiPointerRouterTest {
         assertEquals(List.of(UiEventType.POINTER_ENTER, UiEventType.POINTER_EXIT), events);
         root.close();
     }
+    @Test
+    void cancellingFromPointerMoveAbortsDragLifecycleForCurrentSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+                events.add(event.type());
+                router.cancel(50);
+            });
+            target.addEventListener(UiEventType.DRAG_START, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.DRAG_MOVE, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add(event.type()));
+
+            router.press(root, PointerEventData.button(50, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(50, 30, 10));
+        }
+
+        assertEquals(List.of(
+            UiEventType.POINTER_MOVE,
+            UiEventType.POINTER_CANCEL,
+            UiEventType.POINTER_EXIT
+        ), events);
+        root.close();
+    }
+
+    @Test
+    void cancellingFromDragStartPreventsDragMoveForStalePress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.DRAG_START, false, event -> {
+                events.add(event.type());
+                router.cancel(51);
+            });
+            target.addEventListener(UiEventType.DRAG_MOVE, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add(event.type()));
+
+            router.press(root, PointerEventData.button(51, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(51, 30, 10));
+        }
+
+        assertEquals(List.of(
+            UiEventType.DRAG_START,
+            UiEventType.POINTER_CANCEL,
+            UiEventType.POINTER_EXIT
+        ), events);
+        root.close();
+    }
+
+    @Test
+    void cancellingFromFirstDragMoveStopsRemainingButtonDragDelivery() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.DRAG_MOVE, false, event -> {
+                events.add(event.type());
+                router.cancel(52);
+            });
+            target.addEventListener(UiEventType.DRAG_START, false,
+                event -> events.add(event.type()));
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add(event.type()));
+
+            router.press(root, PointerEventData.button(52, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(52, 10, 10, PointerButton.SECONDARY));
+            router.move(root, PointerEventData.position(52, 30, 10));
+        }
+
+        assertEquals(List.of(
+            UiEventType.DRAG_START,
+            UiEventType.DRAG_MOVE,
+            UiEventType.POINTER_CANCEL,
+            UiEventType.POINTER_CANCEL
+        ), events);
+        root.close();
+    }
+
 }
