@@ -1259,7 +1259,7 @@ class SpatialRuntimeInputRouterTest {
             holder[0] = router;
             assertTrue(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
             surface.setVisible(false);
-            assertTrue(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertFalse(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
             assertTrue(nestedMoves.get() > 0);
             assertTrue(router.update(56, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
             assertTrue(nestedMoves.get() > 1);
@@ -1572,8 +1572,10 @@ class SpatialRuntimeInputRouterTest {
 
             assertTrue(router.update(501, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
             assertTrue(events.contains("replacement-move:501"));
-            assertFalse(router.update(502, Optional.of(ray), Set.of(PointerButton.PRIMARY)),
-                "the cancelled second pointer must not inherit the old held-button state");
+            assertTrue(router.update(502, Optional.of(ray), Set.of(PointerButton.PRIMARY)),
+                "the replacement surface is still under the pointer");
+            assertFalse(events.contains("replacement-down:502"),
+                "the cancelled second pointer must not synthesize a press from its old held-button state");
         }
 
         runtime.close();
