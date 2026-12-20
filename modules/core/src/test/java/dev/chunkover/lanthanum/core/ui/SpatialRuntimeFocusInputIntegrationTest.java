@@ -367,7 +367,7 @@ class SpatialRuntimeFocusInputIntegrationTest {
             .setHitTestEnabled(false);
         UiElement left = new UiElement().setBounds(new Bounds2(0, 0, 50, 100))
             .setFocusable(true);
-        UiElement right = new UiElement().setBounds(new Bounds2(50, 0, 50, 100))
+        UiElement right = new UiElement().setBounds(new Bounds2(50, 0, 100, 100))
             .setFocusable(true);
         root.addChild(left).addChild(right);
         SpatialNode surface = new SpatialNode()
