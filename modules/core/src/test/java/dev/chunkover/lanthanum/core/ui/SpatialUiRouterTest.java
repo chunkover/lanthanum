@@ -785,4 +785,51 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+
+    @Test
+    void reentrantUnregisterCancelsAllPointersBeforeSupersedingReplacement() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, oldRoot, 100, 100);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        assertTrue(router.press(scene, 76, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 77, ray, PointerButton.PRIMARY).isPresent());
+
+        int[] cancellationCount = {0};
+        boolean[] unregisterAttempted = {false};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (!unregisterAttempted[0]) {
+                unregisterAttempted[0] = true;
+                assertTrue(router.unregister(surface),
+                    "the first cancellation callback must supersede the pending replacement");
+            }
+        });
+
+        router.register(surface, replacementRoot, 100, 100);
+        assertEquals(2, cancellationCount[0],
+            "reentrant unregister must cancel every pointer from the original registration");
+        assertTrue(router.press(scene, 76, ray, PointerButton.PRIMARY).isEmpty());
+        assertTrue(router.press(scene, 77, ray, PointerButton.PRIMARY).isEmpty(),
+            "the superseded replacement must not be published after nested unregister");
+
+        router.close();
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
