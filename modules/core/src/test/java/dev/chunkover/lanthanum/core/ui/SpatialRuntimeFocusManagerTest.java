@@ -1574,4 +1574,69 @@ class SpatialRuntimeFocusManagerTest {
         runtime.close();
         root.close();
     }
+
+
+    @Test
+    void keyPressedDuringReregisteredRootFocusGainSurvivesOldManagerTeardown() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement target = new UiElement().setFocusable(true);
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"), java.util.Set.of(),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
+        List<UiEventType> events = new ArrayList<>();
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        boolean[] reRegisterDuringTeardown = { true };
+
+        target.addEventListener(UiEventType.KEY_DOWN, false, event -> events.add(event.type()));
+        target.addEventListener(UiEventType.KEY_CANCEL, false, event -> events.add(event.type()));
+        target.addEventListener(UiEventType.KEY_UP, false, event -> events.add(event.type()));
+        target.addEventListener(UiEventType.FOCUS_GAINED, false, event -> {
+            events.add(event.type());
+            if (reRegisterDuringTeardown[0]) {
+                assertTrue(holder[0].dispatchKeyDown(key));
+            }
+        });
+        target.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            events.add(event.type());
+            if (reRegisterDuringTeardown[0]) {
+                reRegisterDuringTeardown[0] = false;
+                surface.setUiRoot(root);
+                assertTrue(holder[0].requestFocus(target));
+            }
+        });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(target));
+            assertTrue(focus.dispatchKeyDown(key));
+            events.clear();
+
+            surface.setUiRoot(null);
+            focus.synchronize();
+
+            assertSame(target, focus.focused().orElseThrow());
+            assertEquals(List.of(
+                UiEventType.KEY_CANCEL,
+                UiEventType.FOCUS_LOST,
+                UiEventType.FOCUS_GAINED,
+                UiEventType.KEY_DOWN
+            ), events);
+
+            assertTrue(focus.dispatchKeyUp(key));
+            assertEquals(UiEventType.KEY_UP, events.get(events.size() - 1));
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
