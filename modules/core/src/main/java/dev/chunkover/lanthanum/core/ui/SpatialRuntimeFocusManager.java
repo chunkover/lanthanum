@@ -64,12 +64,19 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             tabTraversalPressed = false;
             // Publish the empty registry before callbacks so reentrant requests
             // cannot target roots belonging to a closed runtime.
+            Throwable failure = null;
             try {
                 cancelPressedKeys();
-                cancelComposition();
-            } finally {
-                removed.forEach(FocusManager::close);
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
             }
+            try {
+                cancelComposition();
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+            failure = closeManagers(removed, failure);
+            rethrowFailure(failure);
             return;
         }
 
@@ -99,9 +106,14 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         }
         if (focusedRoot != null && !managers.containsKey(focusedRoot)) focusedRoot = null;
 
+        Throwable failure = null;
         if (!removed.isEmpty() && pressedKeys.values().stream().anyMatch(pressed ->
             removed.stream().anyMatch(manager -> isWithinRoot(pressed.owner(), manager.root())))) {
-            cancelPressedKeys();
+            try {
+                cancelPressedKeys();
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
         }
 
         boolean compositionInvalid = compositionOwner != null
@@ -113,13 +125,17 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                 || !managers.containsKey(compositionRoot)
                 || !isWithinRoot(compositionOwner, compositionRoot)
                 || removedRootOwns(compositionOwner, removed));
-        try {
-            if (compositionInvalid) cancelComposition();
-        } finally {
-            // Removed managers are already unreachable from the public
-            // registry. Closing them now delivers their final focus-loss event.
-            removed.forEach(FocusManager::close);
+        if (compositionInvalid) {
+            try {
+                cancelComposition();
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
         }
+        // Removed managers are already unreachable from the public registry.
+        // Attempt every final focus-loss notification even if one listener fails.
+        failure = closeManagers(removed, failure);
+        rethrowFailure(failure);
     }
 
     private boolean removedRootOwns(UiElement element, List<FocusManager> removed) {
@@ -166,7 +182,11 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public boolean focusedAcceptsTextInput() {
         ensureOpen();
         synchronize();
-        return focusedRoot != null && managers.get(focusedRoot).focusedAcceptsTextInput();
+        UiElement root = focusedRoot;
+        FocusManager manager = root == null ? null : managers.get(root);
+        if (manager == null) return false;
+        boolean accepts = manager.focusedAcceptsTextInput();
+        return !closed && focusedRoot == root && managers.get(root) == manager && accepts;
     }
 
     /** Requests focus for an element belonging to a currently registered UI root. */
@@ -323,11 +343,39 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         if (pressedKeys.isEmpty()) return;
         List<PressedKey> pending = new ArrayList<>(pressedKeys.values());
         pressedKeys.clear();
+        Throwable failure = null;
         for (PressedKey pressed : pending) {
             UiElement owner = pressed.owner();
             if (owner.isDisposed()) continue;
-            keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_CANCEL, pressed.data()));
+            try {
+                keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_CANCEL, pressed.data()));
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
         }
+        rethrowFailure(failure);
+    }
+
+    private static Throwable closeManagers(List<FocusManager> managers, Throwable failure) {
+        for (FocusManager manager : managers) {
+            try {
+                manager.close();
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        return failure;
+    }
+
+    private static Throwable appendFailure(Throwable previous, Throwable next) {
+        if (previous == null) return next;
+        if (previous != next) previous.addSuppressed(next);
+        return previous;
+    }
+
+    private static void rethrowFailure(Throwable failure) {
+        if (failure instanceof RuntimeException runtimeException) throw runtimeException;
+        if (failure instanceof Error error) throw error;
     }
 
     private void cancelPressedKeysExcept(UiElement currentOwner) {
@@ -450,12 +498,19 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         orderedRoots.clear();
         focusedRoot = null;
         tabTraversalPressed = false;
+        Throwable failure = null;
         try {
             cancelPressedKeys();
-            cancelComposition();
-        } finally {
-            closingManagers.forEach(FocusManager::close);
+        } catch (RuntimeException | Error exception) {
+            failure = appendFailure(failure, exception);
         }
+        try {
+            cancelComposition();
+        } catch (RuntimeException | Error exception) {
+            failure = appendFailure(failure, exception);
+        }
+        failure = closeManagers(closingManagers, failure);
+        rethrowFailure(failure);
     }
 
     private void ensureOpen() {
