@@ -239,16 +239,60 @@ public final class UiPointerRouter implements AutoCloseable {
     public void close() {
         if (closed) return;
         closed = true;
-        for (PointerState state : pointers.values()) {
-            cancelPresses(state, state.lastData);
+
+        // Detach every state before invoking user callbacks. A callback may
+        // call close() again or inspect the router, but it must never observe
+        // a half-closed pointer session.
+        PointerState[] states = pointers.values().toArray(PointerState[]::new);
+        pointers.clear();
+
+        Throwable failure = null;
+        for (PointerState state : states) {
+            java.util.List<Map.Entry<PointerButton, PressState>> presses =
+                java.util.List.copyOf(state.presses.entrySet());
+            UiElement capture = state.capturedTarget;
             UiElement hovered = state.hovered;
+            state.presses.clear();
+            state.capturedTarget = null;
             state.hovered = null;
             state.hoverGeneration++;
+
+            boolean captureCancelledByPress = presses.stream()
+                .anyMatch(entry -> entry.getValue().target == capture);
+            for (Map.Entry<PointerButton, PressState> entry : presses) {
+                UiElement target = entry.getValue().target;
+                if (target == null || target.isDisposed()) continue;
+                try {
+                    dispatch(target, UiEventType.POINTER_CANCEL,
+                        withButton(state.lastData, entry.getKey()));
+                } catch (RuntimeException | Error exception) {
+                    failure = appendFailure(failure, exception);
+                }
+            }
+            if (capture != null && !captureCancelledByPress && !capture.isDisposed()) {
+                try {
+                    dispatch(capture, UiEventType.POINTER_CANCEL, state.lastData);
+                } catch (RuntimeException | Error exception) {
+                    failure = appendFailure(failure, exception);
+                }
+            }
             if (hovered != null && !hovered.isDisposed()) {
-                dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
+                try {
+                    dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
+                } catch (RuntimeException | Error exception) {
+                    failure = appendFailure(failure, exception);
+                }
             }
         }
-        pointers.clear();
+
+        if (failure instanceof RuntimeException runtimeException) throw runtimeException;
+        if (failure instanceof Error error) throw error;
+    }
+
+    private static Throwable appendFailure(Throwable previous, Throwable next) {
+        if (previous == null) return next;
+        if (previous != next) previous.addSuppressed(next);
+        return previous;
     }
 
     private PointerState stateFor(UiElement root, int pointerId) {
