@@ -211,6 +211,10 @@ class SpatialRuntimeFocusInputIntegrationTest {
             events.add("pointer-cancel");
             if (!replacementStarted[0]) {
                 replacementStarted[0] = true;
+                // Publish a complete released-button snapshot after the old
+                // registration has cancelled the pointer, before starting a
+                // fresh press on the replacement registration.
+                assertFalse(routerRef.get().update(77, Optional.empty(), Set.of()));
                 surface.setUiRoot(root);
                 assertTrue(focusRef[0].requestFocus(captured));
                 assertTrue(focusRef[0].dispatchKeyDown(key));
