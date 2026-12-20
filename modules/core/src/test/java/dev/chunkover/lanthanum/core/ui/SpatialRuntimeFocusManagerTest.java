@@ -1889,8 +1889,10 @@ class SpatialRuntimeFocusManagerTest {
         UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
         root.addChild(input);
         var bounds = new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1);
-        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
-        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(bounds)
+            .setInteractive(true).setUiRoot(root);
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(bounds)
+            .setInteractive(true).setUiRoot(root);
         secondSurface.setLocalTransform(new Transform3(
             new dev.chunkover.lanthanum.core.math.Vec3(3, 0, 0),
             dev.chunkover.lanthanum.core.math.Quaternion.IDENTITY,
