@@ -1049,4 +1049,59 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+
+    @Test
+    void modifierSnapshotRemainsAvailableAfterHeldModifierIsCancelledOnFocusMove() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement second = new UiElement().setFocusable(true);
+        root.addChild(first);
+        root.addChild(second);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        var shift = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("LEFT_SHIFT"),
+            java.util.Set.of(),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.LEFT,
+            false
+        );
+        var shiftedA = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"),
+            java.util.Set.of(dev.chunkover.lanthanum.core.ui.event.KeyModifier.SHIFT),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD,
+            false
+        );
+        List<dev.chunkover.lanthanum.core.ui.event.KeyEventData> secondKeyDowns = new ArrayList<>();
+        List<UiEventType> firstEvents = new ArrayList<>();
+        first.addEventListener(UiEventType.KEY_DOWN, false, event -> firstEvents.add(event.type()));
+        first.addEventListener(UiEventType.KEY_CANCEL, false, event -> firstEvents.add(event.type()));
+        second.addEventListener(UiEventType.KEY_DOWN, false, event ->
+            secondKeyDowns.add((dev.chunkover.lanthanum.core.ui.event.KeyEventData) event.payload()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(first));
+            assertTrue(focus.dispatchKeyDown(shift));
+            assertTrue(focus.requestFocus(second));
+            assertEquals(List.of(UiEventType.KEY_DOWN, UiEventType.KEY_CANCEL), firstEvents);
+
+            assertTrue(focus.dispatchKeyDown(shiftedA));
+            assertEquals(1, secondKeyDowns.size());
+            assertTrue(secondKeyDowns.getFirst().modifiers().contains(
+                dev.chunkover.lanthanum.core.ui.event.KeyModifier.SHIFT));
+            assertFalse(focus.dispatchKeyUp(shift));
+            assertTrue(focus.dispatchKeyUp(shiftedA));
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
 }
