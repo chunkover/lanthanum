@@ -353,4 +353,66 @@ class SpatialRuntimeFocusInputIntegrationTest {
         runtime.close();
         root.close();
     }
+
+
+    @Test
+    void simultaneousPointerPressesShareOneRuntimeKeyboardFocusOwner() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement left = new UiElement().setBounds(new Bounds2(0, 0, 50, 100))
+            .setFocusable(true);
+        UiElement right = new UiElement().setBounds(new Bounds2(50, 0, 50, 100))
+            .setFocusable(true);
+        root.addChild(left).addChild(right);
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1),
+                dev.chunkover.lanthanum.core.math.Quaternion.IDENTITY, Vec3.ONE));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 leftRay = new Ray3(new Vec3(-0.5, 0, 2), new Vec3(0, 0, -1));
+        Ray3 rightRay = new Ray3(new Vec3(0.5, 0, 2), new Vec3(0, 0, -1));
+        var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_B"), Set.of(),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
+        List<String> events = new ArrayList<>();
+        left.addEventListener(UiEventType.FOCUS_GAINED, false,
+            event -> events.add("left-focus"));
+        left.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> events.add("left-blur"));
+        left.addEventListener(UiEventType.KEY_DOWN, false,
+            event -> events.add("left-key"));
+        right.addEventListener(UiEventType.FOCUS_GAINED, false,
+            event -> events.add("right-focus"));
+        right.addEventListener(UiEventType.KEY_DOWN, false,
+            event -> events.add("right-key"));
+        right.addEventListener(UiEventType.KEY_UP, false,
+            event -> events.add("right-key-up"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
+             SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(
+                 runtime, element -> focus.requestFocus(element)
+             )) {
+            assertTrue(router.update(301, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            assertSame(left, focus.focused().orElseThrow());
+            assertTrue(router.update(302, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)));
+            assertSame(right, focus.focused().orElseThrow());
+            assertEquals(List.of("left-focus", "left-blur", "right-focus"), events);
+
+            assertTrue(focus.dispatchKeyDown(key));
+            assertTrue(focus.dispatchKeyUp(key));
+            assertEquals(List.of(
+                "left-focus", "left-blur", "right-focus", "right-key", "right-key-up"
+            ), events);
+            assertFalse(events.contains("left-key"));
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
