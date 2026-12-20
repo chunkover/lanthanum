@@ -26,6 +26,8 @@ import java.util.function.Consumer;
 public final class SpatialUiRouter implements AutoCloseable {
     private final Map<SpatialNode, Surface> surfaces = new HashMap<>();
     private final Map<Integer, SpatialNode> activeSurfaces = new HashMap<>();
+    private final Map<Integer, Object> pointerTransitions = new HashMap<>();
+    private final Map<SpatialNode, Object> registrationTransitions = new HashMap<>();
     private final UiPointerRouter pointerRouter;
     private boolean closed;
 
@@ -76,6 +78,8 @@ public final class SpatialUiRouter implements AutoCloseable {
             );
         }
         Surface replacement = new Surface(root, logicalWidth, logicalHeight);
+        Object transition = new Object();
+        registrationTransitions.put(node, transition);
         Surface previous = surfaces.get(node);
         if (previous != null && !previous.equals(replacement)) {
             // A logical surface replacement changes the coordinate space and
@@ -84,15 +88,19 @@ public final class SpatialUiRouter implements AutoCloseable {
             // can leak from the old UI root into the new one.
             for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
                 if (entry.getValue() == node) cancel(entry.getKey());
+                if (registrationTransitions.get(node) != transition) return this;
             }
         }
-        surfaces.put(node, replacement);
+        if (registrationTransitions.get(node) == transition) {
+            surfaces.put(node, replacement);
+        }
         return this;
     }
 
     public boolean unregister(SpatialNode node) {
         ensureOpen();
         if (surfaces.remove(node) == null) return false;
+        registrationTransitions.remove(node);
         for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
             if (entry.getValue() == node) cancel(entry.getKey());
         }
@@ -180,6 +188,7 @@ public final class SpatialUiRouter implements AutoCloseable {
 
     public boolean cancel(int pointerId) {
         ensureOpen();
+        pointerTransitions.remove(pointerId);
         activeSurfaces.remove(pointerId);
         return pointerRouter.cancel(pointerId);
     }
@@ -189,6 +198,8 @@ public final class SpatialUiRouter implements AutoCloseable {
         if (closed) return;
         closed = true;
         activeSurfaces.clear();
+        pointerTransitions.clear();
+        registrationTransitions.clear();
         surfaces.clear();
         pointerRouter.close();
     }
@@ -197,6 +208,8 @@ public final class SpatialUiRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(ray, "ray");
+        Object transition = new Object();
+        pointerTransitions.put(pointerId, transition);
         Optional<RayHit> hit = scene.hitTest(ray);
         if (hit.isEmpty()) {
             cancel(pointerId);
@@ -211,7 +224,14 @@ public final class SpatialUiRouter implements AutoCloseable {
         }
 
         SpatialNode previous = activeSurfaces.get(pointerId);
-        if (previous != null && previous != node) pointerRouter.cancel(pointerId);
+        if (previous != null && previous != node) {
+            // Detach the old surface before notifying listeners. A callback may
+            // synchronously route this pointer to a different surface.
+            activeSurfaces.remove(pointerId);
+            pointerRouter.cancel(pointerId);
+            if (pointerTransitions.get(pointerId) != transition) return Optional.empty();
+        }
+        if (pointerTransitions.get(pointerId) != transition) return Optional.empty();
         activeSurfaces.put(pointerId, node);
 
         double x = hit.get().u() * surface.logicalWidth;
