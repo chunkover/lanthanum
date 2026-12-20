@@ -1684,7 +1684,7 @@ class SpatialRuntimeInputRouterTest {
                 "a button held across instance removal must not synthesize a new press");
             assertTrue(replacementMoves.get() > 0,
                 "the replacement scene receives movement through its own router");
-            assertEquals(0, retiredMoves.get(),
+            assertEquals(retiredMovesBeforeRemoval, retiredMoves.get(),
                 "capture from the retired router must not receive replacement-scene movement");
 
             assertTrue(router.update(901, Optional.of(ray), Set.of()));
