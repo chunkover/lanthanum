@@ -58,3 +58,5 @@ Core input tests use deterministic local coordinates and synthetic UI trees. The
 
 
 The core integration regression suite also exercises focus acquisition through `SpatialRuntimeInputRouter`: a `FOCUS_GAINED` listener may synchronously submit a newer pointer sample, including a sample that removes the ray and cancels the in-progress press. The outer pointer update must then report itself superseded, the pending `POINTER_DOWN` must not be delivered, and the pointer cancellation must be observable without leaving a pressed state behind. This validates the callback boundary between runtime-wide keyboard focus and per-pointer routing; it does not replace platform-level input verification.
+
+Root removal is also tested against reentrant focus transfer: when the removed root emits `FOCUS_LOST`, its listener may request focus on a different root that remains registered. The outer synchronization must not clear or overwrite that newer owner after the callback returns. Removed managers are detached from the runtime registry before lifecycle callbacks, so reentrant requests resolve against the remaining scene topology.
