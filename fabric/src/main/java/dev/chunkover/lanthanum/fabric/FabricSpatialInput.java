@@ -7,6 +7,7 @@ import dev.chunkover.lanthanum.core.math.Vec3;
 import dev.chunkover.lanthanum.core.ui.SpatialRuntimeInputRouter;
 import dev.chunkover.lanthanum.core.ui.SpatialRuntimeFocusManager;
 import dev.chunkover.lanthanum.core.ui.event.TextInputEventData;
+import dev.chunkover.lanthanum.core.ui.event.KeyEventData;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
 import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue;
 import dev.chunkover.lanthanum.core.ui.event.PointerInputQueue.PointerInputEvent.Type;
