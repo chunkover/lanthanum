@@ -35,6 +35,7 @@ public final class MinecraftKeyEventTranslator {
         if ((modifiers & InputConstants.MOD_NUM_LOCK) != 0) active.add(KeyModifier.NUM_LOCK);
 
         KeyEventData.KeyLocation location = symbolic.startsWith("KP_")
+            || symbolic.startsWith("KEYPAD_")
             || symbolic.startsWith("NUMPAD_")
             ? KeyEventData.KeyLocation.NUMPAD
             : symbolic.startsWith("LEFT_") ? KeyEventData.KeyLocation.LEFT
@@ -53,6 +54,7 @@ public final class MinecraftKeyEventTranslator {
             return "DIGIT_" + symbolic;
         }
         if (symbolic.startsWith("KP_")) return "NUMPAD_" + symbolic.substring(3);
+        if (symbolic.startsWith("KEYPAD_")) return "NUMPAD_" + symbolic.substring(7);
 
         return switch (symbolic) {
             case "LEFT" -> "ARROW_LEFT";
