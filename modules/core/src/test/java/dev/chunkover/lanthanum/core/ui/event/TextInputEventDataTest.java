@@ -68,6 +68,22 @@ class TextInputEventDataTest {
     }
 
     @Test
+    void createsCompositionFromPlatformCodePointCaretAndPreservesClauseMetadata() {
+        String text = "A\\uD83D\\uDE00日本";
+        TextInputEventData event = TextInputEventData.compositionAtCodePointCaret(
+            text, 2, java.util.List.of("A", "\\uD83D\\uDE00", "日本"), 1);
+
+        assertEquals(TextInputEventData.Type.COMPOSITION_UPDATE, event.type());
+        assertEquals(3, event.selectionStart());
+        assertEquals(3, event.selectionEnd());
+        assertEquals(java.util.List.of("A", "\\uD83D\\uDE00", "日本"), event.compositionBlocks());
+        assertEquals(1, event.focusedBlock());
+        assertThrows(IllegalArgumentException.class, () ->
+            TextInputEventData.compositionAtCodePointCaret(
+                String.valueOf((char) 0xD800), 0, java.util.List.of(), -1));
+    }
+
+    @Test
     void permitsSelectionAtEitherSideOfSupplementaryCodePoint() {
         TextInputEventData event = TextInputEventData.composition("A\uD83D\uDE00B", 1, 3);
         assertEquals(1, event.selectionStart());
