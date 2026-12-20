@@ -1390,6 +1390,66 @@ class SpatialRuntimeInputRouterTest {
 
 
     @Test
+    void pointersOnDifferentInstancesRemainIndependentWhenOneInstanceIsRemoved() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance leftInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        SpatialInstance rightInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(2, runtime.update(PlacementContext.empty()));
+
+        UiElement leftRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement leftTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        leftRoot.addChild(leftTarget);
+        SpatialNode leftSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(-2, 0, 0), Quaternion.IDENTITY, Vec3.ONE));
+        leftSurface.setUiRoot(leftRoot);
+        leftInstance.scene().root().addChild(leftSurface);
+
+        UiElement rightRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement rightTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        rightRoot.addChild(rightTarget);
+        SpatialNode rightSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(2, 0, 0), Quaternion.IDENTITY, Vec3.ONE));
+        rightSurface.setUiRoot(rightRoot);
+        rightInstance.scene().root().addChild(rightSurface);
+
+        Ray3 leftRay = new Ray3(new Vec3(-2, 0, 2), new Vec3(0, 0, -1));
+        Ray3 rightRay = new Ray3(new Vec3(2, 0, 2), new Vec3(0, 0, -1));
+        AtomicInteger leftCancels = new AtomicInteger();
+        AtomicInteger rightCancels = new AtomicInteger();
+        AtomicInteger rightMoves = new AtomicInteger();
+        leftTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> leftCancels.incrementAndGet());
+        rightTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> rightCancels.incrementAndGet());
+        rightTarget.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> rightMoves.incrementAndGet());
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(801, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(802, Optional.of(rightRay), Set.of(PointerButton.SECONDARY)));
+            assertTrue(runtime.removeInstance(leftInstance));
+
+            assertEquals(1, leftCancels.get(), "only the removed instance's pointer is cancelled");
+            assertEquals(0, rightCancels.get(), "the surviving instance keeps its pointer sequence");
+            int movesBefore = rightMoves.get();
+            assertTrue(router.update(802, Optional.of(rightRay), Set.of(PointerButton.SECONDARY)));
+            assertTrue(rightMoves.get() > movesBefore,
+                "the pointer on the surviving instance continues receiving movement");
+            assertTrue(router.update(802, Optional.of(rightRay), Set.of()));
+            assertEquals(0, rightCancels.get(),
+                "releasing the surviving pointer must not be converted into cancellation");
+        }
+
+        runtime.close();
+        leftRoot.close();
+        rightRoot.close();
+    }
+
+    @Test
     void reentrantInstanceRemovalStillClosesRetiredRouterAndCancelsRemainingPointers() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance retiring = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
