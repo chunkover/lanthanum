@@ -1467,11 +1467,11 @@ class SpatialRuntimeFocusManagerTest {
 
         List<UiEventType> events = new ArrayList<>();
         SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
-        boolean[] reRegisterDuringTeardown = { true };
+        boolean[] reRegistered = { false };
         target.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
             events.add(event.type());
-            if (reRegisterDuringTeardown[0]) {
-                reRegisterDuringTeardown[0] = false;
+            if (!reRegistered[0]) {
+                reRegistered[0] = true;
                 surface.setUiRoot(root);
                 assertTrue(holder[0].requestFocus(target));
             }
@@ -1602,7 +1602,7 @@ class SpatialRuntimeFocusManagerTest {
         target.addEventListener(UiEventType.KEY_UP, false, event -> events.add(event.type()));
         target.addEventListener(UiEventType.FOCUS_GAINED, false, event -> {
             events.add(event.type());
-            if (reRegisterDuringTeardown[0]) {
+            if (reRegistered[0]) {
                 assertTrue(holder[0].dispatchKeyDown(key));
             }
         });
