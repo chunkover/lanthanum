@@ -76,7 +76,7 @@ class TextInputEventDataTest {
         assertEquals(TextInputEventData.Type.COMPOSITION_UPDATE, event.type());
         assertEquals(3, event.selectionStart());
         assertEquals(3, event.selectionEnd());
-        assertEquals(java.util.List.of("A", "\\uD83D\\uDE00", "日本"), event.compositionBlocks());
+        assertEquals(java.util.List.of("A", "\uD83D\uDE00", "日本"), event.compositionBlocks());
         assertEquals(1, event.focusedBlock());
         assertThrows(IllegalArgumentException.class, () ->
             TextInputEventData.compositionAtCodePointCaret(
