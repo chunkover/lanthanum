@@ -204,8 +204,11 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = pointers.remove(pointerId);
         if (state == null) return false;
         cancelPresses(state, state.lastData);
-        if (state.hovered != null && !state.hovered.isDisposed()) {
-            dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
+        UiElement hovered = state.hovered;
+        state.hovered = null;
+        state.hoverGeneration++;
+        if (hovered != null && !hovered.isDisposed()) {
+            dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
         }
         return true;
     }
@@ -221,8 +224,11 @@ public final class UiPointerRouter implements AutoCloseable {
         closed = true;
         for (PointerState state : pointers.values()) {
             cancelPresses(state, state.lastData);
-            if (state.hovered != null && !state.hovered.isDisposed()) {
-                dispatch(state.hovered, UiEventType.POINTER_EXIT, state.lastData);
+            UiElement hovered = state.hovered;
+            state.hovered = null;
+            state.hoverGeneration++;
+            if (hovered != null && !hovered.isDisposed()) {
+                dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
             }
         }
         pointers.clear();
@@ -361,11 +367,27 @@ public final class UiPointerRouter implements AutoCloseable {
 
     private void updateHover(PointerState state, UiElement next, PointerEventData data) {
         if (state.hovered == next) return;
-        if (state.hovered != null && !state.hovered.isDisposed()) {
-            dispatch(state.hovered, UiEventType.POINTER_EXIT, data);
+
+        UiElement previous = state.hovered;
+        state.hovered = null;
+        long transition = ++state.hoverGeneration;
+        if (previous != null && !previous.isDisposed()) {
+            dispatch(previous, UiEventType.POINTER_EXIT, data);
         }
+
+        // EXIT listeners are user code and may cancel the pointer or perform
+        // a nested move. Only the transition that still owns this generation
+        // may publish its ENTER; otherwise it would overwrite newer state or
+        // enter an element after the pointer has already been cancelled.
+        if (pointers.get(state.pointerId) != state || state.hoverGeneration != transition) {
+            return;
+        }
+
         state.hovered = next;
-        if (next != null) dispatch(next, UiEventType.POINTER_ENTER, data);
+        if (next != null) {
+            state.hoverGeneration++;
+            dispatch(next, UiEventType.POINTER_ENTER, data);
+        }
     }
 
     private void dispatch(UiElement target, UiEventType type, PointerEventData data) {
@@ -384,12 +406,17 @@ public final class UiPointerRouter implements AutoCloseable {
 
     private static final class PointerState {
         private final UiElement root;
+        private final int pointerId;
+        private long hoverGeneration;
         private final Map<PointerButton, PressState> presses = new EnumMap<>(PointerButton.class);
         private UiElement hovered;
         private UiElement capturedTarget;
         private PointerEventData lastData = PointerEventData.position(0, 0, 0);
 
-        private PointerState(UiElement root) { this.root = root; }
+        private PointerState(UiElement root, int pointerId) {
+            this.root = root;
+            this.pointerId = pointerId;
+        }
     }
 
     private static final class PressState {
