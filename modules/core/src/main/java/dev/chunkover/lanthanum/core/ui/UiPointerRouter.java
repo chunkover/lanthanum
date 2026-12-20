@@ -63,6 +63,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
@@ -77,6 +78,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
 
@@ -115,6 +117,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
 
@@ -173,7 +176,10 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(target, "target");
         PointerState state = pointers.get(pointerId);
-        if (state != null) cancelInvalidState(state, state.lastData);
+        if (state != null) {
+            cancelInvalidState(state, state.lastData);
+            if (pointers.get(pointerId) != state) return false;
+        }
         if (state == null || state.presses.values().stream().noneMatch(press -> press.target != null)
             || !isDescendantOrSelf(state.root, target)
             || !target.isEffectivelyVisibleAndEnabled()) return false;
@@ -252,6 +258,7 @@ public final class UiPointerRouter implements AutoCloseable {
                 if (!target.isDisposed()) {
                     dispatch(target, UiEventType.POINTER_CANCEL, withButton(data, entry.getKey()));
                 }
+                if (pointers.get(data.pointerId()) != state) return;
             }
         }
 
@@ -259,6 +266,7 @@ public final class UiPointerRouter implements AutoCloseable {
             state.capturedTarget = null;
             if (!captureCancelledByPress && !capture.isDisposed()) {
                 dispatch(capture, UiEventType.POINTER_CANCEL, data);
+                if (pointers.get(data.pointerId()) != state) return;
             }
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
