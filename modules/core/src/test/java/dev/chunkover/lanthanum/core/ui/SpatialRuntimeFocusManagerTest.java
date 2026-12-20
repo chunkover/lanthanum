@@ -1596,7 +1596,7 @@ class SpatialRuntimeFocusManagerTest {
             dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
         List<UiEventType> events = new ArrayList<>();
         SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
-        boolean[] reRegisterDuringTeardown = { true };
+        boolean[] reRegistered = { false };
 
         target.addEventListener(UiEventType.KEY_DOWN, false, event -> events.add(event.type()));
         target.addEventListener(UiEventType.KEY_CANCEL, false, event -> events.add(event.type()));
