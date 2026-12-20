@@ -60,6 +60,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             managers.clear();
             orderedRoots.clear();
             focusedRoot = null;
+            tabTraversalPressed = false;
             // Publish the empty registry before callbacks so reentrant requests
             // cannot target roots belonging to a closed runtime.
             try {
@@ -223,6 +224,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         ensureOpen();
         synchronize();
         long requestVersion = ++focusMutationVersion;
+        tabTraversalPressed = false;
         if (focusedRoot == null) return false;
         FocusManager manager = managers.get(focusedRoot);
         cancelPressedKeys();
@@ -415,6 +417,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         managers.clear();
         orderedRoots.clear();
         focusedRoot = null;
+        tabTraversalPressed = false;
         try {
             cancelPressedKeys();
             cancelComposition();
