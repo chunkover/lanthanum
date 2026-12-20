@@ -1144,4 +1144,50 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+    @Test
+    void reentrantCompositionStartedDuringCommitRemainsOwnedAfterCommitDispatchReturns() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData> events = new ArrayList<>();
+        SpatialRuntimeFocusManager[] focusHolder = new SpatialRuntimeFocusManager[1];
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            events.add(data);
+            if (data.type() == TextInputEventData.Type.COMMIT) {
+                assertTrue(focusHolder[0].dispatchTextInput(
+                    TextInputEventData.composition("次", 1, 1)));
+            }
+        });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            focusHolder[0] = focus;
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.COMMIT,
+                TextInputEventData.Type.COMPOSITION_UPDATE
+            ), events.stream().map(TextInputEventData::type).toList());
+
+            assertTrue(focus.clearFocus());
+            assertEquals(TextInputEventData.Type.CANCEL, events.get(3).type());
+            assertEquals(4, events.size());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
 }
