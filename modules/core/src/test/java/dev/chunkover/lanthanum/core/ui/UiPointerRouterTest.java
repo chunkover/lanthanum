@@ -408,6 +408,116 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void detachingCaptureTargetCancelsCaptureWithoutCancellingOriginalPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(pressed).addChild(captured);
+        List<String> events = new ArrayList<>();
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("capture:cancel"));
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("capture:move"));
+        pressed.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("pressed:up"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(30, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(30, captured));
+            root.removeChild(captured);
+
+            router.move(root, PointerEventData.position(30, 60, 60));
+            router.release(root, PointerEventData.button(30, 60, 60, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of("capture:cancel"), events);
+        root.close();
+        captured.close();
+    }
+
+    @Test
+    void reparentingCaptureTargetWithinActiveRootPreservesCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement firstParent = new UiElement();
+        UiElement secondParent = new UiElement();
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(firstParent).addChild(secondParent).addChild(pressed);
+        firstParent.addChild(captured);
+        List<UiEventType> events = new ArrayList<>();
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add(event.type()));
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(31, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(31, captured));
+            secondParent.addChild(captured);
+            router.move(root, PointerEventData.position(31, 60, 60));
+        }
+
+        assertSame(secondParent, captured.parent());
+        assertEquals(List.of(UiEventType.POINTER_MOVE), events);
+        root.close();
+    }
+
+    @Test
+    void movingCaptureTargetOutsideActiveRootCancelsCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement externalRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(pressed).addChild(captured);
+        List<UiEventType> events = new ArrayList<>();
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add(event.type()));
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(32, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(32, captured));
+            externalRoot.addChild(captured);
+            router.move(root, PointerEventData.position(32, 60, 60));
+        }
+
+        assertSame(externalRoot, captured.parent());
+        assertEquals(List.of(UiEventType.POINTER_CANCEL), events);
+        root.close();
+        externalRoot.close();
+    }
+
+    @Test
+    void disposingCaptureTargetClearsCaptureWithoutDeliveringFurtherEvents() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(pressed).addChild(captured);
+        List<UiEventType> events = new ArrayList<>();
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add(event.type()));
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(33, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(33, captured));
+            captured.close();
+            assertDoesNotThrow(() ->
+                router.move(root, PointerEventData.position(33, 60, 60))
+            );
+        }
+
+        assertEquals(List.of(), events);
+        root.close();
+    }
+
+    @Test
     void cancellingPointerFromPointerUpDoesNotEmitClickAfterCancellation() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
