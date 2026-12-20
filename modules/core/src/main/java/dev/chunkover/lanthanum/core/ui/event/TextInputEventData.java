@@ -73,6 +73,18 @@ public record TextInputEventData(
         return new TextInputEventData(Type.COMPOSITION_UPDATE, text, selectionStart, selectionEnd);
     }
 
+    /**
+     * Creates a composition update from a platform caret measured in Unicode
+     * code points. The resulting selection is collapsed at the corresponding
+     * UTF-16 boundary, as required by platforms that expose no selection range.
+     */
+    public static TextInputEventData compositionAtCodePointCaret(
+        String text, int codePointCaret, List<String> compositionBlocks, int focusedBlock
+    ) {
+        int caret = codePointIndexToUtf16Offset(text, codePointCaret);
+        return composition(text, caret, caret, compositionBlocks, focusedBlock);
+    }
+
     public static TextInputEventData composition(
         String text, int selectionStart, int selectionEnd,
         List<String> compositionBlocks, int focusedBlock
