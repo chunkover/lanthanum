@@ -269,4 +269,94 @@ class SpatialUiRouterTest {
         newRoot.close();
         scene.close();
     }
+
+    @Test
+    void reentrantSurfaceMoveSupersedesOuterSurfaceTransition() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode oldSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 4), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        SpatialNode nextSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(oldSurface).addChild(nextSurface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement nextRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement nextButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        nextRoot.addChild(nextButton);
+        List<UiEventType> nextEvents = new ArrayList<>();
+        nextButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> nextEvents.add(event.type()));
+        SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        Ray3 ray = new Ray3(new Vec3(0, 0, 6), new Vec3(0, 0, -1));
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            oldSurface.setVisible(false);
+            assertTrue(holder[0].move(scene, 44, ray).isPresent());
+        });
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            holder[0] = router;
+            router.register(oldSurface, oldRoot, 100, 100);
+            router.register(nextSurface, nextRoot, 100, 100);
+            assertTrue(router.press(scene, 44, ray, PointerButton.PRIMARY).isPresent());
+            oldSurface.setVisible(false);
+            assertTrue(router.move(scene, 44, ray).isEmpty());
+            assertTrue(router.move(scene, 44, ray).isPresent());
+        }
+
+        assertFalse(nextEvents.isEmpty());
+        oldRoot.close();
+        nextRoot.close();
+        scene.close();
+    }
+
+    @Test
+    void reentrantRegistrationSupersedesOuterSurfaceReplacement() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement outerRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement nestedRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        List<UiEventType> nestedEvents = new ArrayList<>();
+        nestedRoot.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> nestedEvents.add(event.type()));
+        SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> holder[0].register(surface, nestedRoot, 100, 100));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            holder[0] = router;
+            router.register(surface, oldRoot, 100, 100);
+            router.press(scene, 45, ray, PointerButton.PRIMARY);
+            router.register(surface, outerRoot, 100, 100);
+            assertTrue(router.move(scene, 45, ray).isPresent());
+        }
+
+        assertFalse(nestedEvents.isEmpty());
+        oldRoot.close();
+        outerRoot.close();
+        nestedRoot.close();
+        scene.close();
+    }
 }
