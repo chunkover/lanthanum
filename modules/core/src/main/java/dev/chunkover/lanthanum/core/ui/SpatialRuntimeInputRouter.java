@@ -523,9 +523,9 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         @Override
         public void close() {
             if (closed) return;
-            router.close();
-            registered.clear();
             closed = true;
+            registered.clear();
+            router.close();
         }
     }
 }
