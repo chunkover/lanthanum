@@ -1607,7 +1607,7 @@ class SpatialRuntimeInputRouterTest {
             assertTrue(router.update(601, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
             assertTrue(router.update(602, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
 
-            surface.setUiRoot(null);
+            instance.scene().root().removeChild(surface);
             IllegalStateException failure = assertThrows(
                 IllegalStateException.class,
                 () -> router.update(601, Optional.of(ray), Set.of(PointerButton.PRIMARY))
