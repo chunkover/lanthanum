@@ -669,8 +669,8 @@ class UiPointerRouterTest {
             target.addEventListener(UiEventType.POINTER_EXIT, false,
                 event -> events.add(event.type()));
 
-            assertSame(target, router.move(root, PointerEventData.position(42, 10, 10)).orElseThrow());
-            assertTrue(router.cancel(42) == false);
+            assertTrue(router.move(root, PointerEventData.position(42, 10, 10)).isEmpty());
+            assertFalse(router.cancel(42));
         }
 
         assertEquals(List.of(UiEventType.POINTER_ENTER, UiEventType.POINTER_EXIT), events);
