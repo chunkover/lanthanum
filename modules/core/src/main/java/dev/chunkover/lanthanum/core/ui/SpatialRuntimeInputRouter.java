@@ -44,6 +44,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     private final Map<Integer, RuntimePointerState> pointers = new HashMap<>();
     private final Map<Integer, Object> updateTransitions = new HashMap<>();
     private final Set<Integer> overflowQuarantinedPointers = new HashSet<>();
+    private long instanceSyncGeneration;
     private boolean closed;
 
     public SpatialRuntimeInputRouter(SpatialRuntime runtime) {
@@ -132,7 +133,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         Object transition = new Object();
         updateTransitions.put(pointerId, transition);
 
-        synchronizeInstances();
+        if (!synchronizeInstances()) return false;
         if (!isCurrentUpdate(pointerId, transition, null)) return false;
 
         RuntimePointerState pointer = pointers.computeIfAbsent(
@@ -374,6 +375,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         pointers.clear();
         updateTransitions.clear();
         overflowQuarantinedPointers.clear();
+        instanceSyncGeneration++;
 
         Throwable failure = null;
         for (InstanceState state : states) {
@@ -386,15 +388,21 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         rethrowFailure(failure);
     }
 
-    private void synchronizeInstances() {
+    private boolean synchronizeInstances() {
+        long generation = ++instanceSyncGeneration;
         List<SpatialInstance> current = runtime.instances();
         Throwable failure = null;
         for (SpatialInstance existing : List.copyOf(instances.keySet())) {
+            if (!isCurrentInstanceSync(generation)) return false;
             if (!current.contains(existing) || existing.isDisposed()) {
                 InstanceState removed = instances.remove(existing);
+                if (removed == null) continue;
                 for (Map.Entry<Integer, RuntimePointerState> entry : List.copyOf(pointers.entrySet())) {
+                    if (!isCurrentInstanceSync(generation)) return false;
                     RuntimePointerState pointer = entry.getValue();
                     if (pointer.activeState != removed) continue;
+                    // Detach before callbacks so a nested synchronization sees
+                    // this pointer as no longer owned by the retiring instance.
                     pointer.activeState = null;
                     pointer.activeButtons.clear();
                     try {
@@ -402,19 +410,31 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                     } catch (RuntimeException | Error exception) {
                         failure = appendFailure(failure, exception);
                     }
+                    if (!isCurrentInstanceSync(generation)) return false;
                 }
                 try {
                     removed.close();
                 } catch (RuntimeException | Error exception) {
                     failure = appendFailure(failure, exception);
                 }
+                if (!isCurrentInstanceSync(generation)) return false;
             }
         }
         rethrowFailure(failure);
         for (SpatialInstance instance : current) {
-            instances.computeIfAbsent(instance, candidate -> new InstanceState(candidate, pressFocusHandler))
-                .refreshRegistrations();
+            if (!isCurrentInstanceSync(generation)) return false;
+            if (!runtime.instances().contains(instance) || instance.isDisposed()) continue;
+            InstanceState state = instances.computeIfAbsent(
+                instance, candidate -> new InstanceState(candidate, pressFocusHandler)
+            );
+            state.refreshRegistrations();
+            if (!isCurrentInstanceSync(generation)) return false;
         }
+        return isCurrentInstanceSync(generation);
+    }
+
+    private boolean isCurrentInstanceSync(long generation) {
+        return !closed && instanceSyncGeneration == generation;
     }
 
     private InstanceState nearestState(Ray3 ray) {
