@@ -138,10 +138,12 @@ class SpatialRuntimeFocusInputIntegrationTest {
             assertTrue(router.cancel(55));
 
             assertSame(secondTarget, focus.focused().orElseThrow());
-            assertTrue(events.contains("pointer-cancel"));
-            assertTrue(events.contains("focus-lost"));
-            assertTrue(events.contains("second-focus-gained"));
-            assertTrue(events.contains("second-pointer-down"));
+            assertEquals(List.of(
+                "pointer-cancel",
+                "focus-lost",
+                "second-focus-gained",
+                "second-pointer-down"
+            ), events);
         }
 
         runtime.close();
