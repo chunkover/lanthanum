@@ -518,6 +518,42 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void reentrantCancellationDuringCaptureInvalidationAbortsCurrentMove() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        UiElement underPointer = new UiElement().setBounds(new Bounds2(50, 50, 90, 90));
+        root.addChild(pressed).addChild(captured).addChild(underPointer);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            captured.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add("capture:cancel");
+                router.cancel(34);
+            });
+            pressed.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("pressed:cancel"));
+            underPointer.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("under:pointer-enter"));
+            underPointer.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("under:pointer-move"));
+
+            router.press(root, PointerEventData.button(34, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(34, captured));
+            root.removeChild(captured);
+
+            assertTrue(router.move(root, PointerEventData.position(34, 60, 60)).isEmpty());
+            assertFalse(router.release(root,
+                PointerEventData.button(34, 60, 60, PointerButton.PRIMARY)).isPresent());
+        }
+
+        assertEquals(List.of("capture:cancel", "pressed:cancel"), events);
+        root.close();
+        captured.close();
+    }
+
+    @Test
     void cancellingPointerFromPointerUpDoesNotEmitClickAfterCancellation() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
