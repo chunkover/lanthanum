@@ -416,19 +416,6 @@ public final class UiPointerRouter implements AutoCloseable {
             : fallback;
     }
 
-    private void cancelPresses(PointerState state, PointerEventData data) {
-        for (Map.Entry<PointerButton, PressState> entry : java.util.List.copyOf(state.presses.entrySet())) {
-            cancelPress(entry.getValue(), withButton(data, entry.getKey()));
-        }
-        if (state.capturedTarget != null
-            && state.presses.values().stream().noneMatch(p -> p.target == state.capturedTarget)
-            && !state.capturedTarget.isDisposed()) {
-            dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, data);
-        }
-        state.presses.clear();
-        state.capturedTarget = null;
-    }
-
     private void cancelPress(PressState press, PointerEventData data) {
         if (press.target != null && !press.target.isDisposed()) {
             dispatch(press.target, UiEventType.POINTER_CANCEL, data);
