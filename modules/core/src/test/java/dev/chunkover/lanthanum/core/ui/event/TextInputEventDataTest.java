@@ -69,9 +69,9 @@ class TextInputEventDataTest {
 
     @Test
     void createsCompositionFromPlatformCodePointCaretAndPreservesClauseMetadata() {
-        String text = "A\\uD83D\\uDE00日本";
+        String text = "A\uD83D\uDE00日本";
         TextInputEventData event = TextInputEventData.compositionAtCodePointCaret(
-            text, 2, java.util.List.of("A", "\\uD83D\\uDE00", "日本"), 1);
+            text, 2, java.util.List.of("A", "\uD83D\uDE00", "日本"), 1);
 
         assertEquals(TextInputEventData.Type.COMPOSITION_UPDATE, event.type());
         assertEquals(3, event.selectionStart());
