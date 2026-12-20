@@ -1160,4 +1160,74 @@ class SpatialRuntimeInputRouterTest {
     }
 
 
+
+    @Test
+    void cancelAllPointersContinuesAfterListenerFailureAndDetachesRuntimeState() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        List<String> events = new ArrayList<>();
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                int pointerId = ((PointerEventData) event.payload()).pointerId();
+                events.add("cancel:" + pointerId);
+                if (pointerId == 90) throw new IllegalStateException("runtime cancel failure");
+            });
+            target.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                int pointerId = ((PointerEventData) event.payload()).pointerId();
+                events.add("exit:" + pointerId);
+            });
+
+            assertTrue(router.update(90, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(91, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, router::cancel);
+            assertEquals("runtime cancel failure", failure.getMessage());
+            assertEquals(2, events.stream().filter(value -> value.startsWith("cancel:")).count());
+            assertEquals(2, events.stream().filter(value -> value.startsWith("exit:")).count());
+            assertDoesNotThrow(router::cancel);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void runtimeRouterCloseRemainsClosedWhenPointerCancellationThrows() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime);
+        target.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> { throw new IllegalArgumentException("runtime close failure"); });
+
+        assertTrue(router.update(Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class, router::close);
+        assertEquals("runtime close failure", failure.getMessage());
+        assertDoesNotThrow(router::close);
+        assertThrows(IllegalStateException.class,
+            () -> router.update(Optional.of(ray), Set.of()));
+        runtime.close();
+        root.close();
+    }
 }
