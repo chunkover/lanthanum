@@ -1456,4 +1456,46 @@ class SpatialRuntimeInputRouterTest {
         oldRoot.close();
         replacementRoot.close();
     }
+
+
+    @Test
+    void surfaceUnregistrationCancelsEveryPointerEvenWhenOneCancellationListenerThrows() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        List<Integer> cancelled = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int id = event.data().pointerId();
+            cancelled.add(id);
+            if (id == 601) throw new IllegalStateException("first surface cancellation failed");
+        });
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            assertTrue(router.update(601, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(602, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+
+            surface.setUiRoot(null);
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class,
+                () -> router.update(601, Optional.of(ray), Set.of(PointerButton.PRIMARY))
+            );
+            assertEquals("first surface cancellation failed", failure.getMessage());
+            assertEquals(List.of(601, 602), cancelled,
+                "a listener failure must not strand later pointer streams on the old root");
+            assertFalse(router.update(601, Optional.empty(), Set.of()));
+            assertFalse(router.update(602, Optional.empty(), Set.of()));
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
