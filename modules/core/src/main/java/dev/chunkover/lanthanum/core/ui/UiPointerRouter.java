@@ -104,7 +104,8 @@ public final class UiPointerRouter implements AutoCloseable {
         // Focus callbacks are user code: they may synchronously mutate the UI
         // tree or reenter pointer routing. Do not dispatch down to a stale press.
         cancelInvalidState(state, data);
-        if (state.presses.get(data.button()) == current
+        if (pointers.get(data.pointerId()) == state
+            && state.presses.get(data.button()) == current
             && (pressedTarget == null || isValidTarget(root, pressedTarget))) {
             if (pressedTarget != null) dispatch(pressedTarget, UiEventType.POINTER_DOWN, data);
         }
@@ -165,8 +166,10 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         updateHover(state, target.orElse(null), data);
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
         return target;
     }
