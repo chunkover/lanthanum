@@ -220,19 +220,68 @@ public final class UiPointerRouter implements AutoCloseable {
         ensureOpen();
         PointerState state = pointers.remove(pointerId);
         if (state == null) return false;
-        cancelPresses(state, state.lastData);
-        UiElement hovered = state.hovered;
-        state.hovered = null;
-        state.hoverGeneration++;
-        if (hovered != null && !hovered.isDisposed()) {
-            dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
-        }
+        cancelState(state);
         return true;
     }
 
     public void cancelAll() {
         ensureOpen();
-        for (Integer pointerId : pointers.keySet().toArray(Integer[]::new)) cancel(pointerId);
+        PointerState[] states = pointers.values().toArray(PointerState[]::new);
+        // Remove the snapshot before callbacks. Reentrant input may establish
+        // a new state, which belongs to the next cancellation request.
+        for (PointerState state : states) {
+            if (pointers.get(state.pointerId) == state) pointers.remove(state.pointerId);
+        }
+
+        Throwable failure = null;
+        for (PointerState state : states) {
+            try {
+                cancelState(state);
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        rethrowFailure(failure);
+    }
+
+    private void cancelState(PointerState state) {
+        java.util.List<Map.Entry<PointerButton, PressState>> presses =
+            java.util.List.copyOf(state.presses.entrySet());
+        UiElement capture = state.capturedTarget;
+        UiElement hovered = state.hovered;
+        state.presses.clear();
+        state.capturedTarget = null;
+        state.hovered = null;
+        state.hoverGeneration++;
+
+        boolean captureCancelledByPress = presses.stream()
+            .anyMatch(entry -> entry.getValue().target == capture);
+        Throwable failure = null;
+        for (Map.Entry<PointerButton, PressState> entry : presses) {
+            UiElement target = entry.getValue().target;
+            if (target == null || target.isDisposed()) continue;
+            try {
+                dispatch(target, UiEventType.POINTER_CANCEL,
+                    withButton(state.lastData, entry.getKey()));
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        if (capture != null && !captureCancelledByPress && !capture.isDisposed()) {
+            try {
+                dispatch(capture, UiEventType.POINTER_CANCEL, state.lastData);
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        if (hovered != null && !hovered.isDisposed()) {
+            try {
+                dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        rethrowFailure(failure);
     }
 
     @Override
@@ -248,43 +297,16 @@ public final class UiPointerRouter implements AutoCloseable {
 
         Throwable failure = null;
         for (PointerState state : states) {
-            java.util.List<Map.Entry<PointerButton, PressState>> presses =
-                java.util.List.copyOf(state.presses.entrySet());
-            UiElement capture = state.capturedTarget;
-            UiElement hovered = state.hovered;
-            state.presses.clear();
-            state.capturedTarget = null;
-            state.hovered = null;
-            state.hoverGeneration++;
-
-            boolean captureCancelledByPress = presses.stream()
-                .anyMatch(entry -> entry.getValue().target == capture);
-            for (Map.Entry<PointerButton, PressState> entry : presses) {
-                UiElement target = entry.getValue().target;
-                if (target == null || target.isDisposed()) continue;
-                try {
-                    dispatch(target, UiEventType.POINTER_CANCEL,
-                        withButton(state.lastData, entry.getKey()));
-                } catch (RuntimeException | Error exception) {
-                    failure = appendFailure(failure, exception);
-                }
-            }
-            if (capture != null && !captureCancelledByPress && !capture.isDisposed()) {
-                try {
-                    dispatch(capture, UiEventType.POINTER_CANCEL, state.lastData);
-                } catch (RuntimeException | Error exception) {
-                    failure = appendFailure(failure, exception);
-                }
-            }
-            if (hovered != null && !hovered.isDisposed()) {
-                try {
-                    dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
-                } catch (RuntimeException | Error exception) {
-                    failure = appendFailure(failure, exception);
-                }
+            try {
+                cancelState(state);
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
             }
         }
+        rethrowFailure(failure);
+    }
 
+    private static void rethrowFailure(Throwable failure) {
         if (failure instanceof RuntimeException runtimeException) throw runtimeException;
         if (failure instanceof Error error) throw error;
     }
