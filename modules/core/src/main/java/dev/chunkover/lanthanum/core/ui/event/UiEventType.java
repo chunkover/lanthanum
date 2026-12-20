@@ -15,6 +15,7 @@ public enum UiEventType {
     DRAG_END,
     KEY_DOWN,
     KEY_UP,
+    KEY_CANCEL,
     TEXT_INPUT,
     FOCUS_GAINED,
     FOCUS_LOST,
