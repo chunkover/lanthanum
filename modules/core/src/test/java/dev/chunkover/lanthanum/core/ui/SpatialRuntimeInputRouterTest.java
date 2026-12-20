@@ -1268,4 +1268,77 @@ class SpatialRuntimeInputRouterTest {
         runtime.close();
         root.close();
     }
+
+    @Test
+    void nestedUpdateDuringPointerMoveSupersedesOuterButtonSample() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        AtomicInteger downs = new AtomicInteger();
+        SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
+        target.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> downs.incrementAndGet());
+        target.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+            if (holder[0] != null) {
+                SpatialRuntimeInputRouter router = holder[0];
+                holder[0] = null;
+                router.update(71, Optional.empty(), Set.of());
+            }
+        });
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            holder[0] = router;
+            assertFalse(router.update(71, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertEquals(0, downs.get());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void nestedUpdateDuringPointerDownSupersedesOuterHeldButtonSnapshot() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        AtomicInteger cancels = new AtomicInteger();
+        SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            SpatialRuntimeInputRouter router = holder[0];
+            holder[0] = null;
+            router.update(72, Optional.empty(), Set.of());
+        });
+        target.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> cancels.incrementAndGet());
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            holder[0] = router;
+            assertFalse(router.update(72, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertEquals(1, cancels.get());
+            assertFalse(router.update(72, Optional.empty(), Set.of()));
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
