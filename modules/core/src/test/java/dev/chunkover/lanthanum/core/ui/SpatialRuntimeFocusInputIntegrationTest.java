@@ -71,7 +71,8 @@ class SpatialRuntimeFocusInputIntegrationTest {
                 UiEventType.FOCUS_GAINED,
                 UiEventType.POINTER_CANCEL
             ), events);
-            assertFalse(router.update(41, Optional.of(ray), Set.of()));
+            assertTrue(router.update(41, Optional.of(ray), Set.of()),
+                "the pointer can resume hover routing after the superseded press was cancelled");
         }
 
         runtime.close();
