@@ -697,4 +697,52 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+
+    @Test
+    void replacingUiRootPublishesReplacementAfterCancellationListenerFailure() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        replacementRoot.addChild(replacementButton);
+        int[] cancellationCount = {0};
+        int[] replacementPressCount = {0};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            throw new IllegalStateException("intentional replacement cancellation failure");
+        });
+        replacementButton.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> replacementPressCount[0]++);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(surface, oldRoot, 100, 100);
+            assertTrue(router.press(scene, 74, ray, PointerButton.PRIMARY).isPresent());
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.register(surface, replacementRoot, 100, 100));
+            assertEquals("intentional replacement cancellation failure", failure.getMessage());
+            assertEquals(1, cancellationCount[0]);
+
+            assertTrue(router.press(scene, 74, ray, PointerButton.PRIMARY).isPresent());
+            assertEquals(1, replacementPressCount[0],
+                "the replacement must be published even when old-root cancellation reports failure");
+        }
+
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
