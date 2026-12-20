@@ -13,6 +13,7 @@ import dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,12 +31,20 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private final SpatialRuntime runtime;
     private final Map<UiElement, FocusManager> managers = new IdentityHashMap<>();
     private final List<UiElement> orderedRoots = new ArrayList<>();
+    private final Map<KeyIdentity, UiElement> pressedKeys = new LinkedHashMap<>();
+    private final UiEventDispatcher keyDispatcher = new UiEventDispatcher();
     private UiElement focusedRoot;
     private UiElement compositionOwner;
     private UiElement compositionRoot;
     private long focusMutationVersion;
     private boolean tabTraversalPressed;
     private boolean closed;
+
+    private record KeyIdentity(KeyCode key, KeyEventData.KeyLocation location) {
+        private static KeyIdentity of(KeyEventData event) {
+            return new KeyIdentity(event.key(), event.location());
+        }
+    }
 
     public SpatialRuntimeFocusManager(SpatialRuntime runtime) {
         this.runtime = Objects.requireNonNull(runtime, "runtime");
@@ -129,6 +138,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         if (current.isEmpty() && focusedRoot == root && managers.get(root) == manager) {
             focusedRoot = null;
         }
+        cancelPressedKeysExcept(current.orElse(null));
         return current;
     }
 
@@ -166,8 +176,14 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                         return focused().filter(current -> current == element).isPresent();
                     }
                 }
+                FocusManager nextManager = managers.get(root);
+                UiElement currentOwner = nextManager == null ? null : nextManager.focused().orElse(null);
+                if (currentOwner != element) cancelPressedKeys();
+                if (focusMutationVersion != requestVersion) {
+                    return focused().filter(current -> current == element).isPresent();
+                }
                 focusedRoot = root;
-                boolean accepted = managers.get(root).requestFocus(element);
+                boolean accepted = nextManager.requestFocus(element);
                 if (focusMutationVersion != requestVersion) {
                     return focused().filter(current -> current == element).isPresent();
                 }
@@ -187,6 +203,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         long requestVersion = ++focusMutationVersion;
         if (focusedRoot == null) return false;
         FocusManager manager = managers.get(focusedRoot);
+        cancelPressedKeys();
         cancelComposition();
         if (focusMutationVersion != requestVersion) return true;
         focusedRoot = null;
@@ -222,7 +239,24 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             tabTraversalPressed = moveFocus(!keyEvent.modifiers().contains(KeyModifier.SHIFT));
             return tabTraversalPressed;
         }
-        return dispatch(UiEventType.KEY_DOWN, keyEvent);
+
+        ensureOpen();
+        synchronize();
+        KeyIdentity identity = KeyIdentity.of(keyEvent);
+        UiElement existingOwner = pressedKeys.get(identity);
+        if (existingOwner != null) {
+            if (keyEvent.repeat() && !existingOwner.isDisposed()) {
+                keyDispatcher.dispatch(existingOwner, new UiEvent(UiEventType.KEY_DOWN, keyEvent));
+                return true;
+            }
+            return false;
+        }
+
+        UiElement target = focused().orElse(null);
+        if (target == null) return false;
+        pressedKeys.put(identity, target);
+        keyDispatcher.dispatch(target, new UiEvent(UiEventType.KEY_DOWN, keyEvent));
+        return true;
     }
 
     public boolean dispatchKeyUp(KeyEventData keyEvent) {
@@ -231,7 +265,34 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             tabTraversalPressed = false;
             return true;
         }
-        return dispatch(UiEventType.KEY_UP, keyEvent);
+
+        ensureOpen();
+        synchronize();
+        UiElement owner = pressedKeys.remove(KeyIdentity.of(keyEvent));
+        if (owner == null || owner.isDisposed()) return false;
+        keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_UP, keyEvent));
+        return true;
+    }
+
+    private void cancelPressedKeys() {
+        if (pressedKeys.isEmpty()) return;
+        List<Map.Entry<KeyIdentity, UiElement>> pending = new ArrayList<>(pressedKeys.entrySet());
+        pressedKeys.clear();
+        for (Map.Entry<KeyIdentity, UiElement> entry : pending) {
+            UiElement owner = entry.getValue();
+            if (owner.isDisposed()) continue;
+            KeyIdentity identity = entry.getKey();
+            KeyEventData cancelled = new KeyEventData(
+                identity.key(), java.util.Set.of(), identity.location(), false
+            );
+            keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_CANCEL, cancelled));
+        }
+    }
+
+    private void cancelPressedKeysExcept(UiElement currentOwner) {
+        if (pressedKeys.isEmpty()) return;
+        boolean hasStaleOwner = pressedKeys.values().stream().anyMatch(owner -> owner != currentOwner);
+        if (hasStaleOwner) cancelPressedKeys();
     }
 
     /** Delivers IME composition, commit, or cancellation without synthesizing key events. */
@@ -337,6 +398,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         orderedRoots.clear();
         focusedRoot = null;
         try {
+            cancelPressedKeys();
             cancelComposition();
         } finally {
             closingManagers.forEach(FocusManager::close);
