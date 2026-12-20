@@ -322,18 +322,18 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
      */
     public void cancel() {
         ensureOpen();
-        RuntimePointerState[] states = pointers.values().toArray(RuntimePointerState[]::new);
+        List<Map.Entry<Integer, RuntimePointerState>> states = List.copyOf(pointers.entrySet());
         pointers.clear();
         overflowQuarantinedPointers.clear();
         Throwable failure = null;
-        for (int i = 0; i < states.length; i++) {
-            RuntimePointerState pointer = states[i];
+        for (Map.Entry<Integer, RuntimePointerState> entry : states) {
+            RuntimePointerState pointer = entry.getValue();
             InstanceState active = pointer.activeState;
             pointer.activeState = null;
             pointer.activeButtons.clear();
             if (active == null) continue;
             try {
-                active.router.cancel(findPointerId(states, i));
+                active.router.cancel(entry.getKey());
             } catch (RuntimeException | Error exception) {
                 failure = appendFailure(failure, exception);
             }
@@ -390,12 +390,6 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             instances.computeIfAbsent(instance, candidate -> new InstanceState(candidate, pressFocusHandler))
                 .refreshRegistrations();
         }
-    }
-
-    private static int findPointerId(RuntimePointerState[] states, int index) {
-        // The caller uses this only after taking a stable map snapshot; IDs are
-        // retained alongside states by cancelAllPointers below.
-        throw new UnsupportedOperationException("Pointer IDs must be snapshotted with their states");
     }
 
     private InstanceState nearestState(Ray3 ray) {
