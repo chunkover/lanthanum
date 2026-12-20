@@ -150,4 +150,120 @@ class SpatialRuntimeFocusInputIntegrationTest {
         firstRoot.close();
         secondRoot.close();
     }
+
+
+    @Test
+    void focusImeKeyAndPointerCaptureRemainConsistentAcrossReentrantRootReplacement() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement captured = new UiElement()
+            .setBounds(new Bounds2(0, 0, 50, 100))
+            .setFocusable(true)
+            .setAcceptsTextInput(true);
+        UiElement sibling = new UiElement().setBounds(new Bounds2(50, 0, 50, 100));
+        root.addChild(captured).addChild(sibling);
+
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1),
+                dev.chunkover.lanthanum.core.math.Quaternion.IDENTITY, Vec3.ONE));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        Ray3 leftRay = new Ray3(new Vec3(-0.5, 0, 2), new Vec3(0, 0, -1));
+        Ray3 rightRay = new Ray3(new Vec3(0.5, 0, 2), new Vec3(0, 0, -1));
+        var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"), Set.of(),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
+        List<String> events = new ArrayList<>();
+        AtomicReference<SpatialRuntimeInputRouter> routerRef = new AtomicReference<>();
+        SpatialRuntimeFocusManager[] focusRef = new SpatialRuntimeFocusManager[1];
+        boolean[] replacementStarted = { false };
+
+        captured.addEventListener(UiEventType.KEY_CANCEL, false,
+            event -> events.add("key-cancel"));
+        captured.addEventListener(UiEventType.KEY_DOWN, false,
+            event -> events.add("key-down"));
+        captured.addEventListener(UiEventType.KEY_UP, false,
+            event -> events.add("key-up"));
+        captured.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            var text = (dev.chunkover.lanthanum.core.ui.event.TextInputEventData) event.payload();
+            events.add("text-" + text.type());
+        });
+        captured.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            events.add("focus-lost");
+            if (!replacementStarted[0]) {
+                assertTrue(routerRef.get().update(77, Optional.empty(), Set.of()));
+            }
+        });
+        captured.addEventListener(UiEventType.FOCUS_GAINED, false,
+            event -> events.add("focus-gained"));
+        captured.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            events.add("pointer-down");
+            assertTrue(routerRef.get().capturePointer(77, captured));
+        });
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("pointer-cancel");
+            if (!replacementStarted[0]) {
+                replacementStarted[0] = true;
+                surface.setUiRoot(root);
+                assertTrue(focusRef[0].requestFocus(captured));
+                assertTrue(focusRef[0].dispatchKeyDown(key));
+                assertTrue(focusRef[0].dispatchTextInput(
+                    dev.chunkover.lanthanum.core.ui.event.TextInputEventData.composition("新", 1, 1)
+                ));
+                assertTrue(routerRef.get().update(77, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            }
+        });
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("captured-pointer-move"));
+        sibling.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("sibling-pointer-move"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime);
+             SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(
+                 runtime, element -> focus.requestFocus(element)
+             )) {
+            focusRef[0] = focus;
+            routerRef.set(router);
+            assertTrue(focus.requestFocus(captured));
+            assertTrue(focus.dispatchKeyDown(key));
+            assertTrue(focus.dispatchTextInput(
+                dev.chunkover.lanthanum.core.ui.event.TextInputEventData.composition("旧", 1, 1)
+            ));
+            assertTrue(router.update(77, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            events.clear();
+
+            surface.setUiRoot(null);
+            focus.synchronize();
+
+            assertSame(captured, focus.focused().orElseThrow());
+            assertEquals(List.of(
+                "key-cancel",
+                "text-CANCEL",
+                "focus-lost",
+                "pointer-cancel",
+                "focus-gained",
+                "key-down",
+                "text-COMPOSITION_UPDATE",
+                "pointer-down"
+            ), events);
+
+            assertTrue(focus.dispatchKeyUp(key));
+            assertTrue(focus.dispatchTextInput(
+                dev.chunkover.lanthanum.core.ui.event.TextInputEventData.committed("確定")
+            ));
+            assertTrue(router.update(77, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)));
+            assertEquals("captured-pointer-move", events.get(events.size() - 1));
+            assertFalse(events.contains("sibling-pointer-move"));
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
