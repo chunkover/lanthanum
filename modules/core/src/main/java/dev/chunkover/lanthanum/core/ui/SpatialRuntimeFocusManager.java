@@ -386,6 +386,11 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                 // lifecycle validation before returning to the platform adapter.
                 synchronize();
             }
+        } else if (delivered && textInputEvent.type() == TextInputEventData.Type.COMMIT && !closed) {
+            // A commit handler can invalidate its focused element just like a
+            // composition handler. Resolve stale focus before accepting another
+            // platform text event, while preserving any reentrant focus change.
+            focused();
         }
         return delivered;
     }
