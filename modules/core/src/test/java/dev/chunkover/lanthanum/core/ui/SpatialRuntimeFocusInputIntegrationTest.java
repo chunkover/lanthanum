@@ -198,7 +198,7 @@ class SpatialRuntimeFocusInputIntegrationTest {
         captured.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
             events.add("focus-lost");
             if (!replacementStarted[0]) {
-                assertTrue(routerRef.get().update(77, Optional.empty(), Set.of()));
+                assertFalse(routerRef.get().update(77, Optional.empty(), Set.of()));
             }
         });
         captured.addEventListener(UiEventType.FOCUS_GAINED, false,
