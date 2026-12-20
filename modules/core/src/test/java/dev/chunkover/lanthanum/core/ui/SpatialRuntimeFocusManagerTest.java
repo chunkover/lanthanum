@@ -1468,6 +1468,9 @@ class SpatialRuntimeFocusManagerTest {
         List<UiEventType> events = new ArrayList<>();
         SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
         boolean[] reRegistered = { false };
+        var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"), java.util.Set.of(),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
         target.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
             events.add(event.type());
             if (!reRegistered[0]) {
@@ -1528,7 +1531,7 @@ class SpatialRuntimeFocusManagerTest {
 
         List<String> events = new ArrayList<>();
         SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
-        boolean[] reRegistered = { false };
+        boolean[] reRegisterDuringTeardown = { false };
         target.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
             TextInputEventData data = (TextInputEventData) event.payload();
             events.add("text:" + data.type());
@@ -1552,6 +1555,7 @@ class SpatialRuntimeFocusManagerTest {
             assertTrue(focus.requestFocus(target));
             assertTrue(focus.dispatchTextInput(TextInputEventData.composition("旧", 1, 1)));
             events.clear();
+            reRegisterDuringTeardown[0] = true;
 
             surface.setUiRoot(null);
             focus.synchronize();
