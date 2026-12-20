@@ -255,6 +255,7 @@ class SpatialRuntimeFocusInputIntegrationTest {
                 "focus-gained",
                 "key-down",
                 "text-COMPOSITION_UPDATE",
+                "captured-pointer-move",
                 "pointer-down"
             ), events);
 
