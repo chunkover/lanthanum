@@ -1482,6 +1482,7 @@ class SpatialRuntimeFocusManagerTest {
         try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
             holder[0] = focus;
             assertTrue(focus.requestFocus(target));
+            events.clear();
 
             // Removing the UI root retires its current FocusManager. The
             // FOCUS_LOST callback immediately exposes the same root again.
