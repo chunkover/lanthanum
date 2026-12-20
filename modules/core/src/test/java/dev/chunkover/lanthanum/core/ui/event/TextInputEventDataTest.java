@@ -78,6 +78,14 @@ class TextInputEventDataTest {
         assertEquals(3, event.selectionEnd());
         assertEquals(java.util.List.of("A", "\uD83D\uDE00", "日本"), event.compositionBlocks());
         assertEquals(1, event.focusedBlock());
+
+        TextInputEventData beforeStart = TextInputEventData.compositionAtCodePointCaret(
+            text, -1, java.util.List.of(), -1);
+        TextInputEventData afterEnd = TextInputEventData.compositionAtCodePointCaret(
+            text, Integer.MAX_VALUE, java.util.List.of(), -1);
+        assertEquals(0, beforeStart.selectionStart());
+        assertEquals(text.length(), afterEnd.selectionStart());
+
         assertThrows(IllegalArgumentException.class, () ->
             TextInputEventData.compositionAtCodePointCaret(
                 String.valueOf((char) 0xD800), 0, java.util.List.of(), -1));
