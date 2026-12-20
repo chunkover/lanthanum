@@ -1623,4 +1623,79 @@ class SpatialRuntimeInputRouterTest {
         runtime.close();
         root.close();
     }
+
+    @Test
+    void reentrantReplacementInstanceDoesNotInheritRetiredPointerCaptureOrHeldPress() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance retiring = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement retiringRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement retiringTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        retiringRoot.addChild(retiringTarget);
+        SpatialNode retiringSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE));
+        retiringSurface.setUiRoot(retiringRoot);
+        retiring.scene().root().addChild(retiringSurface);
+
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        replacementRoot.addChild(replacementTarget);
+        SpatialNode replacementSurface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        replacementSurface.setUiRoot(replacementRoot);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        AtomicInteger replacementDowns = new AtomicInteger();
+        AtomicInteger replacementMoves = new AtomicInteger();
+        AtomicInteger retiredMoves = new AtomicInteger();
+        SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
+        retiringTarget.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> retiredMoves.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> replacementDowns.incrementAndGet());
+        replacementTarget.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> replacementMoves.incrementAndGet());
+        retiringTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            SpatialInstance replacement =
+                runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+            replacement.scene().root().addChild(replacementSurface);
+            assertEquals(1, runtime.update(PlacementContext.empty()));
+            // The same logical pointer ID and still-held button are presented
+            // reentrantly. The old press is cancelled, not replayed on the new scene.
+            assertTrue(holder[0].update(901, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+        });
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            holder[0] = router;
+            assertTrue(router.update(901, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.capturePointer(901, retiringTarget),
+                "the retiring pointer begins with capture in its old instance");
+
+            assertTrue(runtime.removeInstance(retiring));
+            assertFalse(router.update(901, Optional.of(ray), Set.of(PointerButton.PRIMARY)),
+                "the outer update is superseded by the nested replacement update");
+
+            assertEquals(0, replacementDowns.get(),
+                "a button held across instance removal must not synthesize a new press");
+            assertTrue(replacementMoves.get() > 0,
+                "the replacement scene receives movement through its own router");
+            assertEquals(0, retiredMoves.get(),
+                "capture from the retired router must not receive replacement-scene movement");
+
+            assertTrue(router.update(901, Optional.of(ray), Set.of()));
+            assertEquals(0, replacementDowns.get());
+            assertTrue(router.update(901, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertEquals(1, replacementDowns.get(),
+                "a fresh press after a complete release starts a new sequence on the replacement");
+            assertEquals(0, retiredMoves.get());
+        }
+
+        runtime.close();
+        retiringRoot.close();
+        replacementRoot.close();
+    }
+
 }
