@@ -405,4 +405,51 @@ class SpatialUiRouterTest {
         replacementRoot.close();
         scene.close();
     }
+
+    @Test
+    void reentrantRegistrationDuringUnregisterCancellationSurvivesOldTeardown() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        replacementRoot.addChild(replacementButton);
+
+        List<UiEventType> replacementEvents = new ArrayList<>();
+        replacementButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> replacementEvents.add(event.type()));
+        SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            holder[0].register(surface, replacementRoot, 100, 100);
+            assertTrue(holder[0].move(scene, 47, ray).isPresent());
+        });
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            holder[0] = router;
+            router.register(surface, oldRoot, 100, 100);
+            assertTrue(router.press(scene, 47, ray, PointerButton.PRIMARY).isPresent());
+
+            assertTrue(router.unregister(surface));
+            assertTrue(router.move(scene, 47, ray).isPresent(),
+                "the registration created by the cancellation callback remains live");
+        }
+
+        assertFalse(replacementEvents.isEmpty(),
+            "the reentrant route must reach the replacement root");
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
