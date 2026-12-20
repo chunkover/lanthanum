@@ -9,6 +9,7 @@ import dev.chunkover.lanthanum.core.placement.WorldPlacement;
 import dev.chunkover.lanthanum.core.runtime.SpatialRuntime;
 import dev.chunkover.lanthanum.core.scene.SpatialNode;
 import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
 import dev.chunkover.lanthanum.core.ui.event.UiEventType;
 import org.junit.jupiter.api.Test;
 
