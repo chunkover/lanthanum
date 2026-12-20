@@ -1390,6 +1390,63 @@ class SpatialRuntimeInputRouterTest {
 
 
     @Test
+    void reentrantInstanceRemovalStillClosesRetiredRouterAndCancelsRemainingPointers() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance retiring = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        SpatialInstance remaining = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(2, runtime.update(PlacementContext.empty()));
+
+        UiElement retiringRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement retiringTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        retiringRoot.addChild(retiringTarget);
+        SpatialNode retiringSurface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        retiringSurface.setUiRoot(retiringRoot);
+        retiring.scene().root().addChild(retiringSurface);
+
+        UiElement remainingRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement remainingTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        remainingRoot.addChild(remainingTarget);
+        SpatialNode remainingSurface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        remainingSurface.setUiRoot(remainingRoot);
+        remaining.scene().root().addChild(remainingSurface);
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+        List<Integer> cancelled = new ArrayList<>();
+        AtomicInteger remainingMoves = new AtomicInteger();
+        SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
+        retiringTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int id = event.data().pointerId();
+            cancelled.add(id);
+            if (id == 701) {
+                assertTrue(holder[0].update(702, Optional.of(ray), Set.of()));
+            }
+        });
+        remainingTarget.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> remainingMoves.incrementAndGet());
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            holder[0] = router;
+            assertTrue(router.update(701, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(703, Optional.of(ray), Set.of(PointerButton.SECONDARY)));
+            assertTrue(runtime.removeInstance(retiring));
+
+            assertFalse(router.update(701, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertEquals(Set.of(701, 703), Set.copyOf(cancelled),
+                "closing a superseded retired state must cancel every remaining pointer");
+            assertEquals(2, cancelled.size(), "each pointer on the retired instance is cancelled once");
+            assertTrue(router.update(702, Optional.of(ray), Set.of()));
+            assertTrue(remainingMoves.get() > 0,
+                "the nested update on the surviving instance must remain operational");
+        }
+
+        runtime.close();
+        retiringRoot.close();
+        remainingRoot.close();
+    }
+
+    @Test
     void replacingSharedSurfaceRootCancelsAllOldPointersAndPreservesReentrantReplacementInput() {
         SpatialRuntime runtime = new SpatialRuntime();
         SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
