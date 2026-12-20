@@ -1546,7 +1546,7 @@ class SpatialRuntimeFocusManagerTest {
 
             // Removing the UI root retires its current FocusManager. The
             // FOCUS_LOST callback immediately exposes the same root again.
-            surface.setUiRoot(null);
+            surface.clearUiRoot();
             focus.synchronize();
 
             assertSame(target, focus.focused().orElseThrow());
@@ -1613,7 +1613,7 @@ class SpatialRuntimeFocusManagerTest {
             events.clear();
             reRegisterDuringTeardown[0] = true;
 
-            surface.setUiRoot(null);
+            surface.clearUiRoot();
             focus.synchronize();
 
             assertSame(target, focus.focused().orElseThrow());
@@ -1748,7 +1748,7 @@ class SpatialRuntimeFocusManagerTest {
             assertTrue(focus.dispatchKeyDown(key));
             events.clear();
 
-            surface.setUiRoot(null);
+            surface.clearUiRoot();
             focus.synchronize();
 
             assertSame(target, focus.focused().orElseThrow());
