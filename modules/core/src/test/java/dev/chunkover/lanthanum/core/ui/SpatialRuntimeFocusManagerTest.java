@@ -1357,4 +1357,52 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+
+    @Test
+    void rootRemovalContinuesCompositionAndFocusCleanupAfterKeyCancelFailure() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> textEvents = new ArrayList<>();
+        List<UiEventType> focusEvents = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> textEvents.add(((TextInputEventData) event.payload()).type()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> focusEvents.add(event.type()));
+        input.addEventListener(UiEventType.KEY_CANCEL, false,
+            event -> { throw new IllegalStateException("intentional key-cancel failure"); });
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+                dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"), java.util.Set.of(),
+                dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
+            assertTrue(focus.dispatchKeyDown(key));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+
+            instance.scene().root().removeChild(surface);
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, focus::synchronize
+            );
+            assertEquals("intentional key-cancel failure", failure.getMessage());
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.CANCEL
+            ), textEvents);
+            assertEquals(List.of(UiEventType.FOCUS_LOST), focusEvents);
+            assertTrue(focus.focused().isEmpty());
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
