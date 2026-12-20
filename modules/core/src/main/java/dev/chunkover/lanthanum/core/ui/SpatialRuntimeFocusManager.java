@@ -38,6 +38,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private UiElement compositionRoot;
     private long focusMutationVersion;
     private boolean tabTraversalPressed;
+    private int focusTransitionDepth;
     private boolean closed;
 
     private record PressedKey(UiElement owner, KeyEventData data) { }
@@ -173,6 +174,15 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         ensureOpen();
         Objects.requireNonNull(element, "element");
         synchronize();
+        focusTransitionDepth++;
+        try {
+            return requestFocusDuringTransition(element);
+        } finally {
+            focusTransitionDepth--;
+        }
+    }
+
+    private boolean requestFocusDuringTransition(UiElement element) {
         long requestVersion = ++focusMutationVersion;
         for (UiElement root : orderedRoots) {
             if (isWithinRoot(element, root)) {
@@ -223,15 +233,20 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public boolean clearFocus() {
         ensureOpen();
         synchronize();
-        long requestVersion = ++focusMutationVersion;
-        tabTraversalPressed = false;
-        if (focusedRoot == null) return false;
-        FocusManager manager = managers.get(focusedRoot);
-        cancelPressedKeys();
-        cancelComposition();
-        if (focusMutationVersion != requestVersion) return true;
-        focusedRoot = null;
-        return manager != null && manager.clearFocus();
+        focusTransitionDepth++;
+        try {
+            long requestVersion = ++focusMutationVersion;
+            tabTraversalPressed = false;
+            if (focusedRoot == null) return false;
+            FocusManager manager = managers.get(focusedRoot);
+            cancelPressedKeys();
+            cancelComposition();
+            if (focusMutationVersion != requestVersion) return true;
+            focusedRoot = null;
+            return manager != null && manager.clearFocus();
+        } finally {
+            focusTransitionDepth--;
+        }
     }
 
     /** Traverses all registered UI roots, wrapping globally. */
@@ -254,6 +269,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
     public boolean dispatchKeyDown(KeyEventData keyEvent) {
         Objects.requireNonNull(keyEvent, "keyEvent");
+        if (focusTransitionDepth > 0) return false;
         if (keyEvent.key().equals(KeyCode.TAB)
             && keyEvent.modifiers().stream().noneMatch(modifier ->
                 modifier == KeyModifier.CONTROL
