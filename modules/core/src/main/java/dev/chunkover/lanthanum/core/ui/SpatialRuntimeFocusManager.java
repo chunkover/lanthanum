@@ -269,6 +269,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
     public boolean dispatchKeyDown(KeyEventData keyEvent) {
         Objects.requireNonNull(keyEvent, "keyEvent");
+        ensureOpen();
         if (focusTransitionDepth > 0) return false;
         if (keyEvent.key().equals(KeyCode.TAB)
             && keyEvent.modifiers().stream().noneMatch(modifier ->
@@ -280,7 +281,6 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             return tabTraversalPressed;
         }
 
-        ensureOpen();
         synchronize();
         KeyIdentity identity = KeyIdentity.of(keyEvent);
         PressedKey existing = pressedKeys.get(identity);
@@ -292,6 +292,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             return false;
         }
 
+        // A repeat is only valid for a key whose initial press was observed
+        // by this focus manager. In particular, never adopt a key that was
+        // already held when window focus returned.
+        if (keyEvent.repeat()) return false;
         UiElement target = focused().orElse(null);
         if (target == null) return false;
         pressedKeys.put(identity, new PressedKey(target, keyEvent));
@@ -301,12 +305,13 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
     public boolean dispatchKeyUp(KeyEventData keyEvent) {
         Objects.requireNonNull(keyEvent, "keyEvent");
+        ensureOpen();
+        if (focusTransitionDepth > 0) return false;
         if (keyEvent.key().equals(KeyCode.TAB) && tabTraversalPressed) {
             tabTraversalPressed = false;
             return true;
         }
 
-        ensureOpen();
         synchronize();
         PressedKey pressed = pressedKeys.remove(KeyIdentity.of(keyEvent));
         if (pressed == null || pressed.owner().isDisposed()) return false;
