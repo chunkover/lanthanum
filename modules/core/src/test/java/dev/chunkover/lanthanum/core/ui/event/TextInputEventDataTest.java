@@ -64,7 +64,7 @@ class TextInputEventDataTest {
         assertEquals(4, TextInputEventData.codePointIndexToUtf16Offset(text, 3));
         assertEquals(text.length(), TextInputEventData.codePointIndexToUtf16Offset(text, 99));
         assertThrows(IllegalArgumentException.class, () ->
-            TextInputEventData.codePointIndexToUtf16Offset("\\uD800", 0));
+            TextInputEventData.codePointIndexToUtf16Offset(String.valueOf((char) 0xD800), 0));
     }
 
     @Test
