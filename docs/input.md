@@ -84,3 +84,6 @@ A shared UI element may participate in simultaneous drag sequences from multiple
 
 
 Replacing a registered spatial surface's UI root invalidates every pointer currently routed through that registration, not only the pointer that triggered the refresh. A regression starts two held pointer sequences on the old root, replaces it, and reenters routing from the first pointer's cancellation callback. The callback resets that pointer's held-button snapshot and establishes a fresh sequence against the replacement root. The outer unregister must still cancel the second old pointer, while preserving the reentrant replacement sequence; the second pointer must not inherit its old held-button state on the next update.
+
+
+Surface registration teardown is exception-safe across pointer IDs. If one pointer's `POINTER_CANCEL` listener throws while a surface is unregistered or its UI root is replaced, the router still attempts cancellation for every other pointer that belonged to the retired registration, then rethrows the first failure with later failures suppressed. Teardown snapshots each pointer's routing transition as well as its ID; if a callback reentrantly establishes a new sequence for an ID already present in the snapshot, the stale teardown does not cancel that replacement sequence.
