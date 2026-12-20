@@ -750,6 +750,62 @@ class SpatialRuntimeFocusManagerTest {
 
 
     @Test
+    void preservesSharedRootFocusAndImeWhenOneOfItsInstancesIsRemoved() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var removedInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        var retainedInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(2, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        var bounds = new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1);
+        SpatialNode removedSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        SpatialNode retainedSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        removedInstance.scene().root().addChild(removedSurface);
+        retainedInstance.scene().root().addChild(retainedSurface);
+
+        List<TextInputEventData> events = new ArrayList<>();
+        List<UiEventType> focusEvents = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> events.add((TextInputEventData) event.payload()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> focusEvents.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+
+            assertTrue(runtime.removeInstance(removedInstance));
+            focus.synchronize();
+
+            assertSame(input, focus.focused().orElseThrow(),
+                "the shared root remains registered through the retained instance");
+            assertTrue(focus.focusedAcceptsTextInput());
+            assertEquals(List.of(TextInputEventData.composition("かな", 2, 2)), events,
+                "removing one instance must not cancel a composition owned by the shared root");
+            assertTrue(focusEvents.isEmpty());
+
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+            assertEquals(List.of(
+                TextInputEventData.composition("かな", 2, 2),
+                TextInputEventData.committed("仮名")
+            ), events);
+
+            assertTrue(runtime.removeInstance(retainedInstance));
+            focus.synchronize();
+            assertTrue(focus.focused().isEmpty());
+            assertEquals(List.of(UiEventType.FOCUS_LOST), focusEvents);
+        }
+
+        runtime.close();
+        root.close();
+        removedSurface.dispose();
+        retainedSurface.dispose();
+    }
+
+
+    @Test
     void clearingFocusCancelsImeCompositionAndRejectsTextUntilRefocused() {
         SpatialRuntime runtime = new SpatialRuntime();
         var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
