@@ -1190,4 +1190,50 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 
+    @Test
+    void commitHandlerMayTransferFocusWithoutCancellingCompletedComposition() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        UiElement second = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(first).addChild(second);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<TextInputEventData.Type> firstEvents = new ArrayList<>();
+        List<TextInputEventData.Type> secondEvents = new ArrayList<>();
+        SpatialRuntimeFocusManager[] focusHolder = new SpatialRuntimeFocusManager[1];
+        first.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            firstEvents.add(data.type());
+            if (data.type() == TextInputEventData.Type.COMMIT) {
+                assertTrue(focusHolder[0].requestFocus(second));
+            }
+        });
+        second.addEventListener(UiEventType.TEXT_INPUT, false,
+            event -> secondEvents.add(((TextInputEventData) event.payload()).type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            focusHolder[0] = focus;
+            assertTrue(focus.requestFocus(first));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("仮名")));
+            assertSame(second, focus.focused().orElseThrow());
+            assertEquals(List.of(
+                TextInputEventData.Type.COMPOSITION_UPDATE,
+                TextInputEventData.Type.COMMIT
+            ), firstEvents);
+            assertTrue(secondEvents.isEmpty());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
 }
