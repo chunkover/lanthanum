@@ -981,4 +981,46 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+
+    @Test
+    void dragEndFromOnePointerCanCancelAnotherDragOnTheSameElement() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        target.addEventListener(UiEventType.DRAG_START, false, event ->
+            events.add("drag-start:" + event.data().pointerId()));
+        target.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+            events.add("drag-move:" + event.data().pointerId()));
+        target.addEventListener(UiEventType.DRAG_END, false, event -> {
+            int pointerId = event.data().pointerId();
+            events.add("drag-end:" + pointerId);
+            if (pointerId == 401) {
+                assertTrue(router.cancel(402));
+            }
+        });
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
+            events.add("cancel:" + event.data().pointerId()));
+
+        router.press(root, PointerEventData.button(401, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(402, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(401, 30, 10));
+        router.move(root, PointerEventData.position(402, 30, 10));
+        assertTrue(events.contains("drag-start:401"));
+        assertTrue(events.contains("drag-start:402"));
+
+        router.release(root, PointerEventData.button(401, 30, 10, PointerButton.PRIMARY));
+
+        assertEquals(1, events.stream().filter(value -> value.equals("drag-end:401")).count());
+        assertFalse(events.contains("drag-end:402"),
+            "cancelling the second pointer must suppress its pending DRAG_END");
+        assertTrue(events.contains("cancel:402"));
+        assertFalse(router.cancel(402));
+
+        router.close();
+        root.close();
+    }
 }
