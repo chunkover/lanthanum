@@ -187,6 +187,18 @@ public final class SpatialUiRouter implements AutoCloseable {
         return Optional.of(resolved.hit);
     }
 
+    /** Captures subsequent movement and release for an active pointer to an element in its current UI root. */
+    public boolean capturePointer(int pointerId, UiElement target) {
+        ensureOpen();
+        return pointerRouter.capturePointer(pointerId, target);
+    }
+
+    /** Releases pointer-wide capture without ending the active button sequence. */
+    public boolean releasePointerCapture(int pointerId) {
+        ensureOpen();
+        return pointerRouter.releasePointerCapture(pointerId);
+    }
+
     public boolean cancel(int pointerId) {
         ensureOpen();
         pointerTransitions.remove(pointerId);
