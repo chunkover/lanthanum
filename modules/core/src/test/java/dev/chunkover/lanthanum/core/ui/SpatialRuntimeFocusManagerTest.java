@@ -1449,4 +1449,59 @@ class SpatialRuntimeFocusManagerTest {
         removedRoot.close();
         retainedRoot.close();
     }
+
+
+    @Test
+    void removedRootCanBeReRegisteredDuringItsOldManagersFocusLostCallback() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement target = new UiElement().setFocusable(true);
+        root.addChild(target);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<UiEventType> events = new ArrayList<>();
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        target.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            events.add(event.type());
+            surface.setUiRoot(root);
+            assertTrue(holder[0].requestFocus(target));
+        });
+        target.addEventListener(UiEventType.FOCUS_GAINED, false,
+            event -> events.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(target));
+
+            // Removing the UI root retires its current FocusManager. The
+            // FOCUS_LOST callback immediately exposes the same root again.
+            surface.setUiRoot(null);
+            focus.synchronize();
+
+            assertSame(target, focus.focused().orElseThrow());
+            assertEquals(List.of(
+                UiEventType.FOCUS_LOST,
+                UiEventType.FOCUS_GAINED
+            ), events);
+
+            // The newly created manager owns focus independently of the
+            // closed manager whose callback caused the re-registration.
+            assertTrue(focus.clearFocus());
+            assertTrue(focus.focused().isEmpty());
+            assertEquals(List.of(
+                UiEventType.FOCUS_LOST,
+                UiEventType.FOCUS_GAINED,
+                UiEventType.FOCUS_LOST
+            ), events);
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
