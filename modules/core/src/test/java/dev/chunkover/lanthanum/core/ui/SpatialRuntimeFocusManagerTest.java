@@ -181,6 +181,44 @@ class SpatialRuntimeFocusManagerTest {
     }
 
     @Test
+    void cancelsPressedKeyOnFocusTransferAndDoesNotSendReleaseToNewOwner() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement second = new UiElement().setFocusable(true);
+        root.addChild(first).addChild(second);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<UiEventType> firstEvents = new ArrayList<>();
+        List<UiEventType> secondEvents = new ArrayList<>();
+        first.addEventListener(UiEventType.KEY_DOWN, false, event -> firstEvents.add(event.type()));
+        first.addEventListener(UiEventType.KEY_CANCEL, false, event -> firstEvents.add(event.type()));
+        first.addEventListener(UiEventType.KEY_UP, false, event -> firstEvents.add(event.type()));
+        second.addEventListener(UiEventType.KEY_UP, false, event -> secondEvents.add(event.type()));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(first));
+            var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+                dev.chunkover.lanthanum.core.ui.event.KeyCode.KEY_A, java.util.Set.of(),
+                dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
+            assertTrue(focus.dispatchKeyDown(key));
+            assertTrue(focus.requestFocus(second));
+            assertFalse(focus.dispatchKeyUp(key));
+            assertEquals(List.of(UiEventType.KEY_DOWN, UiEventType.KEY_CANCEL), firstEvents);
+            assertTrue(secondEvents.isEmpty());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
     void ignoresControlTabForTraversalAndDispatchesItAsAKeyEvent() {
         SpatialRuntime runtime = new SpatialRuntime();
         var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
