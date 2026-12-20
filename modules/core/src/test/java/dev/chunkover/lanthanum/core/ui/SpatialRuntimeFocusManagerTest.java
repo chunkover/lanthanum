@@ -1093,7 +1093,7 @@ class SpatialRuntimeFocusManagerTest {
 
             assertTrue(focus.dispatchKeyDown(shiftedA));
             assertEquals(1, secondKeyDowns.size());
-            assertTrue(secondKeyDowns.getFirst().modifiers().contains(
+            assertTrue(secondKeyDowns.get(0).modifiers().contains(
                 dev.chunkover.lanthanum.core.ui.event.KeyModifier.SHIFT));
             assertFalse(focus.dispatchKeyUp(shift));
             assertTrue(focus.dispatchKeyUp(shiftedA));
