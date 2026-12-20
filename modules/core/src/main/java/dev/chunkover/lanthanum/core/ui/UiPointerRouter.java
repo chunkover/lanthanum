@@ -243,7 +243,7 @@ public final class UiPointerRouter implements AutoCloseable {
             state = null;
         }
         if (state == null) {
-            state = new PointerState(root);
+            state = new PointerState(root, pointerId);
             pointers.put(pointerId, state);
         }
         return state;
