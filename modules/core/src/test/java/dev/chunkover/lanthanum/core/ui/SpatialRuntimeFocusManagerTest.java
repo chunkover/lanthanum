@@ -205,7 +205,7 @@ class SpatialRuntimeFocusManagerTest {
         try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
             assertTrue(focus.requestFocus(first));
             var key = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
-                dev.chunkover.lanthanum.core.ui.event.KeyCode.KEY_A, java.util.Set.of(),
+                dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"), java.util.Set.of(),
                 dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD, false);
             assertTrue(focus.dispatchKeyDown(key));
             assertTrue(focus.requestFocus(second));
