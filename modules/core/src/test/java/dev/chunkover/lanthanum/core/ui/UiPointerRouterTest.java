@@ -596,4 +596,84 @@ class UiPointerRouterTest {
         assertEquals(List.of(UiEventType.POINTER_CANCEL), events);
         root.close();
     }
+
+    @Test
+    void pointerExitHandlerCancelsPointerAndPreventsStaleEnter() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement second = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(first).addChild(second);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            first.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                events.add("first:exit");
+                router.cancel(40);
+            });
+            second.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("second:enter"));
+
+            router.move(root, PointerEventData.position(40, 10, 10));
+            assertTrue(router.move(root, PointerEventData.position(40, 60, 10)).isEmpty());
+        }
+
+        assertEquals(List.of("first:exit"), events);
+        root.close();
+    }
+
+    @Test
+    void reentrantMoveDuringPointerExitKeepsNestedHoverAsCurrent() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 100))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 30, 40));
+        UiElement second = new UiElement().setBounds(new Bounds2(40, 0, 70, 40));
+        UiElement third = new UiElement().setBounds(new Bounds2(80, 0, 110, 40));
+        root.addChild(first).addChild(second).addChild(third);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            first.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                events.add("first:exit");
+                router.move(root, PointerEventData.position(41, 90, 10));
+            });
+            second.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("second:enter"));
+            third.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("third:enter"));
+            third.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add("third:exit"));
+
+            router.move(root, PointerEventData.position(41, 10, 10));
+            router.move(root, PointerEventData.position(41, 50, 10));
+            router.move(root, PointerEventData.position(41, 90, 10));
+        }
+
+        assertEquals(List.of("first:exit", "third:enter", "third:exit"), events);
+        root.close();
+    }
+
+    @Test
+    void pointerEnterHandlerCancelsPointerWithoutLeavingStaleHover() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+                events.add(event.type());
+                router.cancel(42);
+            });
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add(event.type()));
+
+            assertSame(target, router.move(root, PointerEventData.position(42, 10, 10)).orElseThrow());
+            assertTrue(router.cancel(42) == false);
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_ENTER, UiEventType.POINTER_EXIT), events);
+        root.close();
+    }
 }
