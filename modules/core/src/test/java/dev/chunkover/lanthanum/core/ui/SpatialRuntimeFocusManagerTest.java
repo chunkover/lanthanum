@@ -1919,7 +1919,7 @@ class SpatialRuntimeFocusManagerTest {
 
             assertTrue(focus.focused().isEmpty(),
                 "removing the final surface releases the shared focus root");
-            assertEquals(List.of("focus-lost"), events);
+            assertEquals(List.of("text:CANCEL", "focus-lost"), events);
         }
 
         runtime.close();
