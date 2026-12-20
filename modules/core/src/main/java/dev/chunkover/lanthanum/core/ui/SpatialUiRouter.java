@@ -86,10 +86,13 @@ public final class SpatialUiRouter implements AutoCloseable {
             // ownership of every in-flight pointer sequence on this node.
             // Cancel before publishing the replacement so no press/capture
             // can leak from the old UI root into the new one.
-            for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
-                if (entry.getValue() == node) cancel(entry.getKey());
-                if (registrationTransitions.get(node) != transition) return this;
+            Throwable failure = cancelPointersForNode(node, transition);
+            if (registrationTransitions.get(node) == transition) {
+                surfaces.put(node, replacement);
+                registrationTransitions.remove(node, transition);
             }
+            rethrowFailure(failure);
+            return this;
         }
         if (registrationTransitions.get(node) == transition) {
             surfaces.put(node, replacement);
@@ -102,9 +105,8 @@ public final class SpatialUiRouter implements AutoCloseable {
         ensureOpen();
         if (surfaces.remove(node) == null) return false;
         registrationTransitions.remove(node);
-        for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
-            if (entry.getValue() == node) cancel(entry.getKey());
-        }
+        Throwable failure = cancelPointersForNode(node, null);
+        rethrowFailure(failure);
         return true;
     }
 
@@ -215,6 +217,39 @@ public final class SpatialUiRouter implements AutoCloseable {
         registrationTransitions.clear();
         surfaces.clear();
         pointerRouter.close();
+    }
+
+
+    private Throwable cancelPointersForNode(SpatialNode node, Object expectedRegistrationTransition) {
+        Map<Integer, Object> snapshot = new HashMap<>();
+        for (Map.Entry<Integer, SpatialNode> entry : Map.copyOf(activeSurfaces).entrySet()) {
+            if (entry.getValue() == node) {
+                snapshot.put(entry.getKey(), pointerTransitions.get(entry.getKey()));
+            }
+        }
+
+        Throwable failure = null;
+        for (Map.Entry<Integer, Object> entry : snapshot.entrySet()) {
+            int pointerId = entry.getKey();
+            // A cancellation callback may route this pointer again. Do not let
+            // the old registration teardown cancel that replacement sequence.
+            if (activeSurfaces.get(pointerId) != node
+                || pointerTransitions.get(pointerId) != entry.getValue()) continue;
+            if (expectedRegistrationTransition != null
+                && registrationTransitions.get(node) != expectedRegistrationTransition) break;
+            try {
+                cancel(pointerId);
+            } catch (RuntimeException | Error exception) {
+                if (failure == null) failure = exception;
+                else if (failure != exception) failure.addSuppressed(exception);
+            }
+        }
+        return failure;
+    }
+
+    private static void rethrowFailure(Throwable failure) {
+        if (failure instanceof RuntimeException runtimeException) throw runtimeException;
+        if (failure instanceof Error error) throw error;
     }
 
     private Optional<Resolved> resolve(SpatialScene scene, int pointerId, Ray3 ray) {
