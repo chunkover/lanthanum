@@ -1874,4 +1874,56 @@ class SpatialRuntimeFocusManagerTest {
         runtime.close();
         root.close();
     }
+
+    @Test
+    void sharedRootFocusSurvivesOneSurfaceUnregisteringWithinAnInstance() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        var bounds = new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        secondSurface.setLocalTransform(new Transform3(
+            new dev.chunkover.lanthanum.core.math.Vec3(3, 0, 0),
+            dev.chunkover.lanthanum.core.math.Quaternion.IDENTITY,
+            dev.chunkover.lanthanum.core.math.Vec3.ONE));
+        instance.scene().root().addChild(firstSurface).addChild(secondSurface);
+
+        List<String> events = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event ->
+            events.add("text:" + ((TextInputEventData) event.payload()).type()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false,
+            event -> events.add("focus-lost"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("共有", 2, 2)));
+            events.clear();
+
+            firstSurface.clearUiRoot();
+            focus.synchronize();
+
+            assertSame(input, focus.focused().orElseThrow(),
+                "the second surface still exposes the same focus root");
+            assertTrue(focus.focusedAcceptsTextInput());
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("継続")));
+            assertEquals(List.of("text:COMMIT"), events);
+
+            events.clear();
+            secondSurface.clearUiRoot();
+            focus.synchronize();
+
+            assertTrue(focus.focused().isEmpty(),
+                "removing the final surface releases the shared focus root");
+            assertEquals(List.of("focus-lost"), events);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
 }
