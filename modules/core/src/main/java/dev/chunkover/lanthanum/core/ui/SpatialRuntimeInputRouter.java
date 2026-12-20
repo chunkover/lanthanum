@@ -320,6 +320,28 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     }
 
     /** Cancels and forgets one pointer's active state. */
+    /**
+     * Captures subsequent movement and release for an active pointer to an
+     * element in the pointer's currently active spatial UI root.
+     */
+    public boolean capturePointer(int pointerId, UiElement target) {
+        ensureOpen();
+        requirePointerId(pointerId);
+        Objects.requireNonNull(target, "target");
+        RuntimePointerState pointer = pointers.get(pointerId);
+        return pointer != null && pointer.activeState != null
+            && pointer.activeState.router.capturePointer(pointerId, target);
+    }
+
+    /** Releases pointer-wide capture while preserving the active button sequence. */
+    public boolean releasePointerCapture(int pointerId) {
+        ensureOpen();
+        requirePointerId(pointerId);
+        RuntimePointerState pointer = pointers.get(pointerId);
+        return pointer != null && pointer.activeState != null
+            && pointer.activeState.router.releasePointerCapture(pointerId);
+    }
+
     public boolean cancel(int pointerId) {
         ensureOpen();
         requirePointerId(pointerId);
