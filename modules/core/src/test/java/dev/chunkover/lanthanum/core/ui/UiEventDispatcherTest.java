@@ -103,6 +103,94 @@ class UiEventDispatcherTest {
     }
 
     @Test
+    void keepsOriginalPropagationPathWhenTargetIsDetachedDuringCapture() throws Exception {
+        UiElement root = new UiElement();
+        UiElement target = new UiElement();
+        root.addChild(target);
+        List<String> order = new ArrayList<>();
+        root.addEventListener(UiEventType.CLICK, true, event -> {
+            order.add("capture");
+            root.removeChild(target);
+        });
+        target.addEventListener(UiEventType.CLICK, false, event -> order.add("target"));
+        root.addEventListener(UiEventType.CLICK, false, event -> order.add("bubble"));
+
+        new UiEventDispatcher().dispatch(target, new UiEvent(UiEventType.CLICK));
+
+        assertNull(target.parent());
+        assertEquals(List.of("capture", "target", "bubble"), order);
+        root.close();
+        target.close();
+    }
+
+    @Test
+    void reparentingDuringTargetDoesNotRedirectCurrentBubblePath() throws Exception {
+        UiElement oldRoot = new UiElement();
+        UiElement oldParent = new UiElement();
+        UiElement newRoot = new UiElement();
+        UiElement newParent = new UiElement();
+        UiElement target = new UiElement();
+        oldRoot.addChild(oldParent);
+        oldParent.addChild(target);
+        newRoot.addChild(newParent);
+        List<String> order = new ArrayList<>();
+        target.addEventListener(UiEventType.CLICK, false, event -> {
+            order.add("target");
+            newParent.addChild(target);
+        });
+        oldParent.addEventListener(UiEventType.CLICK, false, event -> order.add("old-parent"));
+        oldRoot.addEventListener(UiEventType.CLICK, false, event -> order.add("old-root"));
+        newParent.addEventListener(UiEventType.CLICK, false, event -> order.add("new-parent"));
+        newRoot.addEventListener(UiEventType.CLICK, false, event -> order.add("new-root"));
+
+        new UiEventDispatcher().dispatch(target, new UiEvent(UiEventType.CLICK));
+
+        assertSame(newParent, target.parent());
+        assertEquals(List.of("target", "old-parent", "old-root"), order);
+        oldRoot.close();
+        newRoot.close();
+    }
+
+    @Test
+    void disposingTargetDuringCaptureStopsDispatchWithoutInvokingDisposedTarget() throws Exception {
+        UiElement root = new UiElement();
+        UiElement target = new UiElement();
+        root.addChild(target);
+        List<String> order = new ArrayList<>();
+        root.addEventListener(UiEventType.CLICK, true, event -> {
+            order.add("capture");
+            target.close();
+        });
+        target.addEventListener(UiEventType.CLICK, false, event -> order.add("target"));
+        root.addEventListener(UiEventType.CLICK, false, event -> order.add("bubble"));
+
+        assertDoesNotThrow(() ->
+            new UiEventDispatcher().dispatch(target, new UiEvent(UiEventType.CLICK))
+        );
+
+        assertTrue(target.isDisposed());
+        assertEquals(List.of("capture"), order);
+        root.close();
+    }
+
+    @Test
+    void stopsRemainingListenersWhenCurrentElementIsDisposed() throws Exception {
+        UiElement target = new UiElement();
+        List<String> order = new ArrayList<>();
+        target.addEventListener(UiEventType.CLICK, true, event -> {
+            order.add("dispose");
+            target.close();
+        });
+        target.addEventListener(UiEventType.CLICK, true, event -> order.add("must-not-run"));
+
+        assertDoesNotThrow(() ->
+            new UiEventDispatcher().dispatch(target, new UiEvent(UiEventType.CLICK))
+        );
+
+        assertEquals(List.of("dispose"), order);
+    }
+
+    @Test
     void preventsCyclesAndDisposesDescendants() {
         UiElement root = new UiElement();
         UiElement child = new UiElement();
