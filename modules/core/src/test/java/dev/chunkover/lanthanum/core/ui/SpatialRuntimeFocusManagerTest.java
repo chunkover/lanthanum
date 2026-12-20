@@ -1795,6 +1795,7 @@ class SpatialRuntimeFocusManagerTest {
             assertTrue(focus.requestFocus(input));
             assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
             assertTrue(focus.focusedAcceptsTextInput());
+            events.clear();
 
             assertEquals(0, runtime.update(PlacementContext.empty()));
             assertFalse(instance.isAvailable());
@@ -1813,6 +1814,61 @@ class SpatialRuntimeFocusManagerTest {
 
             assertTrue(focus.requestFocus(input));
             assertTrue(focus.focusedAcceptsTextInput());
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+    @Test
+    void sharedRootRemainsFocusedWhileAnyExposingInstanceIsAvailable() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var first = runtime.createInstance(new dev.chunkover.lanthanum.core.placement.EntityAnchoredPlacement(
+            "test:first", Transform3.IDENTITY));
+        var second = runtime.createInstance(new dev.chunkover.lanthanum.core.placement.EntityAnchoredPlacement(
+            "test:second", Transform3.IDENTITY));
+        var bothAvailable = new dev.chunkover.lanthanum.core.placement.PlacementContext(
+            java.util.Optional.empty(),
+            java.util.Map.of("test:first", Transform3.IDENTITY, "test:second", Transform3.IDENTITY));
+        assertEquals(2, runtime.update(bothAvailable));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        var bounds = new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1);
+        SpatialNode firstSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        SpatialNode secondSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        first.scene().root().addChild(firstSurface);
+        second.scene().root().addChild(secondSurface);
+
+        List<String> events = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event ->
+            events.add("text:" + ((TextInputEventData) event.payload()).type()));
+        input.addEventListener(UiEventType.FOCUS_LOST, false, event -> events.add("focus-lost"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("共有", 2, 2)));
+            events.clear();
+
+            var firstUnavailable = new dev.chunkover.lanthanum.core.placement.PlacementContext(
+                java.util.Optional.empty(), java.util.Map.of("test:second", Transform3.IDENTITY));
+            assertEquals(1, runtime.update(firstUnavailable));
+            focus.synchronize();
+
+            assertSame(input, focus.focused().orElseThrow(),
+                "the still-available instance continues exposing the shared focus root");
+            assertTrue(focus.focusedAcceptsTextInput());
+            assertTrue(focus.dispatchTextInput(TextInputEventData.committed("共有入力")));
+            assertEquals(List.of("text:COMMIT"), events);
+
+            events.clear();
+            assertEquals(0, runtime.update(PlacementContext.empty()));
+            focus.synchronize();
+
+            assertTrue(focus.focused().isEmpty(),
+                "the final unavailable instance retires the shared focus root");
+            assertEquals(List.of("focus-lost"), events);
         }
 
         runtime.close();
