@@ -55,3 +55,6 @@ A UI event is not proof of permission to perform a gameplay action. The client m
 ## Testing
 
 Core input tests use deterministic local coordinates and synthetic UI trees. They cover pointer capture, cancellation, focus transitions, nested coordinate mapping, transformed/overlapping spatial surfaces, runtime-wide nearest-scene selection, and click synthesis. Minecraft integration tests must still verify actual camera/input ray behavior, vanilla attack suppression, and alignment with the rendered surface in both loaders.
+
+
+The core integration regression suite also exercises focus acquisition through `SpatialRuntimeInputRouter`: a `FOCUS_GAINED` listener may synchronously submit a newer pointer sample, including a sample that removes the ray and cancels the in-progress press. The outer pointer update must then report itself superseded, the pending `POINTER_DOWN` must not be delivered, and the pointer cancellation must be observable without leaving a pressed state behind. This validates the callback boundary between runtime-wide keyboard focus and per-pointer routing; it does not replace platform-level input verification.
