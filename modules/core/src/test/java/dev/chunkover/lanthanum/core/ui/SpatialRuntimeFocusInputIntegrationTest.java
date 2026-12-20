@@ -317,6 +317,11 @@ class SpatialRuntimeFocusInputIntegrationTest {
             if (id == 101 && !cascade[0]) {
                 cascade[0] = true;
                 assertTrue(routerRef.get().cancel(202));
+                // Recreate pointer 101 while its old cancellation callback is
+                // still on the stack. The outer cancellation must not erase it.
+                assertTrue(routerRef.get().update(
+                    101, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)
+                ));
             }
         });
         right.addEventListener(UiEventType.POINTER_CANCEL, false,
@@ -337,10 +342,11 @@ class SpatialRuntimeFocusInputIntegrationTest {
             assertTrue(events.contains("left-cancel:101"));
             assertTrue(events.contains("right-cancel:202"));
 
-            // Cancelling pointer 202 from pointer 101's callback must not
-            // invalidate pointer 101's independent state machine.
-            assertTrue(router.update(101, Optional.of(rightRay), Set.of(PointerButton.PRIMARY)));
-            assertEquals("left-move:101", events.get(events.size() - 1));
+            // Pointer 202 was cancelled by the callback, while the new
+            // pointer-101 state created reentrantly must remain active.
+            assertTrue(events.contains("right-down:101"));
+            assertTrue(router.update(101, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
+            assertEquals("right-move:101", events.get(events.size() - 1));
             assertFalse(router.cancel(202));
         }
 
