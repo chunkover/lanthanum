@@ -56,6 +56,18 @@ class TextInputEventDataTest {
     }
 
     @Test
+    void convertsPlatformCodePointCaretIndicesToUtf16Offsets() {
+        String text = "A\uD83D\uDE00日本";
+        assertEquals(0, TextInputEventData.codePointIndexToUtf16Offset(text, -1));
+        assertEquals(1, TextInputEventData.codePointIndexToUtf16Offset(text, 1));
+        assertEquals(3, TextInputEventData.codePointIndexToUtf16Offset(text, 2));
+        assertEquals(4, TextInputEventData.codePointIndexToUtf16Offset(text, 3));
+        assertEquals(text.length(), TextInputEventData.codePointIndexToUtf16Offset(text, 99));
+        assertThrows(IllegalArgumentException.class, () ->
+            TextInputEventData.codePointIndexToUtf16Offset("\\uD800", 0));
+    }
+
+    @Test
     void permitsSelectionAtEitherSideOfSupplementaryCodePoint() {
         TextInputEventData event = TextInputEventData.composition("A\uD83D\uDE00B", 1, 3);
         assertEquals(1, event.selectionStart());
