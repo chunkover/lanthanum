@@ -1046,12 +1046,16 @@ class UiPointerRouterTest {
 
             router.press(root, PointerEventData.button(411, 10, 10, PointerButton.PRIMARY));
             router.press(root, PointerEventData.button(412, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(411, 20, 10));
+            router.move(root, PointerEventData.position(412, 20, 10));
             disabled.setEnabled(false);
             router.move(root, PointerEventData.position(411, 12, 12));
             router.move(root, PointerEventData.position(412, 12, 12));
 
             router.press(root, PointerEventData.button(413, 60, 10, PointerButton.PRIMARY));
             router.press(root, PointerEventData.button(414, 60, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(413, 70, 10));
+            router.move(root, PointerEventData.position(414, 70, 10));
             disposed.close();
             router.move(root, PointerEventData.position(413, 62, 12));
             router.move(root, PointerEventData.position(414, 62, 12));
