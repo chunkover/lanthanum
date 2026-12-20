@@ -1405,4 +1405,48 @@ class SpatialRuntimeFocusManagerTest {
         runtime.close();
         root.close();
     }
+
+
+    @Test
+    void focusLostDuringRootRemovalCanTransferFocusToRemainingRoot() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var removedInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        var retainedInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(2, runtime.update(PlacementContext.empty()));
+
+        UiElement removedRoot = new UiElement().setHitTestEnabled(false);
+        UiElement removedTarget = new UiElement().setFocusable(true);
+        removedRoot.addChild(removedTarget);
+        SpatialNode removedSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        removedSurface.setUiRoot(removedRoot);
+        removedInstance.scene().root().addChild(removedSurface);
+
+        UiElement retainedRoot = new UiElement().setHitTestEnabled(false);
+        UiElement retainedTarget = new UiElement().setFocusable(true);
+        retainedRoot.addChild(retainedTarget);
+        SpatialNode retainedSurface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        retainedSurface.setUiRoot(retainedRoot);
+        retainedInstance.scene().root().addChild(retainedSurface);
+
+        List<UiEventType> events = new ArrayList<>();
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            removedTarget.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+                events.add(event.type());
+                assertTrue(focus.requestFocus(retainedTarget));
+            });
+            assertTrue(focus.requestFocus(removedTarget));
+
+            removedInstance.scene().root().removeChild(removedSurface);
+            focus.synchronize();
+
+            assertSame(retainedTarget, focus.focused().orElseThrow());
+            assertEquals(List.of(UiEventType.FOCUS_LOST), events);
+        }
+
+        runtime.close();
+        removedRoot.close();
+        retainedRoot.close();
+    }
 }
