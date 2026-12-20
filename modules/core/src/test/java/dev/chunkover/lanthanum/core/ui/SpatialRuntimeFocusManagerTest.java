@@ -956,7 +956,6 @@ class SpatialRuntimeFocusManagerTest {
         root.close();
     }
 
-}
     @Test
     void rejectsReentrantKeyDownDuringFocusCancellation() {
         SpatialRuntime runtime = new SpatialRuntime();
@@ -1001,4 +1000,4 @@ class SpatialRuntimeFocusManagerTest {
         root.close();
     }
 
-}\n
+}
