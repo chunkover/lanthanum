@@ -1638,6 +1638,75 @@ class SpatialRuntimeFocusManagerTest {
 
 
     @Test
+    void recreatedSpatialInstanceCanReacquireSharedRootDuringFocusTeardown() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var originalInstance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        var bounds = new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1);
+        SpatialNode originalSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+        originalInstance.scene().root().addChild(originalSurface);
+
+        List<String> events = new ArrayList<>();
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        boolean[] recreateDuringTeardown = { false };
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            TextInputEventData data = (TextInputEventData) event.payload();
+            events.add("text:" + data.type());
+        });
+        input.addEventListener(UiEventType.FOCUS_LOST, false, event -> {
+            events.add("focus-lost");
+            if (!recreateDuringTeardown[0]) return;
+            recreateDuringTeardown[0] = false;
+
+            var replacement = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+            assertEquals(1, runtime.update(PlacementContext.empty()));
+            SpatialNode replacementSurface = new SpatialNode().setSurfaceBounds(bounds).setUiRoot(root);
+            replacement.scene().root().addChild(replacementSurface);
+            assertTrue(holder[0].requestFocus(input));
+            assertTrue(holder[0].dispatchTextInput(
+                TextInputEventData.composition("新", 1, 1)
+            ));
+        });
+        input.addEventListener(UiEventType.FOCUS_GAINED, false,
+            event -> events.add("focus-gained"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("旧", 1, 1)));
+            events.clear();
+            recreateDuringTeardown[0] = true;
+
+            // Disposing the last instance removes its scene tree. The old
+            // manager's focus-loss callback builds a replacement scene that
+            // exposes the same UI root and immediately reacquires ownership.
+            assertTrue(runtime.removeInstance(originalInstance));
+            focus.synchronize();
+
+            assertSame(input, focus.focused().orElseThrow());
+            assertTrue(focus.focusedAcceptsTextInput());
+            assertEquals(List.of(
+                "text:CANCEL",
+                "focus-lost",
+                "focus-gained",
+                "text:COMPOSITION_UPDATE"
+            ), events);
+
+            events.clear();
+            assertTrue(focus.clearFocus());
+            assertEquals(List.of("text:CANCEL", "focus-lost"), events);
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+
+    @Test
     void keyPressedDuringReregisteredRootFocusGainSurvivesOldManagerTeardown() {
         SpatialRuntime runtime = new SpatialRuntime();
         var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
