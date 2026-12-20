@@ -832,4 +832,53 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void reentrantUnregisterFailureStillPreventsReplacementAndPropagatesOuterFailure() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, oldRoot, 100, 100);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        assertTrue(router.press(scene, 78, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 79, ray, PointerButton.PRIMARY).isPresent());
+
+        int[] cancellationCount = {0};
+        boolean[] unregisterAttempted = {false};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (!unregisterAttempted[0]) {
+                unregisterAttempted[0] = true;
+                assertTrue(router.unregister(surface),
+                    "the first callback must remove the registration reentrantly");
+                throw new IllegalStateException("outer cancellation callback failure");
+            }
+        });
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.register(surface, replacementRoot, 100, 100));
+        assertEquals("outer cancellation callback failure", failure.getMessage());
+        assertEquals(2, cancellationCount[0],
+            "nested unregister must cancel the remaining pointer before the outer failure propagates");
+        assertTrue(router.press(scene, 78, ray, PointerButton.PRIMARY).isEmpty());
+        assertTrue(router.press(scene, 79, ray, PointerButton.PRIMARY).isEmpty(),
+            "a failed, superseded replacement must not restore the removed registration");
+
+        router.close();
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
