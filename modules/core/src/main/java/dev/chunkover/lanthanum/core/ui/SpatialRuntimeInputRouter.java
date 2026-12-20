@@ -292,24 +292,31 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         if (ray.isEmpty() || (scrollX == 0.0 && scrollY == 0.0)
             || overflowQuarantinedPointers.contains(pointerId)) return false;
 
-        synchronizeInstances();
+        Object transition = new Object();
+        updateTransitions.put(pointerId, transition);
+        if (!synchronizeInstances()) return false;
+        if (!isCurrentUpdate(pointerId, transition, null)) return false;
         RuntimePointerState pointer = pointers.computeIfAbsent(
             pointerId, ignored -> new RuntimePointerState()
         );
+        if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
         requireStableSource(pointer, source);
         InstanceState nextState = nearestState(ray.get());
         if (nextState != pointer.activeState) {
             cancelActive(pointerId, pointer);
+            if (!isCurrentUpdate(pointerId, transition, pointer)) return false;
             pointer.activeState = nextState;
         }
-        if (pointer.activeState == null) return false;
+        InstanceState active = pointer.activeState;
+        if (active == null) return false;
 
-        pointer.activeState.router.move(
-            pointer.activeState.instance.scene(), pointerId, ray.get(), source
-        );
-        return pointer.activeState.router.scroll(
-            pointer.activeState.instance.scene(), pointerId, ray.get(), scrollX, scrollY, source
-        ).isPresent();
+        active.router.move(active.instance.scene(), pointerId, ray.get(), source);
+        if (!isCurrentUpdate(pointerId, transition, pointer) || pointer.activeState != active) {
+            return false;
+        }
+        return active.router.scroll(
+            active.instance.scene(), pointerId, ray.get(), scrollX, scrollY, source
+        ).isPresent() && isCurrentUpdate(pointerId, transition, pointer);
     }
 
     /** Cancels and forgets one pointer's active state. */
@@ -317,6 +324,7 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
         ensureOpen();
         requirePointerId(pointerId);
         overflowQuarantinedPointers.remove(pointerId);
+        updateTransitions.remove(pointerId);
         RuntimePointerState pointer = pointers.remove(pointerId);
         if (pointer == null) return false;
         cancelActive(pointerId, pointer);
