@@ -1919,6 +1919,12 @@ class SpatialRuntimeFocusManagerTest {
             assertTrue(focus.dispatchTextInput(TextInputEventData.committed("継続")));
             assertEquals(List.of("text:COMMIT"), events);
 
+            // A commit ends the previous composition. Start a fresh pre-edit
+            // sequence so final-surface removal can verify cancellation.
+            events.clear();
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("再開", 2, 2)));
+            assertEquals(List.of("text:COMPOSITION_UPDATE"), events);
+
             events.clear();
             secondSurface.clearUiRoot();
             focus.synchronize();
