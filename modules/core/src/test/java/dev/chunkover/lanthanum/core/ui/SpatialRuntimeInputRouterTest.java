@@ -1387,4 +1387,73 @@ class SpatialRuntimeInputRouterTest {
         retiringRoot.close();
         remainingRoot.close();
     }
+
+
+    @Test
+    void replacingSharedSurfaceRootCancelsAllOldPointersAndPreservesReentrantReplacementInput() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        SpatialInstance instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldTarget);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        replacementRoot.addChild(replacementTarget);
+
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(oldRoot);
+        instance.scene().root().addChild(surface);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
+
+        List<String> events = new ArrayList<>();
+        SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
+        boolean[] replacedReentrantly = { false };
+        oldTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int id = event.data().pointerId();
+            events.add("old-cancel:" + id);
+            if (id == 501 && !replacedReentrantly[0]) {
+                replacedReentrantly[0] = true;
+                // The outer refresh has retired the old registration. Reset
+                // the physical button snapshot, then establish a new sequence
+                // against the replacement root from inside cancellation.
+                assertFalse(holder[0].update(501, Optional.empty(), Set.of()));
+                assertTrue(holder[0].update(
+                    501, Optional.of(ray), Set.of(PointerButton.PRIMARY)
+                ));
+            }
+        });
+        replacementTarget.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("replacement-down:" + event.data().pointerId()));
+        replacementTarget.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-move:" + event.data().pointerId()));
+
+        try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
+            holder[0] = router;
+            assertTrue(router.update(501, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(router.update(502, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+
+            surface.setUiRoot(replacementRoot);
+            assertFalse(router.update(501, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(replacedReentrantly[0]);
+            assertTrue(events.contains("old-cancel:501"));
+            assertTrue(events.contains("old-cancel:502"),
+                "the second pointer on the retired registration must also be cancelled");
+            assertTrue(events.contains("replacement-down:501"),
+                "the nested replacement sequence must survive the outer unregister");
+            assertFalse(events.contains("replacement-down:502"));
+
+            assertTrue(router.update(501, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
+            assertTrue(events.contains("replacement-move:501"));
+            assertFalse(router.update(502, Optional.of(ray), Set.of(PointerButton.PRIMARY)),
+                "the cancelled second pointer must not inherit the old held-button state");
+        }
+
+        runtime.close();
+        oldRoot.close();
+        replacementRoot.close();
+    }
 }
