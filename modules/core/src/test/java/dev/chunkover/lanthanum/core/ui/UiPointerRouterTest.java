@@ -807,7 +807,7 @@ class UiPointerRouterTest {
         try (UiPointerRouter router = new UiPointerRouter()) {
             target.addEventListener(UiEventType.CLICK, false, event -> {
                 events.add(event.type());
-                if (events.size() == 1) {
+                if (events.stream().filter(type -> type == UiEventType.CLICK).count() == 1) {
                     router.press(root, PointerEventData.button(61, 10, 10, PointerButton.PRIMARY));
                 }
             });
@@ -838,7 +838,7 @@ class UiPointerRouterTest {
         try (UiPointerRouter router = new UiPointerRouter()) {
             target.addEventListener(UiEventType.DRAG_END, false, event -> {
                 events.add(event.type());
-                if (events.size() == 1) {
+                if (events.stream().filter(type -> type == UiEventType.DRAG_END).count() == 1) {
                     router.press(root, PointerEventData.button(62, 10, 10, PointerButton.PRIMARY));
                 }
             });
