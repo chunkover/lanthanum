@@ -65,7 +65,7 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        updateHover(state, target.orElse(null), data);
+        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
         updateDrags(state, data, true);
@@ -80,7 +80,7 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        updateHover(state, target.orElse(null), data);
+        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
 
         PressState previous = state.presses.remove(data.button());
         if (previous != null) {
@@ -120,7 +120,7 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        updateHover(state, target.orElse(null), data);
+        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
 
         PressState press = state.presses.get(data.button());
         if (press != null) updateDrag(press, data, false, data.button());
@@ -168,7 +168,7 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        updateHover(state, target.orElse(null), data);
+        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
         return target;
@@ -365,8 +365,8 @@ public final class UiPointerRouter implements AutoCloseable {
         return true;
     }
 
-    private void updateHover(PointerState state, UiElement next, PointerEventData data) {
-        if (state.hovered == next) return;
+    private boolean updateHover(PointerState state, UiElement next, PointerEventData data) {
+        if (state.hovered == next) return pointers.get(state.pointerId) == state;
 
         UiElement previous = state.hovered;
         state.hovered = null;
@@ -380,14 +380,19 @@ public final class UiPointerRouter implements AutoCloseable {
         // may publish its ENTER; otherwise it would overwrite newer state or
         // enter an element after the pointer has already been cancelled.
         if (pointers.get(state.pointerId) != state || state.hoverGeneration != transition) {
-            return;
+            return false;
         }
 
         state.hovered = next;
         if (next != null) {
-            state.hoverGeneration++;
+            long enterTransition = ++state.hoverGeneration;
             dispatch(next, UiEventType.POINTER_ENTER, data);
+            if (pointers.get(state.pointerId) != state
+                || state.hoverGeneration != enterTransition) {
+                return false;
+            }
         }
+        return true;
     }
 
     private void dispatch(UiElement target, UiEventType type, PointerEventData data) {
