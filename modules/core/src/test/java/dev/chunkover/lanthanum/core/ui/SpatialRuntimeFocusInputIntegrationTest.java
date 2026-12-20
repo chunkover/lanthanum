@@ -298,21 +298,21 @@ class SpatialRuntimeFocusInputIntegrationTest {
         boolean[] cascade = { false };
 
         left.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
-            int id = event.data().pointerId();
+            int id = ((PointerEventData) event.payload()).pointerId();
             events.add("left-down:" + id);
             assertTrue(routerRef.get().capturePointer(id, left));
         });
         right.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
-            int id = event.data().pointerId();
+            int id = ((PointerEventData) event.payload()).pointerId();
             events.add("right-down:" + id);
             assertTrue(routerRef.get().capturePointer(id, right));
         });
         left.addEventListener(UiEventType.POINTER_MOVE, false,
-            event -> events.add("left-move:" + event.data().pointerId()));
+            event -> events.add("left-move:" + ((PointerEventData) event.payload()).pointerId()));
         right.addEventListener(UiEventType.POINTER_MOVE, false,
-            event -> events.add("right-move:" + event.data().pointerId()));
+            event -> events.add("right-move:" + ((PointerEventData) event.payload()).pointerId()));
         left.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            int id = event.data().pointerId();
+            int id = ((PointerEventData) event.payload()).pointerId();
             events.add("left-cancel:" + id);
             if (id == 101 && !cascade[0]) {
                 cascade[0] = true;
@@ -325,7 +325,7 @@ class SpatialRuntimeFocusInputIntegrationTest {
             }
         });
         right.addEventListener(UiEventType.POINTER_CANCEL, false,
-            event -> events.add("right-cancel:" + event.data().pointerId()));
+            event -> events.add("right-cancel:" + ((PointerEventData) event.payload()).pointerId()));
 
         try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
             routerRef.set(router);
