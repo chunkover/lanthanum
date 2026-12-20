@@ -1196,7 +1196,7 @@ class SpatialRuntimeInputRouterTest {
             assertEquals("runtime cancel failure", failure.getMessage());
             assertEquals(2, events.stream().filter(value -> value.startsWith("cancel:")).count());
             assertEquals(2, events.stream().filter(value -> value.startsWith("exit:")).count());
-            assertDoesNotThrow(router::cancel);
+            assertDoesNotThrow(() -> router.cancel());
         }
 
         runtime.close();
@@ -1479,7 +1479,7 @@ class SpatialRuntimeInputRouterTest {
         AtomicInteger remainingMoves = new AtomicInteger();
         SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
         retiringTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            int id = event.data().pointerId();
+            int id = ((PointerEventData) event.payload()).pointerId();
             cancelled.add(id);
             if (id == 701) {
                 assertTrue(holder[0].update(702, Optional.of(ray), Set.of()));
@@ -1537,7 +1537,7 @@ class SpatialRuntimeInputRouterTest {
         SpatialRuntimeInputRouter[] holder = new SpatialRuntimeInputRouter[1];
         boolean[] replacedReentrantly = { false };
         oldTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            int id = event.data().pointerId();
+            int id = ((PointerEventData) event.payload()).pointerId();
             events.add("old-cancel:" + id);
             if (id == 501 && !replacedReentrantly[0]) {
                 replacedReentrantly[0] = true;
@@ -1551,9 +1551,9 @@ class SpatialRuntimeInputRouterTest {
             }
         });
         replacementTarget.addEventListener(UiEventType.POINTER_DOWN, false,
-            event -> events.add("replacement-down:" + event.data().pointerId()));
+            event -> events.add("replacement-down:" + ((PointerEventData) event.payload()).pointerId()));
         replacementTarget.addEventListener(UiEventType.POINTER_MOVE, false,
-            event -> events.add("replacement-move:" + event.data().pointerId()));
+            event -> events.add("replacement-move:" + ((PointerEventData) event.payload()).pointerId()));
 
         try (SpatialRuntimeInputRouter router = new SpatialRuntimeInputRouter(runtime)) {
             holder[0] = router;
@@ -1598,7 +1598,7 @@ class SpatialRuntimeInputRouterTest {
         Ray3 ray = new Ray3(new Vec3(0, 0, 2), new Vec3(0, 0, -1));
         List<Integer> cancelled = new ArrayList<>();
         target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            int id = event.data().pointerId();
+            int id = ((PointerEventData) event.payload()).pointerId();
             cancelled.add(id);
             if (id == 601) throw new IllegalStateException("first surface cancellation failed");
         });
