@@ -86,11 +86,16 @@ public final class UiPointerRouter implements AutoCloseable {
         PressState previous = state.presses.remove(data.button());
         if (previous != null) {
             cancelPress(previous, data);
+            // Cancellation listeners may cancel the pointer or replace its
+            // state recursively. Do not continue the superseded outer press.
+            if (pointers.get(data.pointerId()) != state) return Optional.empty();
             if (state.presses.isEmpty() && state.capturedTarget != null) {
-                if (state.capturedTarget != previous.target && !state.capturedTarget.isDisposed()) {
-                    dispatch(state.capturedTarget, UiEventType.POINTER_CANCEL, data);
-                }
+                UiElement previousCapture = state.capturedTarget;
                 state.capturedTarget = null;
+                if (previousCapture != previous.target && !previousCapture.isDisposed()) {
+                    dispatch(previousCapture, UiEventType.POINTER_CANCEL, data);
+                    if (pointers.get(data.pointerId()) != state) return Optional.empty();
+                }
             }
         }
 
@@ -148,16 +153,25 @@ public final class UiPointerRouter implements AutoCloseable {
                 || state.presses.get(data.button()) != press) {
                 return target;
             }
-            if (press.dragging && press.target != null && isValidTarget(root, press.target)) {
-                UiElement dragTarget = validCapture(state) ? state.capturedTarget : press.target;
-                dispatch(dragTarget, UiEventType.DRAG_END, withButton(data, data.button()));
-            }
-            if (!press.dragging && press.target != null
+            UiElement dragTarget = validCapture(state) ? state.capturedTarget : press.target;
+            boolean emitDragEnd = press.dragging && press.target != null
+                && isValidTarget(root, press.target);
+            boolean emitClick = !press.dragging && press.target != null
                 && press.target == target.orElse(null)
-                && isValidTarget(root, press.target)) {
+                && isValidTarget(root, press.target);
+
+            // Retire this press before terminal callbacks. A DRAG_END or CLICK
+            // listener may synchronously start another press for the same
+            // button; post-callback cleanup must never remove that new press.
+            state.presses.remove(data.button());
+            if (state.presses.isEmpty()) state.capturedTarget = null;
+
+            if (emitDragEnd && dragTarget != null) {
+                dispatch(dragTarget, UiEventType.DRAG_END, withButton(data, data.button()));
+            } else if (emitClick) {
                 dispatch(press.target, UiEventType.CLICK, data);
             }
-            state.presses.remove(data.button());
+            return target;
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
         return target;
