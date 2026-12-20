@@ -427,8 +427,12 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
             if (!current.contains(existing) || existing.isDisposed()) {
                 InstanceState removed = instances.remove(existing);
                 if (removed == null) continue;
+                boolean superseded = false;
                 for (Map.Entry<Integer, RuntimePointerState> entry : List.copyOf(pointers.entrySet())) {
-                    if (!isCurrentInstanceSync(generation)) return false;
+                    if (!isCurrentInstanceSync(generation)) {
+                        superseded = true;
+                        break;
+                    }
                     RuntimePointerState pointer = entry.getValue();
                     if (pointer.activeState != removed) continue;
                     // Detach before callbacks so a nested synchronization sees
@@ -440,14 +444,24 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
                     } catch (RuntimeException | Error exception) {
                         failure = appendFailure(failure, exception);
                     }
-                    if (!isCurrentInstanceSync(generation)) return false;
+                    if (!isCurrentInstanceSync(generation)) {
+                        superseded = true;
+                        break;
+                    }
                 }
+                // The state has already been removed from the registry. Even if
+                // a cancellation callback starts a newer synchronization, no
+                // later pass can discover and close this retired state for us.
+                // Always close it before honoring the superseding transition.
                 try {
                     removed.close();
                 } catch (RuntimeException | Error exception) {
                     failure = appendFailure(failure, exception);
                 }
-                if (!isCurrentInstanceSync(generation)) return false;
+                if (superseded || !isCurrentInstanceSync(generation)) {
+                    rethrowFailure(failure);
+                    return false;
+                }
             }
         }
         rethrowFailure(failure);
