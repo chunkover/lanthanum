@@ -1433,10 +1433,10 @@ class SpatialRuntimeInputRouterTest {
             assertTrue(router.update(802, Optional.of(rightRay), Set.of(PointerButton.SECONDARY)));
             assertTrue(runtime.removeInstance(leftInstance));
 
-            assertEquals(1, leftCancels.get(), "only the removed instance's pointer is cancelled");
-            assertEquals(0, rightCancels.get(), "the surviving instance keeps its pointer sequence");
             int movesBefore = rightMoves.get();
             assertTrue(router.update(802, Optional.of(rightRay), Set.of(PointerButton.SECONDARY)));
+            assertEquals(1, leftCancels.get(), "the next runtime synchronization cancels only the removed instance's pointer");
+            assertEquals(0, rightCancels.get(), "the surviving instance keeps its pointer sequence");
             assertTrue(rightMoves.get() > movesBefore,
                 "the pointer on the surviving instance continues receiving movement");
             assertTrue(router.update(802, Optional.of(rightRay), Set.of()));
