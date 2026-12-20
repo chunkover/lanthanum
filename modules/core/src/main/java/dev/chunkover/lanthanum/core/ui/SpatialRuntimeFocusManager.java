@@ -142,10 +142,8 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         }
         boolean invalidPressedOwner = pressedKeys.values().stream().anyMatch(pressed -> {
             UiElement owner = pressed.owner();
-            return isWithinRoot(owner, root) && (owner.isDisposed()
-                || !owner.isFocusable()
-                || !owner.isEffectivelyVisibleAndEnabled()
-                || !isWithinRoot(owner, root));
+            return owner.isDisposed() || !owner.isFocusable()
+                || !owner.isEffectivelyVisibleAndEnabled() || !isWithinRoot(owner, root);
         });
         if (invalidPressedOwner) cancelPressedKeys();
 
