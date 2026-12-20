@@ -140,6 +140,15 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             if (focusedRoot == root) focusedRoot = null;
             return Optional.empty();
         }
+        boolean invalidPressedOwner = pressedKeys.values().stream().anyMatch(pressed -> {
+            UiElement owner = pressed.owner();
+            return isWithinRoot(owner, root) && (owner.isDisposed()
+                || !owner.isFocusable()
+                || !owner.isEffectivelyVisibleAndEnabled()
+                || !isWithinRoot(owner, root));
+        });
+        if (invalidPressedOwner) cancelPressedKeys();
+
         long mutationVersion = focusMutationVersion;
         Optional<UiElement> current = manager.focused();
         // FocusManager may dispatch FOCUS_LOST while lazily clearing a
@@ -182,6 +191,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                     }
                     UiElement previousRoot = focusedRoot;
                     FocusManager previousManager = managers.get(previousRoot);
+                    cancelPressedKeys();
+                    if (focusMutationVersion != requestVersion) {
+                        return focused().filter(current -> current == element).isPresent();
+                    }
                     if (previousManager != null) previousManager.clearFocus();
                     if (focusMutationVersion != requestVersion) {
                         return focused().filter(current -> current == element).isPresent();
