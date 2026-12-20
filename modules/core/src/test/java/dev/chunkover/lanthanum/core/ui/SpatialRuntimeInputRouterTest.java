@@ -1353,9 +1353,7 @@ class SpatialRuntimeInputRouterTest {
             .setHitTestEnabled(false);
         UiElement retiringTarget = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
         retiringRoot.addChild(retiringTarget);
-        SpatialNode retiringSurface = new SpatialNode()
-            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
-            .setLocalTransform(new Transform3(new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE));
+        SpatialNode retiringSurface = new SpatialNode().setSurfaceBounds(new Bounds2(-1, -1, 1, 1));
         retiringSurface.setUiRoot(retiringRoot);
         retiring.scene().root().addChild(retiringSurface);
 
