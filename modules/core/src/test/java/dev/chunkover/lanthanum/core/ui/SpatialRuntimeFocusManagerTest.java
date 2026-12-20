@@ -957,3 +957,49 @@ class SpatialRuntimeFocusManagerTest {
     }
 
 }
+    @Test
+    void rejectsReentrantKeyDownDuringFocusCancellation() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new WorldPlacement(Transform3.IDENTITY));
+        assertEquals(1, runtime.update(PlacementContext.empty()));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement first = new UiElement().setFocusable(true);
+        UiElement second = new UiElement().setFocusable(true);
+        root.addChild(first);
+        root.addChild(second);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        var keyA = new dev.chunkover.lanthanum.core.ui.event.KeyEventData(
+            dev.chunkover.lanthanum.core.ui.event.KeyCode.named("KEY_A"),
+            java.util.Set.of(),
+            dev.chunkover.lanthanum.core.ui.event.KeyEventData.KeyLocation.STANDARD,
+            false
+        );
+        List<UiEventType> events = new ArrayList<>();
+        first.addEventListener(UiEventType.KEY_DOWN, false, event -> events.add(event.type()));
+        first.addEventListener(UiEventType.KEY_CANCEL, false, event -> {
+            events.add(event.type());
+            assertFalse(holder[0].dispatchKeyDown(keyA));
+        });
+
+        SpatialRuntimeFocusManager[] holder = new SpatialRuntimeFocusManager[1];
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            holder[0] = focus;
+            assertTrue(focus.requestFocus(first));
+            assertTrue(focus.dispatchKeyDown(keyA));
+            assertTrue(focus.clearFocus());
+            assertEquals(List.of(UiEventType.KEY_DOWN, UiEventType.KEY_CANCEL), events);
+            assertTrue(focus.requestFocus(second));
+            assertTrue(focus.dispatchKeyDown(keyA));
+            assertTrue(focus.dispatchKeyUp(keyA));
+        }
+
+        runtime.close();
+        root.close();
+    }
+
+}\n
