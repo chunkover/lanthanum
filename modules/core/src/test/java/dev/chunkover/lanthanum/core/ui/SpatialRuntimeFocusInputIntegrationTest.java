@@ -245,7 +245,7 @@ class SpatialRuntimeFocusInputIntegrationTest {
             assertTrue(router.update(77, Optional.of(leftRay), Set.of(PointerButton.PRIMARY)));
             events.clear();
 
-            surface.setUiRoot(null);
+            surface.clearUiRoot();
             focus.synchronize();
 
             assertSame(captured, focus.focused().orElseThrow());
