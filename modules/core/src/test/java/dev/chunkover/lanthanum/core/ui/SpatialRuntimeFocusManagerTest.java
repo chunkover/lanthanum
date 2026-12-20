@@ -1766,4 +1766,56 @@ class SpatialRuntimeFocusManagerTest {
         runtime.close();
         root.close();
     }
+
+    @Test
+    void unavailablePlacementRetiresFocusAndCompositionUntilExplicitRefocus() {
+        SpatialRuntime runtime = new SpatialRuntime();
+        var instance = runtime.createInstance(new dev.chunkover.lanthanum.core.placement.EntityAnchoredPlacement(
+            "test:anchor", Transform3.IDENTITY));
+        var available = new dev.chunkover.lanthanum.core.placement.PlacementContext(
+            java.util.Optional.empty(), java.util.Map.of("test:anchor", Transform3.IDENTITY));
+        assertEquals(1, runtime.update(available));
+
+        UiElement root = new UiElement().setHitTestEnabled(false);
+        UiElement input = new UiElement().setFocusable(true).setAcceptsTextInput(true);
+        root.addChild(input);
+        SpatialNode surface = new SpatialNode().setSurfaceBounds(
+            new dev.chunkover.lanthanum.core.geometry.Bounds2(-1, -1, 1, 1));
+        surface.setUiRoot(root);
+        instance.scene().root().addChild(surface);
+
+        List<String> events = new ArrayList<>();
+        input.addEventListener(UiEventType.TEXT_INPUT, false, event -> {
+            var data = (TextInputEventData) event.payload();
+            events.add("text:" + data.type());
+        });
+        input.addEventListener(UiEventType.FOCUS_LOST, false, event -> events.add("focus-lost"));
+
+        try (SpatialRuntimeFocusManager focus = new SpatialRuntimeFocusManager(runtime)) {
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.dispatchTextInput(TextInputEventData.composition("かな", 2, 2)));
+            assertTrue(focus.focusedAcceptsTextInput());
+
+            assertEquals(0, runtime.update(PlacementContext.empty()));
+            assertFalse(instance.isAvailable());
+            focus.synchronize();
+
+            assertTrue(focus.focused().isEmpty());
+            assertFalse(focus.focusedAcceptsTextInput());
+            assertEquals(List.of("text:CANCEL", "focus-lost"), events);
+
+            assertEquals(1, runtime.update(available));
+            assertTrue(instance.isAvailable());
+            focus.synchronize();
+            assertTrue(focus.focused().isEmpty(),
+                "restoring an anchor must not silently restore keyboard focus");
+            assertFalse(focus.dispatchTextInput(TextInputEventData.committed("入力")));
+
+            assertTrue(focus.requestFocus(input));
+            assertTrue(focus.focusedAcceptsTextInput());
+        }
+
+        runtime.close();
+        root.close();
+    }
 }
