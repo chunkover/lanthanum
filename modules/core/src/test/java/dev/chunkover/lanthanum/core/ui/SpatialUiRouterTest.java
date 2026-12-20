@@ -429,20 +429,28 @@ class SpatialUiRouterTest {
         replacementButton.addEventListener(UiEventType.POINTER_MOVE, false,
             event -> replacementEvents.add(event.type()));
         SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        boolean[] replacementStarted = {false};
+        int[] cancellationCount = {0};
         Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
         oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (replacementStarted[0]) return;
+            replacementStarted[0] = true;
             holder[0].register(surface, replacementRoot, 100, 100);
-            assertTrue(holder[0].move(scene, 47, ray).isPresent());
+            assertTrue(holder[0].move(scene, 49, ray).isPresent());
         });
 
         try (SpatialUiRouter router = new SpatialUiRouter()) {
             holder[0] = router;
             router.register(surface, oldRoot, 100, 100);
             assertTrue(router.press(scene, 47, ray, PointerButton.PRIMARY).isPresent());
+            assertTrue(router.press(scene, 48, ray, PointerButton.PRIMARY).isPresent());
 
             assertTrue(router.unregister(surface));
-            assertTrue(router.move(scene, 47, ray).isPresent(),
-                "the registration created by the cancellation callback remains live");
+            assertEquals(2, cancellationCount[0],
+                "unregister must still cancel every pointer from its initial snapshot");
+            assertTrue(router.move(scene, 49, ray).isPresent(),
+                "the registration and pointer created by a cancellation callback remain live");
         }
 
         assertFalse(replacementEvents.isEmpty(),
