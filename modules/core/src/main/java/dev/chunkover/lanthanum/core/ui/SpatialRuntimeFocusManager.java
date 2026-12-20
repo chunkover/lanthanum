@@ -376,10 +376,16 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         }
 
         boolean delivered = targetManager.dispatchToFocused(new UiEvent(UiEventType.TEXT_INPUT, textInputEvent));
-        if (!delivered && compositionOwner == target
-            && textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
-            compositionOwner = null;
-            compositionRoot = null;
+        if (textInputEvent.type() == TextInputEventData.Type.COMPOSITION_UPDATE) {
+            if (!delivered && compositionOwner == target) {
+                compositionOwner = null;
+                compositionRoot = null;
+            } else if (delivered && compositionOwner == target) {
+                // Event handlers may synchronously disable, hide, detach, or
+                // dispose the owner without requesting focus explicitly. Re-run
+                // lifecycle validation before returning to the platform adapter.
+                synchronize();
+            }
         }
         return delivered;
     }
