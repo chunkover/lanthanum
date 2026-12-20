@@ -520,4 +520,41 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void unregisterContinuesCancellingEveryPointerWhenCancellationListenersThrow() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(button);
+        int[] cancellationCount = {0};
+        button.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            throw new IllegalStateException("intentional cancellation listener failure");
+        });
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            router.register(surface, root, 100, 100);
+            assertTrue(router.press(scene, 61, ray, PointerButton.PRIMARY).isPresent());
+            assertTrue(router.press(scene, 62, ray, PointerButton.PRIMARY).isPresent());
+
+            assertThrows(IllegalStateException.class, () -> router.unregister(surface));
+            assertEquals(2, cancellationCount[0],
+                "a failure for one pointer must not prevent cancellation of the other");
+            assertFalse(router.unregister(surface),
+                "the surface registration must be removed even when cancellation reports failure");
+        }
+
+        root.close();
+        scene.close();
+    }
+
 }
