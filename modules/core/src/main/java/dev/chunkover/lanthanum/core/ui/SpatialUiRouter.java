@@ -93,6 +93,7 @@ public final class SpatialUiRouter implements AutoCloseable {
         }
         if (registrationTransitions.get(node) == transition) {
             surfaces.put(node, replacement);
+            registrationTransitions.remove(node, transition);
         }
         return this;
     }
@@ -222,6 +223,11 @@ public final class SpatialUiRouter implements AutoCloseable {
             cancel(pointerId);
             return Optional.empty();
         }
+        // A nested route during a surface-replacement cancellation callback
+        // supersedes the pending outer registration. It must not be followed
+        // by publication of a replacement that would orphan this new pointer
+        // sequence on the previously registered root.
+        registrationTransitions.remove(node);
 
         SpatialNode previous = activeSurfaces.get(pointerId);
         if (previous != null && previous != node) {
