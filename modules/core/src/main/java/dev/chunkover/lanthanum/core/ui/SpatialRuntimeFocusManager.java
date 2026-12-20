@@ -31,7 +31,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private final SpatialRuntime runtime;
     private final Map<UiElement, FocusManager> managers = new IdentityHashMap<>();
     private final List<UiElement> orderedRoots = new ArrayList<>();
-    private final Map<KeyIdentity, UiElement> pressedKeys = new LinkedHashMap<>();
+    private final Map<KeyIdentity, PressedKey> pressedKeys = new LinkedHashMap<>();
     private final UiEventDispatcher keyDispatcher = new UiEventDispatcher();
     private UiElement focusedRoot;
     private UiElement compositionOwner;
@@ -39,6 +39,8 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private long focusMutationVersion;
     private boolean tabTraversalPressed;
     private boolean closed;
+
+    private record PressedKey(UiElement owner, KeyEventData data) { }
 
     private record KeyIdentity(KeyCode key, KeyEventData.KeyLocation location) {
         private static KeyIdentity of(KeyEventData event) {
@@ -61,6 +63,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
             // Publish the empty registry before callbacks so reentrant requests
             // cannot target roots belonging to a closed runtime.
             try {
+                cancelPressedKeys();
                 cancelComposition();
             } finally {
                 removed.forEach(FocusManager::close);
@@ -94,6 +97,11 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         }
         if (focusedRoot != null && !managers.containsKey(focusedRoot)) focusedRoot = null;
 
+        if (!removed.isEmpty() && pressedKeys.values().stream().anyMatch(pressed ->
+            removed.stream().anyMatch(manager -> isWithinRoot(pressed.owner(), manager.root())))) {
+            cancelPressedKeys();
+        }
+
         boolean compositionInvalid = compositionOwner != null
             && (compositionOwner.isDisposed()
                 || !compositionOwner.isFocusable()
@@ -122,7 +130,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     public Optional<UiElement> focused() {
         ensureOpen();
         synchronize();
-        if (focusedRoot == null) return Optional.empty();
+        if (focusedRoot == null) {
+            cancelPressedKeys();
+            return Optional.empty();
+        }
         UiElement root = focusedRoot;
         FocusManager manager = managers.get(root);
         if (manager == null) {
@@ -243,10 +254,10 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
         ensureOpen();
         synchronize();
         KeyIdentity identity = KeyIdentity.of(keyEvent);
-        UiElement existingOwner = pressedKeys.get(identity);
-        if (existingOwner != null) {
-            if (keyEvent.repeat() && !existingOwner.isDisposed()) {
-                keyDispatcher.dispatch(existingOwner, new UiEvent(UiEventType.KEY_DOWN, keyEvent));
+        PressedKey existing = pressedKeys.get(identity);
+        if (existing != null) {
+            if (keyEvent.repeat() && !existing.owner().isDisposed()) {
+                keyDispatcher.dispatch(existing.owner(), new UiEvent(UiEventType.KEY_DOWN, keyEvent));
                 return true;
             }
             return false;
@@ -254,7 +265,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
         UiElement target = focused().orElse(null);
         if (target == null) return false;
-        pressedKeys.put(identity, target);
+        pressedKeys.put(identity, new PressedKey(target, keyEvent));
         keyDispatcher.dispatch(target, new UiEvent(UiEventType.KEY_DOWN, keyEvent));
         return true;
     }
@@ -268,30 +279,26 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
 
         ensureOpen();
         synchronize();
-        UiElement owner = pressedKeys.remove(KeyIdentity.of(keyEvent));
-        if (owner == null || owner.isDisposed()) return false;
-        keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_UP, keyEvent));
+        PressedKey pressed = pressedKeys.remove(KeyIdentity.of(keyEvent));
+        if (pressed == null || pressed.owner().isDisposed()) return false;
+        keyDispatcher.dispatch(pressed.owner(), new UiEvent(UiEventType.KEY_UP, keyEvent));
         return true;
     }
 
     private void cancelPressedKeys() {
         if (pressedKeys.isEmpty()) return;
-        List<Map.Entry<KeyIdentity, UiElement>> pending = new ArrayList<>(pressedKeys.entrySet());
+        List<PressedKey> pending = new ArrayList<>(pressedKeys.values());
         pressedKeys.clear();
-        for (Map.Entry<KeyIdentity, UiElement> entry : pending) {
-            UiElement owner = entry.getValue();
+        for (PressedKey pressed : pending) {
+            UiElement owner = pressed.owner();
             if (owner.isDisposed()) continue;
-            KeyIdentity identity = entry.getKey();
-            KeyEventData cancelled = new KeyEventData(
-                identity.key(), java.util.Set.of(), identity.location(), false
-            );
-            keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_CANCEL, cancelled));
+            keyDispatcher.dispatch(owner, new UiEvent(UiEventType.KEY_CANCEL, pressed.data()));
         }
     }
 
     private void cancelPressedKeysExcept(UiElement currentOwner) {
         if (pressedKeys.isEmpty()) return;
-        boolean hasStaleOwner = pressedKeys.values().stream().anyMatch(owner -> owner != currentOwner);
+        boolean hasStaleOwner = pressedKeys.values().stream().anyMatch(pressed -> pressed.owner() != currentOwner);
         if (hasStaleOwner) cancelPressedKeys();
     }
 
