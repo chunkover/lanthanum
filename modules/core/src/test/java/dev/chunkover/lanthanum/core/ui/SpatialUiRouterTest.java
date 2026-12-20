@@ -460,4 +460,64 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void unregisterPreservesPointerReentrantlyRoutedToAnotherSurface() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode oldSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 3), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        SpatialNode nextSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(oldSurface).addChild(nextSurface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement nextRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement nextButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        nextRoot.addChild(nextButton);
+
+        List<UiEventType> nextEvents = new ArrayList<>();
+        nextButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> nextEvents.add(event.type()));
+        SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        int[] oldCancellationCount = {0};
+        Ray3 ray = new Ray3(new Vec3(0, 0, 5), new Vec3(0, 0, -1));
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            oldCancellationCount[0]++;
+            if (oldCancellationCount[0] == 1) {
+                oldSurface.setVisible(false);
+                assertTrue(holder[0].move(scene, 51, ray).isPresent(),
+                    "the cancellation callback routes pointer 51 to the other surface");
+            }
+        });
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            holder[0] = router;
+            router.register(oldSurface, oldRoot, 100, 100);
+            router.register(nextSurface, nextRoot, 100, 100);
+            assertTrue(router.press(scene, 51, ray, PointerButton.PRIMARY).isPresent());
+            assertTrue(router.press(scene, 52, ray, PointerButton.PRIMARY).isPresent());
+
+            assertTrue(router.unregister(oldSurface));
+            assertEquals(2, oldCancellationCount[0],
+                "the other pointer from the original surface must still be cancelled");
+            assertTrue(router.move(scene, 51, ray).isPresent(),
+                "old unregister teardown must not cancel the pointer's new surface stream");
+        }
+
+        assertFalse(nextEvents.isEmpty(),
+            "the pointer rerouted during cancellation must remain on the next root");
+        oldRoot.close();
+        nextRoot.close();
+        scene.close();
+    }
+
 }
