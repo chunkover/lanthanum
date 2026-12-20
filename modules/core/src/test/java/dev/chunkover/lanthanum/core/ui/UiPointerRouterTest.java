@@ -1023,4 +1023,50 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+
+    @Test
+    void disablingOrDisposingSharedDragTargetCancelsEveryPointerOnItsNextSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement disabled = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement disposed = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(disabled).addChild(disposed);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            disabled.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("disabled:" + event.data().pointerId()));
+            disabled.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("disabled-click"));
+            disposed.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("disposed:" + event.data().pointerId()));
+            disposed.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("disposed-click"));
+
+            router.press(root, PointerEventData.button(411, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(412, 10, 10, PointerButton.PRIMARY));
+            disabled.setEnabled(false);
+            router.move(root, PointerEventData.position(411, 12, 12));
+            router.move(root, PointerEventData.position(412, 12, 12));
+
+            router.press(root, PointerEventData.button(413, 60, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(414, 60, 10, PointerButton.PRIMARY));
+            disposed.close();
+            router.move(root, PointerEventData.position(413, 62, 12));
+            router.move(root, PointerEventData.position(414, 62, 12));
+
+            assertEquals(List.of(
+                "disabled:411", "disabled:412", "disposed:413", "disposed:414"
+            ), events);
+            router.release(root, PointerEventData.button(411, 12, 12, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(412, 12, 12, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(413, 62, 12, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(414, 62, 12, PointerButton.PRIMARY));
+            assertFalse(events.contains("disabled-click"));
+            assertFalse(events.contains("disposed-click"));
+        }
+
+        root.close();
+    }
 }
