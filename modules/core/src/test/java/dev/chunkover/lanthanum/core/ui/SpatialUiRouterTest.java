@@ -546,9 +546,12 @@ class SpatialUiRouterTest {
             assertTrue(router.press(scene, 61, ray, PointerButton.PRIMARY).isPresent());
             assertTrue(router.press(scene, 62, ray, PointerButton.PRIMARY).isPresent());
 
-            assertThrows(IllegalStateException.class, () -> router.unregister(surface));
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, () -> router.unregister(surface));
             assertEquals(2, cancellationCount[0],
                 "a failure for one pointer must not prevent cancellation of the other");
+            assertEquals(1, failure.getSuppressed().length,
+                "the unregister failure must retain the cancellation failure from the other pointer");
             assertFalse(router.unregister(surface),
                 "the surface registration must be removed even when cancellation reports failure");
         }
