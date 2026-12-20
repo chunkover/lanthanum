@@ -206,12 +206,13 @@ public class UiElement implements AutoCloseable {
 
     /** Internal dispatch hook used by UiEventDispatcher. */
     public void invokeListeners(UiEvent event, boolean capture) {
-        ensureAlive();
+        if (disposed) return;
         List<ListenerRegistration> registrations = listeners.get(event.type());
         if (registrations == null) return;
         for (ListenerRegistration registration : List.copyOf(registrations)) {
+            if (disposed) return;
             if (registration.capture == capture) registration.listener.handle(event);
-            if (event.isImmediatePropagationStopped()) return;
+            if (disposed || event.isImmediatePropagationStopped()) return;
         }
     }
 
