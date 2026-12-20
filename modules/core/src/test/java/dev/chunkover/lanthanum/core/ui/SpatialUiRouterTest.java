@@ -337,8 +337,10 @@ class SpatialUiRouterTest {
             .setHitTestEnabled(false);
         UiElement nestedRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
+        UiElement nestedButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        nestedRoot.addChild(nestedButton);
         List<UiEventType> nestedEvents = new ArrayList<>();
-        nestedRoot.addEventListener(UiEventType.POINTER_MOVE, false,
+        nestedButton.addEventListener(UiEventType.POINTER_MOVE, false,
             event -> nestedEvents.add(event.type()));
         SpatialUiRouter[] holder = new SpatialUiRouter[1];
         Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
