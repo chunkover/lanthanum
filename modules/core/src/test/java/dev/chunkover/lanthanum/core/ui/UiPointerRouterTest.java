@@ -910,4 +910,75 @@ class UiPointerRouterTest {
         assertEquals(List.of(UiEventType.POINTER_CANCEL, UiEventType.POINTER_EXIT), events);
         root.close();
     }
+
+    @Test
+    void cancelContinuesAllNotificationsAfterListenerFailure() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add(event.type());
+                throw new IllegalStateException("cancel failure");
+            });
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add(event.type()));
+            router.press(root, PointerEventData.button(73, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(73, 10, 10, PointerButton.SECONDARY));
+            router.move(root, PointerEventData.position(73, 10, 10));
+
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, () -> router.cancel(73));
+            assertEquals("cancel failure", failure.getMessage());
+            assertEquals(List.of(
+                UiEventType.POINTER_CANCEL,
+                UiEventType.POINTER_CANCEL,
+                UiEventType.POINTER_EXIT
+            ), events);
+            assertFalse(router.cancel(73));
+        }
+        root.close();
+    }
+
+    @Test
+    void cancelAllContinuesAfterFailureAndPreservesReentrantNewPointerState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        boolean[] reentered = {false};
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("cancel:" + pointerId);
+            if (pointerId == 80 && !reentered[0]) {
+                reentered[0] = true;
+                router.move(root, PointerEventData.position(80, 10, 10));
+                throw new IllegalArgumentException("first pointer failed");
+            }
+        });
+        target.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("exit:" + pointerId);
+        });
+
+        router.press(root, PointerEventData.button(80, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(80, 10, 10));
+        router.press(root, PointerEventData.button(81, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(81, 10, 10));
+
+        IllegalArgumentException failure = assertThrows(
+            IllegalArgumentException.class, router::cancelAll);
+        assertEquals("first pointer failed", failure.getMessage());
+        assertEquals(2, events.stream().filter(value -> value.startsWith("cancel:")).count());
+        assertEquals(2, events.stream().filter(value -> value.startsWith("exit:")).count());
+        assertTrue(reentered[0]);
+        assertTrue(router.cancel(80), "reentrant pointer state must survive the outer cancelAll");
+        assertFalse(router.cancel(81));
+        router.close();
+        root.close();
+    }
 }
