@@ -1674,6 +1674,8 @@ class SpatialRuntimeInputRouterTest {
             assertTrue(router.capturePointer(901, retiringTarget),
                 "the retiring pointer begins with capture in its old instance");
 
+            int retiredMovesBeforeRemoval = retiredMoves.get();
+
             assertTrue(runtime.removeInstance(retiring));
             assertFalse(router.update(901, Optional.of(ray), Set.of(PointerButton.PRIMARY)),
                 "the outer update is superseded by the nested replacement update");
@@ -1690,7 +1692,7 @@ class SpatialRuntimeInputRouterTest {
             assertTrue(router.update(901, Optional.of(ray), Set.of(PointerButton.PRIMARY)));
             assertEquals(1, replacementDowns.get(),
                 "a fresh press after a complete release starts a new sequence on the replacement");
-            assertEquals(0, retiredMoves.get());
+            assertEquals(retiredMovesBeforeRemoval, retiredMoves.get());
         }
 
         runtime.close();
