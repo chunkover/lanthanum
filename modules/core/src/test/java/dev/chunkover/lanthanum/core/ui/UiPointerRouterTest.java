@@ -1056,9 +1056,8 @@ class UiPointerRouterTest {
             router.move(root, PointerEventData.position(413, 62, 12));
             router.move(root, PointerEventData.position(414, 62, 12));
 
-            assertEquals(List.of(
-                "disabled:411", "disabled:412", "disposed:413", "disposed:414"
-            ), events);
+            assertEquals(List.of("disabled:411", "disabled:412"), events,
+                "disposed elements cannot receive callbacks, but their presses must be retired");
             router.release(root, PointerEventData.button(411, 12, 12, PointerButton.PRIMARY));
             router.release(root, PointerEventData.button(412, 12, 12, PointerButton.PRIMARY));
             router.release(root, PointerEventData.button(413, 62, 12, PointerButton.PRIMARY));
