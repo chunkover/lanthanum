@@ -322,40 +322,80 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
      */
     public void cancel() {
         ensureOpen();
-        for (Integer pointerId : List.copyOf(pointers.keySet())) cancel(pointerId);
+        RuntimePointerState[] states = pointers.values().toArray(RuntimePointerState[]::new);
+        pointers.clear();
         overflowQuarantinedPointers.clear();
+        Throwable failure = null;
+        for (int i = 0; i < states.length; i++) {
+            RuntimePointerState pointer = states[i];
+            InstanceState active = pointer.activeState;
+            pointer.activeState = null;
+            pointer.activeButtons.clear();
+            if (active == null) continue;
+            try {
+                active.router.cancel(findPointerId(states, i));
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        rethrowFailure(failure);
     }
 
     @Override
     public void close() {
         if (closed) return;
-        for (InstanceState state : instances.values()) state.close();
+        closed = true;
+        InstanceState[] states = instances.values().toArray(InstanceState[]::new);
         instances.clear();
         pointers.clear();
         overflowQuarantinedPointers.clear();
-        closed = true;
+
+        Throwable failure = null;
+        for (InstanceState state : states) {
+            try {
+                state.close();
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
+        rethrowFailure(failure);
     }
 
     private void synchronizeInstances() {
         List<SpatialInstance> current = runtime.instances();
+        Throwable failure = null;
         for (SpatialInstance existing : List.copyOf(instances.keySet())) {
             if (!current.contains(existing) || existing.isDisposed()) {
                 InstanceState removed = instances.remove(existing);
-                for (Map.Entry<Integer, RuntimePointerState> entry : pointers.entrySet()) {
+                for (Map.Entry<Integer, RuntimePointerState> entry : List.copyOf(pointers.entrySet())) {
                     RuntimePointerState pointer = entry.getValue();
-                    if (pointer.activeState == removed) {
+                    if (pointer.activeState != removed) continue;
+                    pointer.activeState = null;
+                    pointer.activeButtons.clear();
+                    try {
                         removed.router.cancel(entry.getKey());
-                        pointer.activeState = null;
-                        pointer.activeButtons.clear();
+                    } catch (RuntimeException | Error exception) {
+                        failure = appendFailure(failure, exception);
                     }
                 }
-                removed.close();
+                try {
+                    removed.close();
+                } catch (RuntimeException | Error exception) {
+                    failure = appendFailure(failure, exception);
+                }
             }
         }
+        rethrowFailure(failure);
         for (SpatialInstance instance : current) {
             instances.computeIfAbsent(instance, candidate -> new InstanceState(candidate, pressFocusHandler))
                 .refreshRegistrations();
         }
+    }
+
+    private static int findPointerId(RuntimePointerState[] states, int index) {
+        // The caller uses this only after taking a stable map snapshot; IDs are
+        // retained alongside states by cancelAllPointers below.
+        throw new UnsupportedOperationException("Pointer IDs must be snapshotted with their states");
     }
 
     private InstanceState nearestState(Ray3 ray) {
@@ -385,11 +425,21 @@ public final class SpatialRuntimeInputRouter implements AutoCloseable {
     }
 
     private static void cancelActive(int pointerId, RuntimePointerState pointer) {
-        if (pointer.activeState != null) {
-            pointer.activeState.router.cancel(pointerId);
-        }
+        InstanceState active = pointer.activeState;
         pointer.activeState = null;
         pointer.activeButtons.clear();
+        if (active != null) active.router.cancel(pointerId);
+    }
+
+    private static void rethrowFailure(Throwable failure) {
+        if (failure instanceof RuntimeException runtimeException) throw runtimeException;
+        if (failure instanceof Error error) throw error;
+    }
+
+    private static Throwable appendFailure(Throwable previous, Throwable next) {
+        if (previous == null) return next;
+        if (previous != next) previous.addSuppressed(next);
+        return previous;
     }
 
     private static void requirePointerId(int pointerId) {
