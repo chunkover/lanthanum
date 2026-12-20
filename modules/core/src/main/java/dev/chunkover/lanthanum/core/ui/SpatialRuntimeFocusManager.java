@@ -34,6 +34,7 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
     private UiElement compositionOwner;
     private UiElement compositionRoot;
     private long focusMutationVersion;
+    private boolean tabTraversalPressed;
     private boolean closed;
 
     public SpatialRuntimeFocusManager(SpatialRuntime runtime) {
@@ -217,13 +218,20 @@ public final class SpatialRuntimeFocusManager implements AutoCloseable {
                 modifier == KeyModifier.CONTROL
                     || modifier == KeyModifier.ALT
                     || modifier == KeyModifier.META)) {
-            return moveFocus(!keyEvent.modifiers().contains(KeyModifier.SHIFT));
+            if (keyEvent.repeat()) return tabTraversalPressed;
+            tabTraversalPressed = moveFocus(!keyEvent.modifiers().contains(KeyModifier.SHIFT));
+            return tabTraversalPressed;
         }
         return dispatch(UiEventType.KEY_DOWN, keyEvent);
     }
 
     public boolean dispatchKeyUp(KeyEventData keyEvent) {
-        return dispatch(UiEventType.KEY_UP, Objects.requireNonNull(keyEvent, "keyEvent"));
+        Objects.requireNonNull(keyEvent, "keyEvent");
+        if (keyEvent.key().equals(KeyCode.TAB) && tabTraversalPressed) {
+            tabTraversalPressed = false;
+            return true;
+        }
+        return dispatch(UiEventType.KEY_UP, keyEvent);
     }
 
     /** Delivers IME composition, commit, or cancellation without synthesizing key events. */
