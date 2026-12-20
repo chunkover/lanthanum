@@ -361,4 +361,48 @@ class SpatialUiRouterTest {
         nestedRoot.close();
         scene.close();
     }
+
+    @Test
+    void nestedPointerRoutePreventsPendingSurfaceReplacementFromOrphaningIt() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement replacementButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        replacementRoot.addChild(replacementButton);
+        List<UiEventType> oldEvents = new ArrayList<>();
+        List<UiEventType> replacementEvents = new ArrayList<>();
+        oldButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> oldEvents.add(event.type()));
+        replacementButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> replacementEvents.add(event.type()));
+        SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> assertTrue(holder[0].move(scene, 46, ray).isPresent()));
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            holder[0] = router;
+            router.register(surface, oldRoot, 100, 100);
+            router.press(scene, 46, ray, PointerButton.PRIMARY);
+            router.register(surface, replacementRoot, 100, 100);
+            assertTrue(router.move(scene, 46, ray).isPresent());
+        }
+
+        assertFalse(oldEvents.isEmpty());
+        assertTrue(replacementEvents.isEmpty());
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
 }
