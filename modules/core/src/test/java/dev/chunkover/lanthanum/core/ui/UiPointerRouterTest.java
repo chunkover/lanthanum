@@ -869,7 +869,7 @@ class UiPointerRouterTest {
         List<String> events = new ArrayList<>();
         UiPointerRouter router = new UiPointerRouter();
         target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            events.add("cancel:" + event.data().pointerId());
+            events.add("cancel:" + ((PointerEventData) event.payload()).pointerId());
             if (event.data().pointerId() == 70) throw new IllegalStateException("listener failure");
         });
         target.addEventListener(UiEventType.POINTER_EXIT, false,
