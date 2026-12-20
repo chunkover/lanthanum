@@ -774,4 +774,89 @@ class UiPointerRouterTest {
         root.close();
     }
 
+    @Test
+    void reentrantPressFromPreviousPressCancellationSupersedesOuterPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add("cancel");
+                router.cancel(60);
+            });
+            target.addEventListener(UiEventType.POINTER_DOWN, false, event -> events.add("down"));
+            router.press(root, PointerEventData.button(60, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(60, 10, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of("down", "cancel"), events);
+        root.close();
+    }
+
+    @Test
+    void clickHandlerCanStartNewPressWithoutOuterReleaseRemovingIt() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.CLICK, false, event -> {
+                events.add(event.type());
+                if (events.size() == 1) {
+                    router.press(root, PointerEventData.button(61, 10, 10, PointerButton.PRIMARY));
+                }
+            });
+            target.addEventListener(UiEventType.POINTER_DOWN, false,
+                event -> events.add(event.type()));
+            router.press(root, PointerEventData.button(61, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(61, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(61, 10, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(
+            UiEventType.POINTER_DOWN,
+            UiEventType.CLICK,
+            UiEventType.POINTER_DOWN,
+            UiEventType.CLICK
+        ), events);
+        root.close();
+    }
+
+    @Test
+    void dragEndHandlerCanStartNewPressWithoutOuterReleaseRemovingIt() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.DRAG_END, false, event -> {
+                events.add(event.type());
+                if (events.size() == 1) {
+                    router.press(root, PointerEventData.button(62, 10, 10, PointerButton.PRIMARY));
+                }
+            });
+            target.addEventListener(UiEventType.POINTER_DOWN, false,
+                event -> events.add(event.type()));
+            router.press(root, PointerEventData.button(62, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(62, 30, 10));
+            router.release(root, PointerEventData.button(62, 30, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(62, 30, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(
+            UiEventType.POINTER_DOWN,
+            UiEventType.DRAG_END,
+            UiEventType.POINTER_DOWN,
+            UiEventType.DRAG_END
+        ), events);
+        root.close();
+    }
+
 }
