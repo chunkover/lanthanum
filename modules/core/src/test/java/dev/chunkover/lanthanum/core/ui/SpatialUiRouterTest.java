@@ -560,4 +560,68 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void unregisterAggregatesFailuresWithoutCancellingReentrantlyRoutedPointer() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode oldSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 3), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        SpatialNode nextSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 1), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(oldSurface).addChild(nextSurface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement nextRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement nextButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        nextRoot.addChild(nextButton);
+
+        SpatialUiRouter[] holder = new SpatialUiRouter[1];
+        int[] cancellationCount = {0};
+        int[] nextMoveCount = {0};
+        Ray3 ray = new Ray3(new Vec3(0, 0, 5), new Vec3(0, 0, -1));
+        nextButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> nextMoveCount[0]++);
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (cancellationCount[0] == 1) {
+                oldSurface.setVisible(false);
+                assertTrue(holder[0].move(scene, 63, ray).isPresent(),
+                    "the callback must route a new pointer to the next surface");
+            }
+            throw new IllegalStateException("intentional cancellation listener failure");
+        });
+
+        try (SpatialUiRouter router = new SpatialUiRouter()) {
+            holder[0] = router;
+            router.register(oldSurface, oldRoot, 100, 100);
+            router.register(nextSurface, nextRoot, 100, 100);
+            assertTrue(router.press(scene, 61, ray, PointerButton.PRIMARY).isPresent());
+            assertTrue(router.press(scene, 62, ray, PointerButton.PRIMARY).isPresent());
+
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, () -> router.unregister(oldSurface));
+            assertEquals(2, cancellationCount[0],
+                "both pointers from the original unregister snapshot must be cancelled");
+            assertEquals(1, failure.getSuppressed().length,
+                "the second pointer's cancellation failure must be retained");
+            assertTrue(router.move(scene, 63, ray).isPresent(),
+                "unregister must not cancel a pointer created by a cancellation callback");
+        }
+
+        assertTrue(nextMoveCount[0] > 0,
+            "the reentrant pointer must be delivered to the next surface root");
+        oldRoot.close();
+        nextRoot.close();
+        scene.close();
+    }
+
 }
