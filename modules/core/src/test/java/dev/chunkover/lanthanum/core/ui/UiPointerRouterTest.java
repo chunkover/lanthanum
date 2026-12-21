@@ -1202,4 +1202,103 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void throwingDragMoveListenerKeepsTheEstablishedDragLifecycleConsistent() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        boolean[] fail = {true};
+        for (UiEventType type : List.of(UiEventType.DRAG_START, UiEventType.DRAG_MOVE,
+            UiEventType.DRAG_END, UiEventType.POINTER_UP)) {
+            target.addEventListener(type, false, event -> {
+                events.add(event.type());
+                if (type == UiEventType.DRAG_MOVE && fail[0]) {
+                    fail[0] = false;
+                    throw new IllegalStateException("drag move failure");
+                }
+            });
+        }
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(601, 10, 10, PointerButton.PRIMARY));
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(601, 30, 10)));
+            assertEquals("drag move failure", failure.getMessage());
+            router.move(root, PointerEventData.position(601, 32, 10));
+            router.release(root, PointerEventData.button(601, 32, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(601, 32, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(UiEventType.DRAG_START, UiEventType.DRAG_MOVE,
+            UiEventType.DRAG_MOVE, UiEventType.POINTER_UP, UiEventType.DRAG_END), events);
+        root.close();
+    }
+
+    @Test
+    void throwingDragEndListenerDoesNotRepeatTerminalEvents() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.DRAG_START, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.DRAG_END, false, event -> {
+            events.add(event.type());
+            throw new IllegalStateException("drag end failure");
+        });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(602, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(602, 30, 10));
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.release(root, PointerEventData.button(602, 30, 10, PointerButton.PRIMARY)));
+            assertEquals("drag end failure", failure.getMessage());
+            router.release(root, PointerEventData.button(602, 30, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(UiEventType.DRAG_START, UiEventType.POINTER_UP, UiEventType.DRAG_END),
+            events);
+        root.close();
+    }
+
+    @Test
+    void throwingPressFocusHandlerRetiresOnlyTheOriginalPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80))
+            .setFocusable(true);
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add(event.type()));
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        boolean[] reentered = {false};
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (!reentered[0]) {
+                    reentered[0] = true;
+                    holder[0].press(root, PointerEventData.button(603, 10, 10, PointerButton.PRIMARY));
+                    throw new IllegalStateException("focus failure");
+                }
+            });
+        holder[0] = router;
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.press(root, PointerEventData.button(603, 10, 10, PointerButton.PRIMARY)));
+        assertEquals("focus failure", failure.getMessage());
+        assertEquals(List.of(UiEventType.POINTER_DOWN), events);
+        router.release(root, PointerEventData.button(603, 10, 10, PointerButton.PRIMARY));
+        assertEquals(List.of(UiEventType.POINTER_DOWN, UiEventType.POINTER_UP), events);
+        router.close();
+        root.close();
+    }
+
 }
