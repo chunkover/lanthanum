@@ -8,6 +8,8 @@ The core input abstraction is a pointer ray in world space plus `PointerSource` 
 
 For a flat panel, `FlatSurfaceGeometry` intersects local Z = 0. For a curved or custom panel, a mod supplies `SurfaceGeometry.intersect`, which returns the local hit point and normalized UV coordinates. `SpatialUiRouter` maps those UVs into logical UI coordinates; v=1 maps to the top (logical Y=0). Rendering and hit testing must share the same surface parameterization.
 
+ `SpatialUiRouter` takes ownership of the `UiPointerRouter` passed to its constructor and closes it when the spatial router closes. Once injected, pointer input, cancellation, and capture operations must go through `SpatialUiRouter`; directly mutating the lower-level router can desynchronize its pointer state from the spatial surface association. 
+
 Surface routing is reentrancy-safe: when a pointer changes surfaces, the previous surface association is detached before cancellation callbacks run. If a callback synchronously routes that pointer again, the nested transition supersedes the outer transition rather than being overwritten when the outer callback returns. Replacing a registered UI root follows a reentrancy guard: a nested registration or pointer route made during cancellation supersedes the pending outer replacement, preventing a newly established pointer sequence from being orphaned on the old root. For curved or custom surfaces, `SurfaceGeometry` supplies ray intersection and UV mapping. It may also expose `pointAt(u, v)` so a renderer can sample the parameterized surface when building its mesh.
 
 ## UI-tree hit testing (implemented core primitive)
