@@ -881,4 +881,54 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void nestedUnregisterCancellationFailurePropagatesWithoutPublishingReplacement() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, oldRoot, 100, 100);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        assertTrue(router.press(scene, 80, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 81, ray, PointerButton.PRIMARY).isPresent());
+
+        int[] cancellationCount = {0};
+        boolean[] unregisterAttempted = {false};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (!unregisterAttempted[0]) {
+                unregisterAttempted[0] = true;
+                assertTrue(router.unregister(surface),
+                    "the first callback must initiate nested unregister");
+            } else {
+                throw new IllegalStateException("nested pointer cancellation failure");
+            }
+        });
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.register(surface, replacementRoot, 100, 100));
+        assertEquals("nested pointer cancellation failure", failure.getMessage());
+        assertEquals(2, cancellationCount[0],
+            "nested unregister must notify the remaining pointer before propagating its failure");
+        assertTrue(router.press(scene, 80, ray, PointerButton.PRIMARY).isEmpty());
+        assertTrue(router.press(scene, 81, ray, PointerButton.PRIMARY).isEmpty(),
+            "the replacement must remain unpublished after nested cancellation fails");
+
+        router.close();
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
