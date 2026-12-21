@@ -931,4 +931,46 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void reentrantCloseDuringReplacementCancellationPreventsReplacementPublication() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, oldRoot, 100, 100);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        assertTrue(router.press(scene, 82, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 83, ray, PointerButton.PRIMARY).isPresent());
+
+        int[] cancellationCount = {0};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (cancellationCount[0] == 1) router.close();
+        });
+
+        assertDoesNotThrow(() -> router.register(surface, replacementRoot, 100, 100),
+            "the in-progress replacement must tolerate reentrant router close");
+        assertEquals(2, cancellationCount[0],
+            "close must cancel the remaining pointer while the first cancellation is dispatching");
+        assertThrows(IllegalStateException.class,
+            () -> router.press(scene, 82, ray, PointerButton.PRIMARY),
+            "the outer replacement must not reopen or republish state after close");
+        assertDoesNotThrow(router::close, "reentrant close remains idempotent");
+
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
