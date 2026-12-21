@@ -1122,15 +1122,21 @@ class UiPointerRouterTest {
         UiElement second = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
         root.addChild(first).addChild(second);
         List<String> events = new ArrayList<>();
+        boolean[] reentered = {false};
         UiPointerRouter router = new UiPointerRouter();
         first.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            events.add("first");
+            if (reentered[0]) {
+                events.add("first-retirement");
+                return;
+            }
+            events.add("first-invalidation");
+            reentered[0] = true;
             assertTrue(router.cancel(502));
             router.move(root, PointerEventData.position(502, 20, 10));
             throw new IllegalStateException("reentrant cancellation failure");
         });
         second.addEventListener(UiEventType.POINTER_CANCEL, false,
-            event -> events.add("second"));
+            event -> events.add("second-retirement"));
 
         router.press(root, PointerEventData.button(502, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(502, 60, 10, PointerButton.SECONDARY));
@@ -1140,8 +1146,8 @@ class UiPointerRouterTest {
         IllegalStateException failure = assertThrows(IllegalStateException.class,
             () -> router.move(root, PointerEventData.position(502, 20, 10)));
         assertEquals("reentrant cancellation failure", failure.getMessage());
-        assertEquals(List.of("first"), events,
-            "the superseded state must stop dispatching, while preserving its failure");
+        assertEquals(List.of("first-invalidation", "first-retirement", "second-retirement"), events,
+            "the replacement state must be cancelled once; the superseded loop must stop and preserve its failure");
         assertTrue(router.cancel(502),
             "the pointer state established reentrantly must remain registered");
 
