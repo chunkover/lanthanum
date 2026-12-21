@@ -973,4 +973,53 @@ class SpatialUiRouterTest {
         scene.close();
     }
 
+    @Test
+    void reentrantCloseFailureDuringReplacementStillLeavesRouterClosed() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        oldRoot.addChild(oldButton);
+        UiElement replacementRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, oldRoot, 100, 100);
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        assertTrue(router.press(scene, 84, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 85, ray, PointerButton.PRIMARY).isPresent());
+
+        int[] cancellationCount = {0};
+        boolean[] closeAttempted = {false};
+        oldButton.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancellationCount[0]++;
+            if (!closeAttempted[0]) {
+                closeAttempted[0] = true;
+                router.close();
+                throw new IllegalStateException("replacement cancellation failed after close");
+            }
+        });
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.register(surface, replacementRoot, 100, 100));
+        assertEquals("replacement cancellation failed after close", failure.getMessage());
+        assertEquals(2, cancellationCount[0],
+            "reentrant close must finish cancelling the remaining pointer despite the callback failure");
+        assertThrows(IllegalStateException.class,
+            () -> router.press(scene, 84, ray, PointerButton.PRIMARY));
+        assertThrows(IllegalStateException.class,
+            () -> router.press(scene, 85, ray, PointerButton.PRIMARY));
+        assertDoesNotThrow(router::close, "close must remain idempotent after a callback failure");
+
+        oldRoot.close();
+        replacementRoot.close();
+        scene.close();
+    }
+
 }
