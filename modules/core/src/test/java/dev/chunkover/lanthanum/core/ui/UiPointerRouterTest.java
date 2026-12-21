@@ -1337,4 +1337,92 @@ class UiPointerRouterTest {
         root.close();
     }
 
+    @Test
+    void throwingPointerDownListenerRetiresOnlyTheOriginalPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            events.add(event.type());
+            throw new IllegalStateException("down failure");
+        });
+        target.addEventListener(UiEventType.POINTER_UP, false, event -> events.add(event.type()));
+        target.addEventListener(UiEventType.CLICK, false, event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.press(root, PointerEventData.button(701, 10, 10, PointerButton.PRIMARY)));
+            assertEquals("down failure", failure.getMessage());
+            router.release(root, PointerEventData.button(701, 10, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_DOWN), events);
+        root.close();
+    }
+
+    @Test
+    void throwingEnterAndExitListenersLeaveHoverTransitionsConsistent() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement second = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(first).addChild(second);
+        List<String> events = new ArrayList<>();
+        first.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+            events.add("first-enter");
+            throw new IllegalStateException("enter failure");
+        });
+        first.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("first-exit");
+            throw new IllegalArgumentException("exit failure");
+        });
+        second.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("second-enter"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            IllegalStateException enterFailure = assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(702, 10, 10)));
+            assertEquals("enter failure", enterFailure.getMessage());
+            assertDoesNotThrow(() -> router.move(root, PointerEventData.position(702, 20, 10)));
+            IllegalArgumentException exitFailure = assertThrows(IllegalArgumentException.class,
+                () -> router.move(root, PointerEventData.position(702, 60, 10)));
+            assertEquals("exit failure", exitFailure.getMessage());
+            assertDoesNotThrow(() -> router.move(root, PointerEventData.position(702, 60, 10)));
+        }
+
+        assertEquals(List.of("first-enter", "first-exit", "second-enter"), events);
+        root.close();
+    }
+
+    @Test
+    void rootSwitchReusesPointerStateCreatedReentrantlyDuringCancellation() {
+        UiElement firstRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement firstTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        firstRoot.addChild(firstTarget);
+        UiElement secondRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement secondTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        secondRoot.addChild(secondTarget);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        firstTarget.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("first-exit");
+            router.move(secondRoot, PointerEventData.position(703, 10, 10));
+        });
+        secondTarget.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("second-enter"));
+
+        router.move(firstRoot, PointerEventData.position(703, 10, 10));
+        router.move(secondRoot, PointerEventData.position(703, 10, 10));
+
+        assertEquals(List.of("first-exit", "second-enter"), events,
+            "the outer root switch must reuse the state established by its cancellation callback");
+        router.close();
+        firstRoot.close();
+        secondRoot.close();
+    }
+
 }
