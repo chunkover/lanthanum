@@ -116,8 +116,19 @@ class SpatialUiRouterLifecycleTest {
             "the next sample must retire the disposed root's complete pointer state");
         assertTrue(eventsAfterDisposal.isEmpty(),
             "disposed elements must not receive terminal or subsequent pointer events");
+        assertFalse(router.unregister(surface),
+            "observing disposal must retire the stale surface registration");
+
+        UiElement replacementRoot = new UiElement()
+            .setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        replacementRoot.addChild(new UiElement().setBounds(new Bounds2(0, 0, 100, 100)));
+        router.register(surface, replacementRoot, 100, 100);
+        assertTrue(router.move(scene, 93, ray).isPresent(),
+            "a disposed root's surface must be reusable with a new live root");
 
         router.close();
+        replacementRoot.close();
         scene.close();
     }
 
