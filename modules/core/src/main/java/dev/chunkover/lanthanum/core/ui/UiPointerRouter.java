@@ -358,7 +358,10 @@ public final class UiPointerRouter implements AutoCloseable {
                 }
                 // A listener may synchronously cancel or replace this pointer.
                 // Do not continue mutating a state that no longer belongs here.
-                if (pointers.get(data.pointerId()) != state) return;
+                if (pointers.get(data.pointerId()) != state) {
+                    rethrowFailure(failure);
+                    return;
+                }
             }
         }
 
@@ -370,7 +373,10 @@ public final class UiPointerRouter implements AutoCloseable {
                 } catch (RuntimeException | Error exception) {
                     failure = appendFailure(failure, exception);
                 }
-                if (pointers.get(data.pointerId()) != state) return;
+                if (pointers.get(data.pointerId()) != state) {
+                    rethrowFailure(failure);
+                    return;
+                }
             }
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
