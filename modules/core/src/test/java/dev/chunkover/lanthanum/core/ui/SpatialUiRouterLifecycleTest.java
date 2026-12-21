@@ -353,3 +353,4 @@ class SpatialUiRouterLifecycleTest {
         secondRoot.close();
         scene.close();
     }
+}
