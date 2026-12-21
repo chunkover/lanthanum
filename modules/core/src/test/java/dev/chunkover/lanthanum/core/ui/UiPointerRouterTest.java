@@ -1072,4 +1072,45 @@ class UiPointerRouterTest {
 
         root.close();
     }
+
+    @Test
+    void invalidationFinishesEveryButtonCancellationWhenListenersThrow() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(primary).addChild(secondary);
+        List<PointerButton> cancelled = new ArrayList<>();
+        primary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancelled.add(((PointerEventData) event.payload()).button());
+            throw new IllegalStateException("primary cancellation failure");
+        });
+        secondary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancelled.add(((PointerEventData) event.payload()).button());
+            throw new IllegalArgumentException("secondary cancellation failure");
+        });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(501, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(501, 60, 10, PointerButton.SECONDARY));
+            primary.setEnabled(false);
+            secondary.setEnabled(false);
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(501, 20, 10)));
+            assertEquals("primary cancellation failure", failure.getMessage());
+            assertEquals(1, failure.getSuppressed().length);
+            assertEquals("secondary cancellation failure",
+                failure.getSuppressed()[0].getMessage());
+            assertEquals(2, cancelled.size(),
+                "one throwing cancellation listener must not prevent other held buttons from retiring");
+            assertTrue(cancelled.contains(PointerButton.PRIMARY));
+            assertTrue(cancelled.contains(PointerButton.SECONDARY));
+
+            assertTrue(router.move(root, PointerEventData.position(501, 20, 10)).isEmpty(),
+                "the pointer must remain usable after all invalid presses have been retired");
+        }
+
+        root.close();
+    }
 }
