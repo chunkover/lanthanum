@@ -268,4 +268,88 @@ class SpatialUiRouterLifecycleTest {
         scene.close();
     }
 
-}
+
+    @Test
+    void changingSurfaceFinishesAllCancellationCallbacksWhenOneThrows() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode firstSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 4), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        SpatialNode secondSurface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(firstSurface).addChild(secondSurface);
+
+        UiElement firstRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement firstPressed = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement firstCapture = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        firstRoot.addChild(firstPressed).addChild(firstCapture);
+        UiElement secondRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement secondButton = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        secondRoot.addChild(secondButton);
+
+        List<PointerButton> cancelledButtons = new ArrayList<>();
+        List<UiEventType> captureEvents = new ArrayList<>();
+        List<UiEventType> firstTerminalEvents = new ArrayList<>();
+        List<UiEventType> secondEvents = new ArrayList<>();
+        firstPressed.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            cancelledButtons.add(((PointerEventData) event.payload()).button());
+            throw new IllegalStateException("intentional surface cancellation failure");
+        });
+        firstPressed.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> firstTerminalEvents.add(event.type()));
+        firstPressed.addEventListener(UiEventType.POINTER_UP, false,
+            event -> firstTerminalEvents.add(event.type()));
+        firstCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> captureEvents.add(event.type()));
+        firstCapture.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> captureEvents.add(event.type()));
+        secondButton.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> secondEvents.add(event.type()));
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 6), new Vec3(0, 0, -1));
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(firstSurface, firstRoot, 100, 100);
+        router.register(secondSurface, secondRoot, 100, 100);
+
+        assertTrue(router.press(scene, 96, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 96, ray, PointerButton.SECONDARY).isPresent());
+        assertTrue(router.capturePointer(96, firstCapture));
+
+        firstSurface.setVisible(false);
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(scene, 96, ray));
+        assertEquals("intentional surface cancellation failure", failure.getMessage());
+        assertEquals(1, failure.getSuppressed().length,
+            "the second button's cancellation failure must be retained");
+
+        assertEquals(2, cancelledButtons.size(),
+            "a throwing listener must not prevent cancellation of another held button");
+        assertTrue(cancelledButtons.contains(PointerButton.PRIMARY));
+        assertTrue(cancelledButtons.contains(PointerButton.SECONDARY));
+        assertEquals(List.of(UiEventType.POINTER_CANCEL), captureEvents,
+            "the distinct capture target must still be cancelled exactly once");
+        assertEquals(List.of(UiEventType.POINTER_EXIT), firstTerminalEvents,
+            "hover cleanup must still run after press and capture cancellation");
+        assertFalse(router.releasePointerCapture(96),
+            "the failed transition must still retire the old capture");
+
+        assertTrue(router.move(scene, 96, ray).isPresent(),
+            "the next route must use the newly exposed surface");
+        assertEquals(List.of(UiEventType.POINTER_MOVE), secondEvents);
+        assertTrue(router.release(scene, 96, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.release(scene, 96, ray, PointerButton.SECONDARY).isPresent());
+        assertEquals(List.of(UiEventType.POINTER_EXIT), firstTerminalEvents,
+            "later releases must not reach the old root");
+
+        router.close();
+        firstRoot.close();
+        secondRoot.close();
+        scene.close();
+    }
