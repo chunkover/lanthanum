@@ -1113,4 +1113,39 @@ class UiPointerRouterTest {
 
         root.close();
     }
+
+    @Test
+    void invalidationRethrowsFailureAfterListenerReplacesPointerState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement second = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(first).addChild(second);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        first.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("first");
+            assertTrue(router.cancel(502));
+            router.move(root, PointerEventData.position(502, 20, 10));
+            throw new IllegalStateException("reentrant cancellation failure");
+        });
+        second.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("second"));
+
+        router.press(root, PointerEventData.button(502, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(502, 60, 10, PointerButton.SECONDARY));
+        first.setEnabled(false);
+        second.setEnabled(false);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(502, 20, 10)));
+        assertEquals("reentrant cancellation failure", failure.getMessage());
+        assertEquals(List.of("first"), events,
+            "the superseded state must stop dispatching, while preserving its failure");
+        assertTrue(router.cancel(502),
+            "the pointer state established reentrantly must remain registered");
+
+        router.close();
+        root.close();
+    }
 }
