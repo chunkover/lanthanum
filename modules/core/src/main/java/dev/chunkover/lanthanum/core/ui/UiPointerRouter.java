@@ -104,8 +104,19 @@ public final class UiPointerRouter implements AutoCloseable {
         UiElement pressedTarget = current.target;
         if (pressedTarget != null && pressedTarget.isFocusable()) {
             // Focus is established before POINTER_DOWN so the element's event
-            // handlers may deliberately transfer focus afterward.
-            pressFocusHandler.accept(pressedTarget);
+            // handlers may deliberately transfer focus afterward. If the
+            // handler fails, retire only this press and preserve any
+            // reentrant replacement created by the handler.
+            try {
+                pressFocusHandler.accept(pressedTarget);
+            } catch (RuntimeException | Error exception) {
+                if (pointers.get(data.pointerId()) == state
+                    && state.presses.get(data.button()) == current) {
+                    state.presses.remove(data.button());
+                    if (state.presses.isEmpty()) state.capturedTarget = null;
+                }
+                throw exception;
+            }
         }
         // Focus callbacks are user code: they may synchronously mutate the UI
         // tree or reenter pointer routing. Do not dispatch down to a stale press.
@@ -378,7 +389,11 @@ public final class UiPointerRouter implements AutoCloseable {
             }
         }
 
-        if (capture != null && !isValidTarget(state.root, capture)) {
+        if (capture != null && state.capturedTarget == capture
+            && !isValidTarget(state.root, capture)) {
+            // A cancellation callback may have installed a different capture
+            // while this method was re-entered. Never clear that replacement
+            // based on the stale snapshot taken at method entry.
             state.capturedTarget = null;
             if (!captureCancelledByPress && !capture.isDisposed()) {
                 try {
