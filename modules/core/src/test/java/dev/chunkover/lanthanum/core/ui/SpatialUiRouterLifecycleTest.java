@@ -31,7 +31,7 @@ class SpatialUiRouterLifecycleTest {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
         UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
-        UiElement capture = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement capture = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
         root.addChild(pressed).addChild(capture);
 
         List<PointerButton> cancelledButtons = new ArrayList<>();
