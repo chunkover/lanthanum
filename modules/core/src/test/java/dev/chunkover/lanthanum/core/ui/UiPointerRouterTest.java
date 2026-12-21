@@ -553,6 +553,33 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void throwingDragStartListenerRetiresPressWithoutRepeatingDragEvents() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.DRAG_START, false, event -> {
+                events.add(event.type());
+                throw new IllegalStateException("drag start failure");
+            });
+            target.addEventListener(UiEventType.DRAG_MOVE, false, event -> events.add(event.type()));
+            target.addEventListener(UiEventType.DRAG_END, false, event -> events.add(event.type()));
+            target.addEventListener(UiEventType.POINTER_UP, false, event -> events.add(event.type()));
+            router.press(root, PointerEventData.button(20, 10, 10, PointerButton.PRIMARY));
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(20, 20, 10)));
+            assertEquals("drag start failure", failure.getMessage());
+            router.move(root, PointerEventData.position(20, 30, 10));
+            router.release(root, PointerEventData.button(20, 30, 10, PointerButton.PRIMARY));
+        }
+        assertEquals(List.of(UiEventType.DRAG_START), events,
+            "a failed DRAG_START must retire its press instead of leaving a partial drag lifecycle");
+        root.close();
+    }
+
+    @Test
     void throwingPointerUpListenerRetiresPressWithoutRepeatingTerminalEvents() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
