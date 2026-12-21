@@ -553,6 +553,29 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void throwingPointerUpListenerRetiresPressWithoutRepeatingTerminalEvents() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add(event.type());
+                throw new IllegalStateException("pointer up failure");
+            });
+            target.addEventListener(UiEventType.CLICK, false, event -> events.add(event.type()));
+            router.press(root, PointerEventData.button(19, 10, 10, PointerButton.PRIMARY));
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.release(root, PointerEventData.button(19, 10, 10, PointerButton.PRIMARY)));
+            assertEquals("pointer up failure", failure.getMessage());
+            router.release(root, PointerEventData.button(19, 10, 10, PointerButton.PRIMARY));
+        }
+        assertEquals(List.of(UiEventType.POINTER_UP), events,
+            "a throwing POINTER_UP listener must not leave a press that emits duplicate terminal events");
+        root.close();
+    }
+    @Test
     void cancellingPointerFromPointerUpDoesNotEmitClickAfterCancellation() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
