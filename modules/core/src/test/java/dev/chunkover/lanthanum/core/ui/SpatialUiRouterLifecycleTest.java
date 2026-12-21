@@ -73,4 +73,52 @@ class SpatialUiRouterLifecycleTest {
         root.close();
         scene.close();
     }
+
+    @Test
+    void disposedUiRootIsRetiredOnNextSpatialSample() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement capture = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        root.addChild(pressed).addChild(capture);
+
+        List<UiEventType> eventsAfterDisposal = new ArrayList<>();
+        for (UiEventType type : List.of(
+            UiEventType.POINTER_CANCEL, UiEventType.POINTER_EXIT,
+            UiEventType.POINTER_MOVE, UiEventType.DRAG_END, UiEventType.CLICK
+        )) {
+            pressed.addEventListener(type, false, event -> eventsAfterDisposal.add(event.type()));
+            capture.addEventListener(type, false, event -> eventsAfterDisposal.add(event.type()));
+        }
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, root, 100, 100);
+        assertTrue(router.press(scene, 92, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.capturePointer(92, capture));
+
+        root.close();
+        assertTrue(root.isDisposed());
+
+        assertTrue(router.move(scene, 92, ray).isEmpty(),
+            "a disposed root must no longer receive spatial pointer samples");
+        assertFalse(router.releasePointerCapture(92),
+            "the next sample must retire capture state for the disposed root");
+        assertFalse(router.cancel(92),
+            "the next sample must retire the disposed root's complete pointer state");
+        assertTrue(eventsAfterDisposal.isEmpty(),
+            "disposed elements must not receive terminal or subsequent pointer events");
+
+        router.close();
+        scene.close();
+    }
+
 }
