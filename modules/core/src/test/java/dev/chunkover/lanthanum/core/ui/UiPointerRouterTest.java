@@ -1137,8 +1137,10 @@ class UiPointerRouterTest {
             router.move(root, PointerEventData.position(502, 20, 10));
             throw new IllegalStateException("reentrant cancellation failure");
         });
-        second.addEventListener(UiEventType.POINTER_CANCEL, false,
-            event -> events.add("second-retirement"));
+        second.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("second-retirement");
+            throw new IllegalStateException("reentrant cancellation failure");
+        });
 
         router.press(root, PointerEventData.button(502, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(502, 60, 10, PointerButton.SECONDARY));
