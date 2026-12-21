@@ -22,6 +22,11 @@ import java.util.function.Consumer;
  * The nearest spatial surface occludes surfaces behind it, whether or not the
  * nearer surface has a UI registration. Surface local +Y maps to logical UI
  * top (Y=0); local -Y maps to logical UI bottom.
+ *
+ * <p>This router owns its {@link UiPointerRouter}, including when one is
+ * supplied through the constructor. Pointer state must be manipulated through
+ * this router so spatial-surface ownership and logical pointer state stay in
+ * sync; closing this router also closes the supplied pointer router.</p>
  */
 public final class SpatialUiRouter implements AutoCloseable {
     private final Map<SpatialNode, Surface> surfaces = new HashMap<>();
@@ -42,6 +47,13 @@ public final class SpatialUiRouter implements AutoCloseable {
         ));
     }
 
+    /**
+     * Creates a spatial router that takes ownership of the supplied pointer
+     * router. Callers must route and cancel pointers through this instance
+     * rather than manipulating the supplied router directly.
+     *
+     * @param pointerRouter pointer router whose lifecycle is owned by this instance
+     */
     public SpatialUiRouter(UiPointerRouter pointerRouter) {
         this.pointerRouter = Objects.requireNonNull(pointerRouter, "pointerRouter");
     }
