@@ -1131,7 +1131,9 @@ class UiPointerRouterTest {
             }
             events.add("first-invalidation");
             reentered[0] = true;
-            assertTrue(router.cancel(502));
+            IllegalStateException retirementFailure = assertThrows(
+                IllegalStateException.class, () -> router.cancel(502));
+            assertEquals("reentrant cancellation failure", retirementFailure.getMessage());
             router.move(root, PointerEventData.position(502, 20, 10));
             throw new IllegalStateException("reentrant cancellation failure");
         });
