@@ -132,4 +132,56 @@ class SpatialUiRouterLifecycleTest {
         scene.close();
     }
 
+
+    @Test
+    void disposedChildRetiresItsPressAndCaptureWithoutRetiringSurface() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement original = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(original);
+
+        List<UiEventType> originalEvents = new ArrayList<>();
+        for (UiEventType type : List.of(
+            UiEventType.POINTER_UP, UiEventType.CLICK, UiEventType.DRAG_END
+        )) {
+            original.addEventListener(type, false, event -> originalEvents.add(event.type()));
+        }
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, root, 100, 100);
+        assertTrue(router.press(scene, 94, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.capturePointer(94, original));
+
+        original.close();
+        assertTrue(original.isDisposed());
+
+        assertTrue(router.move(scene, 94, ray).isPresent(),
+            "disposing a child must not retire its still-live spatial surface");
+        assertFalse(router.releasePointerCapture(94),
+            "the next sample must discard capture to the disposed child");
+        assertTrue(router.release(scene, 94, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(originalEvents.isEmpty(),
+            "a disposed press target must not receive up, click, or drag terminal events");
+
+        UiElement replacement = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(replacement);
+        assertTrue(router.press(scene, 94, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.release(scene, 94, ray, PointerButton.PRIMARY).isPresent(),
+            "the same surface must accept a fresh pointer sequence after child disposal");
+
+        router.close();
+        root.close();
+        scene.close();
+    }
+
+
 }
