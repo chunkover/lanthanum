@@ -137,7 +137,20 @@ public final class UiPointerRouter implements AutoCloseable {
         boolean hasCapture = validCapture(state);
         UiElement deliveryTarget = hasCapture ? state.capturedTarget : target.orElse(null);
         if ((hasActivePress || hasCapture) && deliveryTarget != null) {
-            dispatch(deliveryTarget, UiEventType.POINTER_UP, data);
+            try {
+                dispatch(deliveryTarget, UiEventType.POINTER_UP, data);
+            } catch (RuntimeException | Error exception) {
+                // A failed UP callback aborts the release lifecycle, but it
+                // must not leave the old press registered for a duplicate UP.
+                // Preserve any replacement press or pointer state created by
+                // the callback before it failed.
+                if (press != null && pointers.get(data.pointerId()) == state
+                    && state.presses.get(data.button()) == press) {
+                    state.presses.remove(data.button());
+                    if (state.presses.isEmpty()) state.capturedTarget = null;
+                }
+                throw exception;
+            }
         }
 
         if (press != null) {
