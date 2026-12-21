@@ -1425,4 +1425,69 @@ class UiPointerRouterTest {
         secondRoot.close();
     }
 
+    @Test
+    void throwingPointerDownForOneButtonPreservesOtherButtonPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(primary).addChild(secondary);
+        List<String> events = new ArrayList<>();
+        primary.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+            events.add("primary-down");
+            throw new IllegalStateException("primary down failure");
+        });
+        secondary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("secondary-down"));
+        secondary.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("secondary-up"));
+        secondary.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("secondary-click"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(704, 60, 10, PointerButton.SECONDARY));
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.press(root, PointerEventData.button(704, 10, 10, PointerButton.PRIMARY)));
+            assertEquals("primary down failure", failure.getMessage());
+
+            router.release(root, PointerEventData.button(704, 60, 10, PointerButton.SECONDARY));
+            router.release(root, PointerEventData.button(704, 10, 10, PointerButton.PRIMARY));
+        }
+
+        assertEquals(List.of("secondary-down", "primary-down",
+            "secondary-up", "secondary-click"), events);
+        root.close();
+    }
+
+    @Test
+    void throwingPointerUpForOneButtonPreservesOtherButtonPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(primary).addChild(secondary);
+        List<String> events = new ArrayList<>();
+        primary.addEventListener(UiEventType.POINTER_UP, false, event -> {
+            events.add("primary-up");
+            throw new IllegalStateException("primary up failure");
+        });
+        secondary.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("secondary-up"));
+        secondary.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("secondary-click"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(705, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(705, 60, 10, PointerButton.SECONDARY));
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.release(root, PointerEventData.button(705, 10, 10, PointerButton.PRIMARY)));
+            assertEquals("primary up failure", failure.getMessage());
+
+            router.release(root, PointerEventData.button(705, 60, 10, PointerButton.SECONDARY));
+        }
+
+        assertEquals(List.of("primary-up", "secondary-up", "secondary-click"), events);
+        root.close();
+    }
+
 }
