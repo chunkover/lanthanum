@@ -1,0 +1,76 @@
+package dev.chunkover.lanthanum.core.ui;
+
+import dev.chunkover.lanthanum.core.geometry.Bounds2;
+import dev.chunkover.lanthanum.core.math.Quaternion;
+import dev.chunkover.lanthanum.core.math.Ray3;
+import dev.chunkover.lanthanum.core.math.Transform3;
+import dev.chunkover.lanthanum.core.math.Vec3;
+import dev.chunkover.lanthanum.core.scene.SpatialNode;
+import dev.chunkover.lanthanum.core.scene.SpatialScene;
+import dev.chunkover.lanthanum.core.ui.event.PointerButton;
+import dev.chunkover.lanthanum.core.ui.event.PointerEventData;
+import dev.chunkover.lanthanum.core.ui.event.UiEventType;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class SpatialUiRouterLifecycleTest {
+    @Test
+    void unregisterCancelsEveryButtonAndDistinctCaptureBeforeExitingHover() {
+        SpatialScene scene = new SpatialScene();
+        SpatialNode surface = new SpatialNode()
+            .setSurfaceBounds(new Bounds2(-1, -1, 1, 1))
+            .setLocalTransform(new Transform3(
+                new Vec3(0, 0, 2), Quaternion.IDENTITY, Vec3.ONE
+            ));
+        scene.root().addChild(surface);
+
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        UiElement capture = new UiElement().setBounds(new Bounds2(0, 0, 100, 100));
+        root.addChild(pressed).addChild(capture);
+
+        List<PointerButton> cancelledButtons = new ArrayList<>();
+        List<UiEventType> captureEvents = new ArrayList<>();
+        List<UiEventType> pressedTerminalEvents = new ArrayList<>();
+        pressed.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
+            cancelledButtons.add(((PointerEventData) event.payload()).button()));
+        pressed.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> pressedTerminalEvents.add(event.type()));
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> captureEvents.add(event.type()));
+        capture.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> captureEvents.add(event.type()));
+
+        Ray3 ray = new Ray3(new Vec3(0, 0, 4), new Vec3(0, 0, -1));
+        SpatialUiRouter router = new SpatialUiRouter();
+        router.register(surface, root, 100, 100);
+        assertTrue(router.press(scene, 91, ray, PointerButton.PRIMARY).isPresent());
+        assertTrue(router.press(scene, 91, ray, PointerButton.SECONDARY).isPresent());
+        assertTrue(router.capturePointer(91, capture));
+
+        assertTrue(router.unregister(surface));
+
+        assertEquals(2, cancelledButtons.size(),
+            "unregister must cancel each held button independently");
+        assertTrue(cancelledButtons.contains(PointerButton.PRIMARY));
+        assertTrue(cancelledButtons.contains(PointerButton.SECONDARY));
+        assertEquals(List.of(UiEventType.POINTER_CANCEL), captureEvents,
+            "a distinct capture target must be cancelled exactly once and must not receive hover exit");
+        assertEquals(List.of(UiEventType.POINTER_EXIT), pressedTerminalEvents,
+            "the hovered press target must receive exit after its press cancellations");
+
+        assertFalse(router.releasePointerCapture(91),
+            "unregister must retire the pointer's capture state");
+        assertFalse(router.cancel(91),
+            "unregister must retire the complete pointer state");
+
+        router.close();
+        root.close();
+        scene.close();
+    }
+}
