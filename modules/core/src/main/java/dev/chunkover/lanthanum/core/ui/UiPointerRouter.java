@@ -341,6 +341,7 @@ public final class UiPointerRouter implements AutoCloseable {
     private void cancelInvalidState(PointerState state, PointerEventData data) {
         UiElement capture = state.capturedTarget;
         boolean captureCancelledByPress = false;
+        Throwable failure = null;
         for (Map.Entry<PointerButton, PressState> entry
             : java.util.List.copyOf(state.presses.entrySet())) {
             UiElement target = entry.getValue().target;
@@ -348,8 +349,15 @@ public final class UiPointerRouter implements AutoCloseable {
                 state.presses.remove(entry.getKey());
                 if (target == capture) captureCancelledByPress = true;
                 if (!target.isDisposed()) {
-                    dispatch(target, UiEventType.POINTER_CANCEL, withButton(data, entry.getKey()));
+                    try {
+                        dispatch(target, UiEventType.POINTER_CANCEL,
+                            withButton(data, entry.getKey()));
+                    } catch (RuntimeException | Error exception) {
+                        failure = appendFailure(failure, exception);
+                    }
                 }
+                // A listener may synchronously cancel or replace this pointer.
+                // Do not continue mutating a state that no longer belongs here.
                 if (pointers.get(data.pointerId()) != state) return;
             }
         }
@@ -357,11 +365,16 @@ public final class UiPointerRouter implements AutoCloseable {
         if (capture != null && !isValidTarget(state.root, capture)) {
             state.capturedTarget = null;
             if (!captureCancelledByPress && !capture.isDisposed()) {
-                dispatch(capture, UiEventType.POINTER_CANCEL, data);
+                try {
+                    dispatch(capture, UiEventType.POINTER_CANCEL, data);
+                } catch (RuntimeException | Error exception) {
+                    failure = appendFailure(failure, exception);
+                }
                 if (pointers.get(data.pointerId()) != state) return;
             }
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
+        rethrowFailure(failure);
     }
 
     private static boolean isValidTarget(UiElement root, UiElement target) {
