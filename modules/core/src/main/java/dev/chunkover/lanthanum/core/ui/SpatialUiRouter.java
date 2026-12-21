@@ -266,7 +266,17 @@ public final class SpatialUiRouter implements AutoCloseable {
 
         SpatialNode node = hit.get().node();
         Surface surface = surfaces.get(node);
-        if (surface == null || surface.root.isDisposed()) {
+        if (surface == null) {
+            cancel(pointerId);
+            return Optional.empty();
+        }
+        if (surface.root.isDisposed()) {
+            // UiElement currently has no disposal-listener contract, so retire
+            // the registration when the next spatial sample observes disposal.
+            // Remove conditionally: a reentrant registration may already have
+            // replaced this exact surface while hit testing was in progress.
+            surfaces.remove(node, surface);
+            registrationTransitions.remove(node);
             cancel(pointerId);
             return Optional.empty();
         }
