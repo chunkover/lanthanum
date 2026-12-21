@@ -124,7 +124,21 @@ public final class UiPointerRouter implements AutoCloseable {
         if (pointers.get(data.pointerId()) == state
             && state.presses.get(data.button()) == current
             && (pressedTarget == null || isValidTarget(root, pressedTarget))) {
-            if (pressedTarget != null) dispatch(pressedTarget, UiEventType.POINTER_DOWN, data);
+            if (pressedTarget != null) {
+                try {
+                    dispatch(pressedTarget, UiEventType.POINTER_DOWN, data);
+                } catch (RuntimeException | Error exception) {
+                    // A failed DOWN callback cannot leave a press that appears
+                    // fully established. Retire only this exact press; a
+                    // reentrant replacement for the same button remains live.
+                    if (pointers.get(data.pointerId()) == state
+                        && state.presses.get(data.button()) == current) {
+                        state.presses.remove(data.button());
+                        if (state.presses.isEmpty()) state.capturedTarget = null;
+                    }
+                    throw exception;
+                }
+            }
         }
         return target;
     }
@@ -347,7 +361,15 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = pointers.get(pointerId);
         if (state != null && state.root != root) {
             cancel(pointerId);
-            state = null;
+            // Cancellation listeners may synchronously establish a newer
+            // state for this pointer. Reuse it when it targets the requested
+            // root instead of overwriting it with a stale outer transition.
+            state = pointers.get(pointerId);
+            if (state != null && state.root != root) {
+                throw new IllegalStateException(
+                    "Pointer state was replaced for a different root during cancellation"
+                );
+            }
         }
         if (state == null) {
             state = new PointerState(root, pointerId);
