@@ -2302,4 +2302,40 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void invalidCaptureCallbackCannotReinstallAndRecancelTheSameTargetIndefinitely() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPress = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement heldPress = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement capture = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        root.addChild(invalidPress).addChild(heldPress).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+
+        invalidPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("invalid-press-cancel"));
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("capture-cancel");
+            capture.setEnabled(true);
+            assertTrue(router.capturePointer(609, capture));
+            capture.setEnabled(false);
+        });
+
+        router.press(root, PointerEventData.button(609, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(609, 30, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(609, capture));
+        invalidPress.setEnabled(false);
+        capture.setEnabled(false);
+
+        assertDoesNotThrow(() -> router.move(root, PointerEventData.position(609, 30, 10)),
+            "reinstalling the same invalid capture must not cause an unbounded cancellation loop");
+        assertEquals(List.of("invalid-press-cancel", "capture-cancel"), events);
+
+        router.release(root, PointerEventData.button(609, 30, 10, PointerButton.SECONDARY));
+        assertEquals(List.of("invalid-press-cancel", "capture-cancel"), events);
+        router.close();
+        root.close();
+    }
 }
