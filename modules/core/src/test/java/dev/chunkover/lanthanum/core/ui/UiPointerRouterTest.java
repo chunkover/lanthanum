@@ -2288,6 +2288,7 @@ class UiPointerRouterTest {
         router.press(root, PointerEventData.button(608, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(608, 30, 10, PointerButton.SECONDARY));
         assertTrue(router.capturePointer(608, invalidCapture));
+        invalidCapture.setEnabled(false);
         invalidPress.setEnabled(false);
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,
