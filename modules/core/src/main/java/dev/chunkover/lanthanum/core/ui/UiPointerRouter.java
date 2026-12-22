@@ -414,6 +414,7 @@ public final class UiPointerRouter implements AutoCloseable {
         UiElement capture = state.capturedTarget;
         boolean captureCancelledByPress = false;
         java.util.List<UiElement> cancelledPressTargets = new java.util.ArrayList<>();
+        java.util.List<UiElement> cancelledCaptureTargets = new java.util.ArrayList<>();
         Throwable failure = null;
         for (Map.Entry<PointerButton, PressState> entry
             : java.util.List.copyOf(state.presses.entrySet())) {
@@ -456,6 +457,16 @@ public final class UiPointerRouter implements AutoCloseable {
                     break;
                 }
             }
+            for (UiElement cancelledTarget : cancelledCaptureTargets) {
+                if (cancelledTarget == liveCapture) {
+                    alreadyCancelled = true;
+                    break;
+                }
+            }
+            // Mark before dispatch so a callback that reinstalls and
+            // immediately invalidates the same target cannot create an
+            // unbounded cancellation loop or duplicate POINTER_CANCEL.
+            cancelledCaptureTargets.add(liveCapture);
             if (!alreadyCancelled && !liveCapture.isDisposed()) {
                 try {
                     dispatch(liveCapture, UiEventType.POINTER_CANCEL, data);
