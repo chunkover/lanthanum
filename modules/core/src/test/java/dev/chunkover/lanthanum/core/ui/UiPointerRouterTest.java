@@ -1755,4 +1755,39 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void dragEndCallbackCanReplaceCaptureForAnotherHeldButton() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 25, 25));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(30, 0, 55, 25));
+        UiElement firstCapture = new UiElement().setBounds(new Bounds2(60, 0, 75, 25));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 99, 25));
+        root.addChild(primary).addChild(secondary).addChild(firstCapture).addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            firstCapture.addEventListener(UiEventType.DRAG_END, false, event -> {
+                events.add("first-drag-end");
+                assertTrue(router.releasePointerCapture(713));
+                assertTrue(router.capturePointer(713, replacementCapture));
+            });
+            replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("replacement-move"));
+
+            router.press(root, PointerEventData.button(713, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(713, 40, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(713, firstCapture));
+            router.move(root, PointerEventData.position(713, 30, 10));
+
+            router.release(root, PointerEventData.button(713, 30, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(713, 90, 90));
+            router.release(root, PointerEventData.button(713, 40, 10, PointerButton.SECONDARY));
+        }
+
+        assertEquals(List.of("first-drag-end", "replacement-move"), events);
+        root.close();
+    }
+
 }
