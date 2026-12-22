@@ -294,7 +294,16 @@ public final class UiPointerRouter implements AutoCloseable {
 
         boolean captureCancelledByPress = presses.stream()
             .anyMatch(entry -> entry.getValue().target == capture);
+        // Retire the old hover before cancellation callbacks can reenter
+        // routing and publish a new POINTER_ENTER for the same pointer.
         Throwable failure = null;
+        if (hovered != null && !hovered.isDisposed()) {
+            try {
+                dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
+            } catch (RuntimeException | Error exception) {
+                failure = appendFailure(failure, exception);
+            }
+        }
         for (Map.Entry<PointerButton, PressState> entry : presses) {
             UiElement target = entry.getValue().target;
             if (target == null || target.isDisposed()) continue;
@@ -308,13 +317,6 @@ public final class UiPointerRouter implements AutoCloseable {
         if (capture != null && !captureCancelledByPress && !capture.isDisposed()) {
             try {
                 dispatch(capture, UiEventType.POINTER_CANCEL, state.lastData);
-            } catch (RuntimeException | Error exception) {
-                failure = appendFailure(failure, exception);
-            }
-        }
-        if (hovered != null && !hovered.isDisposed()) {
-            try {
-                dispatch(hovered, UiEventType.POINTER_EXIT, state.lastData);
             } catch (RuntimeException | Error exception) {
                 failure = appendFailure(failure, exception);
             }
