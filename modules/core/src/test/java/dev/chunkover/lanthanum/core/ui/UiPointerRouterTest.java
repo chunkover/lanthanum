@@ -1572,4 +1572,36 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void pointerCaptureRemainsActiveUntilEveryButtonPressIsReleased() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 30, 30));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(35, 0, 65, 30));
+        UiElement captured = new UiElement().setBounds(new Bounds2(70, 0, 95, 30));
+        root.addChild(primary).addChild(secondary).addChild(captured);
+        List<UiEventType> events = new ArrayList<>();
+
+        captured.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add(event.type()));
+        captured.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(708, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(708, 45, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(708, captured));
+
+            router.release(root, PointerEventData.button(708, 90, 90, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(708, 90, 90));
+            router.release(root, PointerEventData.button(708, 90, 90, PointerButton.SECONDARY));
+            router.move(root, PointerEventData.position(708, 90, 90));
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_UP, UiEventType.POINTER_MOVE,
+            UiEventType.POINTER_UP), events);
+        root.close();
+    }
+
 }
