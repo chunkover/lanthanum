@@ -2436,4 +2436,93 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void pointerExitDuringCancelStateCanEstablishReplacementStateWithoutStaleCleanup() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
+            .setHitTestEnabled(false);
+        UiElement oldPress = new UiElement().setBounds(new Bounds2(0, 0, 25, 30));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(30, 0, 50, 30));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(60, 0, 85, 30));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(90, 0, 115, 30));
+        root.addChild(oldPress).addChild(oldCapture).addChild(replacementPress)
+            .addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+
+        oldPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-press-cancel"));
+        oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-capture-cancel"));
+        oldPress.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("old-press-exit");
+            router.press(root, PointerEventData.button(612, 70, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(612, replacementCapture));
+        });
+        replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-capture-move"));
+        replacementCapture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-capture-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+
+        router.press(root, PointerEventData.button(612, 10, 10, PointerButton.PRIMARY));
+        assertTrue(router.capturePointer(612, oldCapture));
+        router.move(root, PointerEventData.position(612, 10, 10));
+
+        assertTrue(router.cancel(612));
+        assertEquals(List.of("old-press-exit", "old-press-cancel", "old-capture-cancel"), events);
+
+        router.move(root, PointerEventData.position(612, 70, 10));
+        router.release(root, PointerEventData.button(612, 70, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("old-press-exit", "old-press-cancel", "old-capture-cancel",
+            "replacement-capture-move", "replacement-capture-up", "replacement-click"), events);
+        router.close();
+        root.close();
+    }
+
+    @Test
+    void firstPointerCancelDuringCancelStateCanReplaceStateBeforeRemainingNotifications() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
+            .setHitTestEnabled(false);
+        UiElement firstPress = new UiElement().setBounds(new Bounds2(0, 0, 25, 30));
+        UiElement secondPress = new UiElement().setBounds(new Bounds2(30, 0, 55, 30));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(60, 0, 80, 30));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(85, 0, 100, 30));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(100, 0, 120, 30));
+        root.addChild(firstPress).addChild(secondPress).addChild(oldCapture)
+            .addChild(replacementPress).addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+
+        firstPress.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("first-old-cancel");
+            router.press(root, PointerEventData.button(613, 90, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(613, replacementCapture));
+        });
+        secondPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("second-old-cancel"));
+        oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-capture-cancel"));
+        replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-move"));
+        replacementCapture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+
+        router.press(root, PointerEventData.button(613, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(613, 40, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(613, oldCapture));
+
+        assertTrue(router.cancel(613));
+        assertEquals(List.of("first-old-cancel", "second-old-cancel", "old-capture-cancel"), events);
+
+        router.move(root, PointerEventData.position(613, 90, 10));
+        router.release(root, PointerEventData.button(613, 90, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("first-old-cancel", "second-old-cancel", "old-capture-cancel",
+            "replacement-move", "replacement-up", "replacement-click"), events);
+        router.close();
+        root.close();
+    }
 }
