@@ -1521,12 +1521,12 @@ class UiPointerRouterTest {
             assertEquals("primary drag start failure", failure.getMessage());
 
             router.move(root, PointerEventData.position(706, 32, 10));
-            router.release(root, PointerEventData.button(706, 32, 10, PointerButton.SECONDARY));
+            router.release(root, PointerEventData.button(706, 60, 10, PointerButton.SECONDARY));
             router.release(root, PointerEventData.button(706, 32, 10, PointerButton.PRIMARY));
         }
 
         assertEquals(List.of("primary-drag-start", "secondary-drag-start",
-            "secondary-drag-move", "secondary-drag-end"), events);
+            "secondary-drag-move", "secondary-up", "secondary-drag-end"), events);
         root.close();
     }
 
@@ -1564,11 +1564,11 @@ class UiPointerRouterTest {
                     PointerEventData.button(707, 30, 10, PointerButton.PRIMARY)));
             assertEquals("primary drag end failure", failure.getMessage());
 
-            router.release(root, PointerEventData.button(707, 30, 10, PointerButton.SECONDARY));
+            router.release(root, PointerEventData.button(707, 60, 10, PointerButton.SECONDARY));
         }
 
         assertEquals(List.of("primary-drag-start", "secondary-drag-start",
-            "primary-up", "primary-drag-end", "secondary-drag-end"), events);
+            "primary-up", "primary-drag-end", "secondary-up", "secondary-drag-end"), events);
         root.close();
     }
 
