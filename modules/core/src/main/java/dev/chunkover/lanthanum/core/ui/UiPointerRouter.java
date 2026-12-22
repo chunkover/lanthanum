@@ -357,6 +357,9 @@ public final class UiPointerRouter implements AutoCloseable {
         // call close() again or inspect the router, but it must never observe
         // a half-closed pointer session.
         PointerState[] states = pointers.values().toArray(PointerState[]::new);
+        // Match cancelAll(): deterministic notification order is useful when
+        // close retires several independent pointer sessions.
+        java.util.Arrays.sort(states, java.util.Comparator.comparingInt(state -> state.pointerId));
         pointers.clear();
 
         Throwable failure = null;
