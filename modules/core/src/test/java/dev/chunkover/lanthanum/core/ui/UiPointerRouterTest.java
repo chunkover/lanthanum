@@ -2552,6 +2552,7 @@ class UiPointerRouterTest {
                         PointerButton.PRIMARY));
                     assertTrue(router.capturePointer(replacementId, replacementCapture));
                 }
+                throw new IllegalArgumentException("first snapshot cancellation failed");
             }
         });
         oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
@@ -2569,7 +2570,9 @@ class UiPointerRouterTest {
             router.move(root, PointerEventData.position(pointerId, 10, 10));
         }
 
-        router.cancelAll();
+        IllegalArgumentException failure = assertThrows(IllegalArgumentException.class,
+            router::cancelAll);
+        assertEquals("first snapshot cancellation failed", failure.getMessage());
         assertEquals(List.of("old-exit:614", "old-press-cancel:614",
             "old-capture-cancel:614", "old-exit:615", "old-press-cancel:615",
             "old-capture-cancel:615"), events,
