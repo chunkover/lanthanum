@@ -1604,4 +1604,37 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void pointerUpCallbackCanReplaceCaptureWhileAnotherButtonRemainsPressed() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 25, 25));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(30, 0, 55, 25));
+        UiElement firstCapture = new UiElement().setBounds(new Bounds2(60, 0, 75, 25));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 95, 25));
+        root.addChild(primary).addChild(secondary).addChild(firstCapture).addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            firstCapture.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add("first-up");
+                assertTrue(router.releasePointerCapture(709));
+                assertTrue(router.capturePointer(709, replacementCapture));
+            });
+            replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("replacement-move"));
+
+            router.press(root, PointerEventData.button(709, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(709, 40, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(709, firstCapture));
+
+            router.release(root, PointerEventData.button(709, 90, 90, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(709, 90, 90));
+        }
+
+        assertEquals(List.of("first-up", "replacement-move"), events);
+        root.close();
+    }
+
 }
