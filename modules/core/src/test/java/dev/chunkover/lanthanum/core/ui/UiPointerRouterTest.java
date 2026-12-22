@@ -2368,8 +2368,10 @@ class UiPointerRouterTest {
             event -> events.add("replacement-down"));
         replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
             event -> events.add("replacement-capture-move"));
-        replacementPress.addEventListener(UiEventType.POINTER_UP, false,
-            event -> events.add("replacement-up"));
+        replacementCapture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-capture-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
 
         router.press(root, PointerEventData.button(610, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(610, 30, 10, PointerButton.SECONDARY));
@@ -2381,7 +2383,7 @@ class UiPointerRouterTest {
 
         assertEquals(List.of("invalid-press-cancel", "old-held-press-cancel",
             "old-capture-cancel", "replacement-down", "replacement-capture-move",
-            "replacement-capture-move", "replacement-up"), events,
+            "replacement-capture-up", "replacement-click"), events,
             "the stale invalidation pass must not clear or cancel the replacement pointer state");
         router.close();
         root.close();
