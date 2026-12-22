@@ -416,6 +416,10 @@ public final class UiPointerRouter implements AutoCloseable {
         Throwable failure = null;
         for (Map.Entry<PointerButton, PressState> entry
             : java.util.List.copyOf(state.presses.entrySet())) {
+            // Earlier cancellation callbacks may have replaced a later
+            // button's press while retaining this PointerState. Only retire
+            // the exact press captured by the snapshot, never its replacement.
+            if (state.presses.get(entry.getKey()) != entry.getValue()) continue;
             UiElement target = entry.getValue().target;
             if (target != null && !isValidTarget(state.root, target)) {
                 state.presses.remove(entry.getKey());
