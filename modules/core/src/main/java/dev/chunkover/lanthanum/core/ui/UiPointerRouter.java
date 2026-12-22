@@ -85,10 +85,20 @@ public final class UiPointerRouter implements AutoCloseable {
 
         PressState previous = state.presses.remove(data.button());
         if (previous != null) {
-            cancelPress(previous, data);
+            try {
+                cancelPress(previous, data);
+            } catch (RuntimeException | Error exception) {
+                // A failed cancellation still retires the old press. Do not
+                // leave pointer-wide capture active when no button remains.
+                if (pointers.get(data.pointerId()) == state && state.presses.isEmpty()) {
+                    state.capturedTarget = null;
+                }
+                throw exception;
+            }
             // Cancellation listeners may cancel the pointer or replace its
             // state recursively. Do not continue the superseded outer press.
-            if (pointers.get(data.pointerId()) != state) return Optional.empty();
+            if (pointers.get(data.pointerId()) != state
+                || state.presses.containsKey(data.button())) return Optional.empty();
             if (state.presses.isEmpty() && state.capturedTarget != null) {
                 UiElement previousCapture = state.capturedTarget;
                 state.capturedTarget = null;
