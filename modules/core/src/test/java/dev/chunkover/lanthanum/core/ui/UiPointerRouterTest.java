@@ -1530,4 +1530,46 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void throwingDragEndForOneButtonPreservesOtherButtonLifecycle() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(primary).addChild(secondary);
+        List<String> events = new ArrayList<>();
+        primary.addEventListener(UiEventType.DRAG_START, false,
+            event -> events.add("primary-drag-start"));
+        primary.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("primary-up"));
+        primary.addEventListener(UiEventType.DRAG_END, false, event -> {
+            events.add("primary-drag-end");
+            throw new IllegalStateException("primary drag end failure");
+        });
+        secondary.addEventListener(UiEventType.DRAG_START, false,
+            event -> events.add("secondary-drag-start"));
+        secondary.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("secondary-up"));
+        secondary.addEventListener(UiEventType.DRAG_END, false,
+            event -> events.add("secondary-drag-end"));
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(707, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(707, 60, 10, PointerButton.SECONDARY));
+            router.move(root, PointerEventData.position(707, 30, 10));
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.release(root,
+                    PointerEventData.button(707, 30, 10, PointerButton.PRIMARY)));
+            assertEquals("primary drag end failure", failure.getMessage());
+
+            router.release(root, PointerEventData.button(707, 30, 10, PointerButton.SECONDARY));
+        }
+
+        assertEquals(List.of("primary-drag-start", "secondary-drag-start",
+            "primary-up", "primary-drag-end", "secondary-up", "secondary-drag-end"), events);
+        root.close();
+    }
+
 }
