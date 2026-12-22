@@ -1580,7 +1580,7 @@ class UiPointerRouterTest {
         assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel"), events,
             "the stale outer snapshot must neither retire the replacement Press nor cancel the old capture");
 
-        router.move(root, PointerEventData.position(605, 90, 90));
+        router.move(root, PointerEventData.position(605, 51, 10));
         router.release(root, PointerEventData.button(605, 50, 10, PointerButton.SECONDARY));
         router.release(root, PointerEventData.button(605, 10, 40, PointerButton.MIDDLE));
 
