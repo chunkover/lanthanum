@@ -1593,6 +1593,58 @@ class UiPointerRouterTest {
 
 
     @Test
+    void invalidationCallbackThatInvalidatesReplacementCaptureCancelsTheLiveCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPrimary = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement oldSecondary = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(60, 0, 80, 20));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 100, 20));
+        UiElement heldMiddle = new UiElement().setBounds(new Bounds2(0, 30, 20, 50));
+        root.addChild(invalidPrimary).addChild(oldSecondary).addChild(replacementPress)
+            .addChild(oldCapture).addChild(replacementCapture).addChild(heldMiddle);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+
+        invalidPrimary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("invalid-primary-cancel");
+            router.press(root, PointerEventData.button(606, 50, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(606, replacementCapture));
+            // The replacement is valid when installed, but becomes invalid
+            // before the outer invalidation pass resumes.
+            replacementCapture.setEnabled(false);
+        });
+        oldSecondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-secondary-cancel"));
+        oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-capture-cancel"));
+        replacementCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("replacement-capture-cancel"));
+        replacementPress.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+
+        router.press(root, PointerEventData.button(606, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(606, 30, 10, PointerButton.SECONDARY));
+        router.press(root, PointerEventData.button(606, 10, 40, PointerButton.MIDDLE));
+        assertTrue(router.capturePointer(606, oldCapture));
+        invalidPrimary.setEnabled(false);
+
+        router.move(root, PointerEventData.position(606, 50, 10));
+        router.move(root, PointerEventData.position(606, 50, 10));
+        router.release(root, PointerEventData.button(606, 50, 10, PointerButton.SECONDARY));
+        router.release(root, PointerEventData.button(606, 10, 40, PointerButton.MIDDLE));
+
+        assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel",
+            "replacement-capture-cancel", "replacement-up", "replacement-click"), events);
+        router.close();
+        root.close();
+    }
+
+
+    @Test
     void invalidationCallbackCanReplaceCaptureWithoutOuterPassClearingIt() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
