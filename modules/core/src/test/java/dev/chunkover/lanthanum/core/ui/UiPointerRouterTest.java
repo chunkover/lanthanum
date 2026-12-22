@@ -1675,4 +1675,82 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void releasingCaptureDuringPointerUpRoutesLaterMovesToHitTestedTarget() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 25, 25));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(30, 0, 55, 25));
+        UiElement captured = new UiElement().setBounds(new Bounds2(60, 0, 75, 25));
+        UiElement underPointer = new UiElement().setBounds(new Bounds2(80, 0, 99, 25));
+        root.addChild(primary).addChild(secondary).addChild(captured).addChild(underPointer);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            captured.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add("capture-up");
+                assertTrue(router.releasePointerCapture(711));
+            });
+            captured.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("capture-move"));
+            underPointer.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("under-pointer-move"));
+
+            router.press(root, PointerEventData.button(711, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(711, 40, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(711, captured));
+
+            router.release(root, PointerEventData.button(711, 90, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(711, 90, 10));
+            router.release(root, PointerEventData.button(711, 40, 10, PointerButton.SECONDARY));
+        }
+
+        assertEquals(List.of("capture-up", "under-pointer-move"), events);
+        root.close();
+    }
+
+    @Test
+    void throwingPointerUpAfterReplacingCapturePreservesReplacementAndOtherButton() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 25, 25));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(30, 0, 55, 25));
+        UiElement firstCapture = new UiElement().setBounds(new Bounds2(60, 0, 75, 25));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 99, 25));
+        root.addChild(primary).addChild(secondary).addChild(firstCapture).addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            firstCapture.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add("first-up");
+                assertTrue(router.releasePointerCapture(712));
+                assertTrue(router.capturePointer(712, replacementCapture));
+                throw new IllegalStateException("captured up failure");
+            });
+            replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("replacement-move"));
+            secondary.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("secondary-up"));
+            secondary.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("secondary-click"));
+
+            router.press(root, PointerEventData.button(712, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(712, 40, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(712, firstCapture));
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.release(root,
+                    PointerEventData.button(712, 90, 10, PointerButton.PRIMARY)));
+            assertEquals("captured up failure", failure.getMessage());
+
+            router.move(root, PointerEventData.position(712, 90, 10));
+            router.release(root, PointerEventData.button(712, 40, 10, PointerButton.SECONDARY));
+        }
+
+        assertEquals(List.of("first-up", "replacement-move", "secondary-up", "secondary-click"),
+            events);
+        root.close();
+    }
+
 }
