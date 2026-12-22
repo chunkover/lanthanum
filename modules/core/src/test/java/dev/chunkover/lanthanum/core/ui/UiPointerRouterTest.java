@@ -962,6 +962,38 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void throwingHoverExitDoesNotPreventPressCancellation() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add(event.type());
+            throw new IllegalStateException("exit failure");
+        });
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add(event.type());
+            throw new IllegalArgumentException("press cancel failure");
+        });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(74, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(74, 10, 10));
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.cancel(74));
+            assertEquals("exit failure", failure.getMessage());
+            assertEquals(1, failure.getSuppressed().length);
+            assertEquals("press cancel failure", failure.getSuppressed()[0].getMessage());
+            assertEquals(List.of(UiEventType.POINTER_EXIT, UiEventType.POINTER_CANCEL), events);
+            assertFalse(router.cancel(74));
+        }
+
+        root.close();
+    }
+
+    @Test
     void cancelContinuesAllNotificationsAfterListenerFailure() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
