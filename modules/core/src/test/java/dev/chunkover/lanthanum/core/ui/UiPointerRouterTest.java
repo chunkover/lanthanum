@@ -1345,6 +1345,36 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void pointerCancelCallbackCanReplaceSameButtonWithoutOuterPressOverwritingIt() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement second = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(first).addChild(second);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        boolean[] reentered = {false};
+        first.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("first-cancel");
+            if (!reentered[0]) {
+                reentered[0] = true;
+                router.press(root, PointerEventData.button(700, 10, 10, PointerButton.PRIMARY));
+            }
+        });
+        first.addEventListener(UiEventType.POINTER_DOWN, false, event -> events.add("first-down"));
+        first.addEventListener(UiEventType.CLICK, false, event -> events.add("first-click"));
+        second.addEventListener(UiEventType.POINTER_DOWN, false, event -> events.add("second-down"));
+
+        router.press(root, PointerEventData.button(700, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(700, 60, 10, PointerButton.PRIMARY));
+        router.release(root, PointerEventData.button(700, 10, 10, PointerButton.PRIMARY));
+
+        assertEquals(List.of("first-cancel", "first-down", "first-click"), events);
+        router.close();
+        root.close();
+    }
+
+    @Test
     void throwingPointerDownListenerRetiresOnlyTheOriginalPress() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
