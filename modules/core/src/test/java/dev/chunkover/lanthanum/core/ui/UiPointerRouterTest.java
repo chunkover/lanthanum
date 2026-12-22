@@ -1532,6 +1532,63 @@ class UiPointerRouterTest {
 
 
     @Test
+    void invalidationCallbackCanReplaceAnotherPressAndCaptureBeforeInvalidatingOldCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPress = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement oldSecondary = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(60, 0, 80, 20));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 100, 20));
+        root.addChild(invalidPress).addChild(oldSecondary).addChild(replacementPress)
+            .addChild(oldCapture).addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException callbackFailure =
+            new IllegalStateException("invalidation callback failure");
+
+        invalidPress.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("invalid-primary-cancel");
+            // Replace the other button's Press while retaining this pointer
+            // state. The old capture is still valid during the nested press.
+            router.press(root, PointerEventData.button(605, 50, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(605, replacementCapture));
+            oldCapture.setEnabled(false);
+            throw callbackFailure;
+        });
+        oldSecondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-secondary-cancel"));
+        oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-capture-cancel"));
+        replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-capture-move"));
+        replacementCapture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-capture-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+
+        router.press(root, PointerEventData.button(605, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(605, 30, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(605, oldCapture));
+        invalidPress.setEnabled(false);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(605, 90, 90)));
+        assertSame(callbackFailure, failure);
+        assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel"), events,
+            "the stale outer snapshot must neither retire the replacement Press nor cancel the old capture");
+
+        router.move(root, PointerEventData.position(605, 90, 90));
+        router.release(root, PointerEventData.button(605, 50, 10, PointerButton.SECONDARY));
+
+        assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel",
+            "replacement-capture-move", "replacement-capture-up", "replacement-click"), events);
+        router.close();
+        root.close();
+    }
+
+
+    @Test
     void invalidationCallbackCanReplaceCaptureWithoutOuterPassClearingIt() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
