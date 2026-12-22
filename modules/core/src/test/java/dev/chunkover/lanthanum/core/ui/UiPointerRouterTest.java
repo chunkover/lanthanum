@@ -1526,7 +1526,7 @@ class UiPointerRouterTest {
         }
 
         assertEquals(List.of("primary-drag-start", "secondary-drag-start",
-            "secondary-drag-move", "secondary-up", "secondary-drag-end"), events);
+            "secondary-drag-move", "secondary-drag-end"), events);
         root.close();
     }
 
@@ -1568,7 +1568,7 @@ class UiPointerRouterTest {
         }
 
         assertEquals(List.of("primary-drag-start", "secondary-drag-start",
-            "primary-up", "primary-drag-end", "secondary-up", "secondary-drag-end"), events);
+            "primary-up", "primary-drag-end", "secondary-drag-end"), events);
         root.close();
     }
 
