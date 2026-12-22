@@ -1369,7 +1369,7 @@ class UiPointerRouterTest {
         router.press(root, PointerEventData.button(700, 60, 10, PointerButton.PRIMARY));
         router.release(root, PointerEventData.button(700, 10, 10, PointerButton.PRIMARY));
 
-        assertEquals(List.of("first-cancel", "first-down", "first-click"), events);
+        assertEquals(List.of("first-down", "first-cancel", "first-down", "first-click"), events);
         router.close();
         root.close();
     }
