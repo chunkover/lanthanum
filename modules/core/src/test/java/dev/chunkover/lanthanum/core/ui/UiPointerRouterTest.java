@@ -2656,4 +2656,48 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void closeIsIdempotentDuringCallbacksAndRejectsReentrantInput() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 35, 30));
+        UiElement capture = new UiElement().setBounds(new Bounds2(50, 0, 85, 30));
+        root.addChild(pressed).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException callbackFailure = new IllegalStateException("close exit failed");
+
+        pressed.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("exit:" + pointerId);
+            if (pointerId == 618) {
+                router.close();
+                assertThrows(IllegalStateException.class,
+                    () -> router.move(root, PointerEventData.position(618, 10, 10)),
+                    "input must be rejected as soon as close begins");
+                throw callbackFailure;
+            }
+        });
+        pressed.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
+            events.add("press-cancel:" + ((PointerEventData) event.payload()).pointerId()));
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
+            events.add("capture-cancel:" + ((PointerEventData) event.payload()).pointerId()));
+
+        for (int pointerId : List.of(618, 619)) {
+            router.press(root, PointerEventData.button(pointerId, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(pointerId, capture));
+            router.move(root, PointerEventData.position(pointerId, 10, 10));
+        }
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class, router::close);
+        assertSame(callbackFailure, failure);
+        assertEquals(List.of("exit:618", "press-cancel:618", "capture-cancel:618",
+            "exit:619", "press-cancel:619", "capture-cancel:619"), events,
+            "close must finish the detached snapshot even when a callback fails");
+        assertFalse(router.cancel(618));
+        assertFalse(router.cancel(619));
+        assertDoesNotThrow(router::close, "a repeated close must be a no-op");
+        root.close();
+    }
 }
