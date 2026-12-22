@@ -2525,4 +2525,66 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void cancelAllKeepsReentrantReplacementsForEveryPointerInTheSnapshot() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 40))
+            .setHitTestEnabled(false);
+        UiElement oldPress = new UiElement().setBounds(new Bounds2(0, 0, 25, 30));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(30, 0, 50, 30));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(60, 0, 85, 30));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(100, 0, 130, 30));
+        root.addChild(oldPress).addChild(oldCapture).addChild(replacementPress)
+            .addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        boolean[] reentered = {false};
+
+        oldPress.addEventListener(UiEventType.POINTER_EXIT, false, event ->
+            events.add("old-exit:" + ((PointerEventData) event.payload()).pointerId()));
+        oldPress.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("old-press-cancel:" + pointerId);
+            if (pointerId == 614 && !reentered[0]) {
+                reentered[0] = true;
+                for (int replacementId : List.of(614, 615)) {
+                    router.press(root, PointerEventData.button(replacementId, 70, 10,
+                        PointerButton.PRIMARY));
+                    assertTrue(router.capturePointer(replacementId, replacementCapture));
+                }
+            }
+        });
+        oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false, event ->
+            events.add("old-capture-cancel:" + ((PointerEventData) event.payload()).pointerId()));
+        replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false, event ->
+            events.add("replacement-move:" + ((PointerEventData) event.payload()).pointerId()));
+        replacementCapture.addEventListener(UiEventType.POINTER_UP, false, event ->
+            events.add("replacement-up:" + ((PointerEventData) event.payload()).pointerId()));
+        replacementPress.addEventListener(UiEventType.CLICK, false, event ->
+            events.add("replacement-click:" + ((PointerEventData) event.payload()).pointerId()));
+
+        for (int pointerId : List.of(614, 615)) {
+            router.press(root, PointerEventData.button(pointerId, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(pointerId, oldCapture));
+            router.move(root, PointerEventData.position(pointerId, 10, 10));
+        }
+
+        router.cancelAll();
+        assertEquals(List.of("old-exit:614", "old-press-cancel:614",
+            "old-capture-cancel:614", "old-exit:615", "old-press-cancel:615",
+            "old-capture-cancel:615"), events,
+            "the original snapshot must finish without touching replacement states");
+
+        for (int pointerId : List.of(614, 615)) {
+            router.move(root, PointerEventData.position(pointerId, 70, 10));
+            router.release(root, PointerEventData.button(pointerId, 70, 10, PointerButton.PRIMARY));
+        }
+        assertEquals(List.of("old-exit:614", "old-press-cancel:614",
+            "old-capture-cancel:614", "old-exit:615", "old-press-cancel:615",
+            "old-capture-cancel:615", "replacement-move:614", "replacement-up:614",
+            "replacement-click:614", "replacement-move:615", "replacement-up:615",
+            "replacement-click:615"), events);
+        router.close();
+        root.close();
+    }
 }
