@@ -1204,6 +1204,56 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void invalidationCancelsDistinctInvalidCaptureAfterPressFailures() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 30, 30));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(30, 0, 60, 30));
+        UiElement capture = new UiElement().setBounds(new Bounds2(60, 0, 90, 30));
+        root.addChild(primary).addChild(secondary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        primary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("primary");
+            throw new IllegalStateException("primary press cancellation failure");
+        });
+        secondary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("secondary");
+            throw new IllegalArgumentException("secondary press cancellation failure");
+        });
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("capture");
+            throw new UnsupportedOperationException("capture cancellation failure");
+        });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(503, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(503, 40, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(503, capture));
+
+            primary.setEnabled(false);
+            secondary.setEnabled(false);
+            capture.setEnabled(false);
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(503, 100, 10)));
+            assertEquals("primary press cancellation failure", failure.getMessage());
+            assertEquals(2, failure.getSuppressed().length);
+            assertEquals("secondary press cancellation failure",
+                failure.getSuppressed()[0].getMessage());
+            assertEquals("capture cancellation failure",
+                failure.getSuppressed()[1].getMessage());
+            assertEquals(List.of("primary", "secondary", "capture"), events,
+                "an invalid distinct capture must still be cancelled after press listeners fail");
+
+            assertFalse(router.releasePointerCapture(503),
+                "the invalid capture must be retired even when its cancellation listener throws");
+            assertTrue(router.move(root, PointerEventData.position(503, 100, 10)).isEmpty());
+        }
+
+        root.close();
+    }
+
+    @Test
     void invalidationRethrowsFailureAfterListenerReplacesPointerState() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
