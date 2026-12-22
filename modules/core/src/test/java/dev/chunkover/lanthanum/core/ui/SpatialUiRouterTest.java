@@ -262,8 +262,8 @@ class SpatialUiRouterTest {
         }
 
         assertEquals(List.of(
-            UiEventType.POINTER_CANCEL,
-            UiEventType.POINTER_EXIT
+            UiEventType.POINTER_EXIT,
+            UiEventType.POINTER_CANCEL
         ), events);
         oldRoot.close();
         newRoot.close();
