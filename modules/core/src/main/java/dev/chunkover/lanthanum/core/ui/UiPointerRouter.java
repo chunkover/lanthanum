@@ -413,6 +413,7 @@ public final class UiPointerRouter implements AutoCloseable {
     private void cancelInvalidState(PointerState state, PointerEventData data) {
         UiElement capture = state.capturedTarget;
         boolean captureCancelledByPress = false;
+        java.util.List<UiElement> cancelledPressTargets = new java.util.ArrayList<>();
         Throwable failure = null;
         for (Map.Entry<PointerButton, PressState> entry
             : java.util.List.copyOf(state.presses.entrySet())) {
@@ -422,6 +423,7 @@ public final class UiPointerRouter implements AutoCloseable {
             if (state.presses.get(entry.getKey()) != entry.getValue()) continue;
             UiElement target = entry.getValue().target;
             if (target != null && !isValidTarget(state.root, target)) {
+                cancelledPressTargets.add(target);
                 state.presses.remove(entry.getKey());
                 if (target == capture) captureCancelledByPress = true;
                 if (!target.isDisposed()) {
@@ -441,15 +443,22 @@ public final class UiPointerRouter implements AutoCloseable {
             }
         }
 
-        if (capture != null && state.capturedTarget == capture
-            && !isValidTarget(state.root, capture)) {
-            // A cancellation callback may have installed a different capture
-            // while this method was re-entered. Never clear that replacement
-            // based on the stale snapshot taken at method entry.
+        // Validate the live capture, not only the snapshot from method entry.
+        // Press cancellation callbacks may replace that capture and invalidate
+        // the replacement before returning to this outer pass.
+        UiElement liveCapture = state.capturedTarget;
+        while (liveCapture != null && !isValidTarget(state.root, liveCapture)) {
             state.capturedTarget = null;
-            if (!captureCancelledByPress && !capture.isDisposed()) {
+            boolean alreadyCancelled = liveCapture == capture && captureCancelledByPress;
+            for (UiElement cancelledTarget : cancelledPressTargets) {
+                if (cancelledTarget == liveCapture) {
+                    alreadyCancelled = true;
+                    break;
+                }
+            }
+            if (!alreadyCancelled && !liveCapture.isDisposed()) {
                 try {
-                    dispatch(capture, UiEventType.POINTER_CANCEL, data);
+                    dispatch(liveCapture, UiEventType.POINTER_CANCEL, data);
                 } catch (RuntimeException | Error exception) {
                     failure = appendFailure(failure, exception);
                 }
@@ -458,6 +467,7 @@ public final class UiPointerRouter implements AutoCloseable {
                     return;
                 }
             }
+            liveCapture = state.capturedTarget;
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
         rethrowFailure(failure);
