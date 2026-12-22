@@ -1293,15 +1293,18 @@ class UiPointerRouterTest {
     }
 
     @Test
-    void invalidPressCallbackCannotRetireAnotherButtonsReentrantReplacement() {
-        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
+    void invalidPressCallbackFailurePreservesAnotherButtonsReplacementAndCancelsCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 130, 40))
             .setHitTestEnabled(false);
         UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 30, 30));
         UiElement invalidSecondary = new UiElement().setBounds(new Bounds2(35, 0, 60, 30));
-        UiElement replacement = new UiElement().setBounds(new Bounds2(70, 0, 110, 30));
-        root.addChild(primary).addChild(invalidSecondary).addChild(replacement);
+        UiElement replacement = new UiElement().setBounds(new Bounds2(70, 0, 100, 30));
+        UiElement invalidCapture = new UiElement().setBounds(new Bounds2(105, 0, 125, 30));
+        root.addChild(primary).addChild(invalidSecondary).addChild(replacement).addChild(invalidCapture);
         List<String> events = new ArrayList<>();
         UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException callbackFailure =
+            new IllegalStateException("primary invalidation callback failure");
         primary.addEventListener(UiEventType.POINTER_DOWN, false,
             event -> events.add("primary-down"));
         primary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
@@ -1310,6 +1313,7 @@ class UiPointerRouterTest {
             assertTrue(router.press(root,
                 PointerEventData.button(506, 80, 10, PointerButton.SECONDARY)).isPresent(),
                 "the callback must replace the later button's invalidated press");
+            throw callbackFailure;
         });
         invalidSecondary.addEventListener(UiEventType.POINTER_DOWN, false,
             event -> events.add("secondary-down"));
@@ -1321,20 +1325,29 @@ class UiPointerRouterTest {
             event -> events.add("replacement-up"));
         replacement.addEventListener(UiEventType.CLICK, false,
             event -> events.add("replacement-click"));
+        invalidCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("capture-cancel"));
 
         router.press(root, PointerEventData.button(506, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(506, 45, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(506, invalidCapture));
         primary.setEnabled(false);
+        invalidCapture.setEnabled(false);
 
-        assertTrue(router.move(root, PointerEventData.position(506, 20, 10)).isEmpty());
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(506, 20, 10)));
+        assertSame(callbackFailure, failure,
+            "the original callback failure must propagate after remaining invalidation work");
         assertEquals(List.of("primary-down", "secondary-down", "primary-cancel",
-            "old-secondary-cancel", "replacement-down"), events);
+            "old-secondary-cancel", "replacement-down", "capture-cancel"), events);
+        assertFalse(router.releasePointerCapture(506),
+            "the distinct invalid capture must be retired despite the callback failure");
         assertTrue(router.release(root,
             PointerEventData.button(506, 80, 10, PointerButton.SECONDARY)).isPresent(),
             "the stale outer snapshot must preserve the replacement press");
         assertEquals(List.of("primary-down", "secondary-down", "primary-cancel",
-            "old-secondary-cancel", "replacement-down", "replacement-up", "replacement-click"),
-            events);
+            "old-secondary-cancel", "replacement-down", "capture-cancel",
+            "replacement-up", "replacement-click"), events);
 
         router.close();
         root.close();
