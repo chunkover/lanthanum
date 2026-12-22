@@ -1029,8 +1029,9 @@ class UiPointerRouterTest {
         assertEquals("first pointer failed", failure.getMessage());
         assertEquals(2, events.stream().filter(value -> value.startsWith("cancel:")).count());
         assertEquals(2, events.stream().filter(value -> value.startsWith("exit:")).count());
-        assertEquals(List.of("exit:80", "cancel:80", "enter:80", "exit:81", "cancel:81"),
-            events, "old hover must exit before reentrant routing enters the new pointer state");
+        assertEquals(List.of("enter:80", "enter:81", "exit:80", "cancel:80",
+            "enter:80", "exit:81", "cancel:81"), events,
+            "old hover must exit before reentrant routing enters the new pointer state");
         assertTrue(reentered[0]);
         assertTrue(router.cancel(80), "reentrant pointer state must survive the outer cancelAll");
         assertFalse(router.cancel(81));
