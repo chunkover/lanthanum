@@ -2338,4 +2338,52 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void invalidPressCallbackCanCancelOldStateAndEstablishNewStateWithCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPress = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement oldHeldPress = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(60, 0, 80, 20));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 100, 20));
+        root.addChild(invalidPress).addChild(oldHeldPress).addChild(oldCapture)
+            .addChild(replacementPress).addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+
+        invalidPress.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("invalid-press-cancel");
+            assertTrue(router.capturePointer(610, oldCapture));
+            assertTrue(router.cancel(610));
+            router.press(root, PointerEventData.button(610, 70, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(610, replacementCapture));
+        });
+        oldHeldPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-held-press-cancel"));
+        oldCapture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-capture-cancel"));
+        replacementPress.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("replacement-down"));
+        replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-capture-move"));
+        replacementPress.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-up"));
+
+        router.press(root, PointerEventData.button(610, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(610, 30, 10, PointerButton.SECONDARY));
+        invalidPress.setEnabled(false);
+
+        router.move(root, PointerEventData.position(610, 90, 10));
+        router.move(root, PointerEventData.position(610, 90, 10));
+        router.release(root, PointerEventData.button(610, 70, 10, PointerButton.PRIMARY));
+
+        assertEquals(List.of("invalid-press-cancel", "old-held-press-cancel",
+            "old-capture-cancel", "replacement-down", "replacement-capture-move",
+            "replacement-capture-move", "replacement-up"), events,
+            "the stale invalidation pass must not clear or cancel the replacement pointer state");
+        router.close();
+        root.close();
+    }
 }
