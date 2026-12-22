@@ -1029,6 +1029,7 @@ class UiPointerRouterTest {
         assertEquals("first pointer failed", failure.getMessage());
         assertEquals(2, events.stream().filter(value -> value.startsWith("cancel:")).count());
         assertEquals(2, events.stream().filter(value -> value.startsWith("exit:")).count());
+        System.err.println("cancelAll events: " + events);
         assertEquals(List.of("exit:80", "cancel:80", "enter:80", "exit:81", "cancel:81"),
             events, "old hover must exit before reentrant routing enters the new pointer state");
         assertTrue(reentered[0]);
@@ -1756,6 +1757,7 @@ class UiPointerRouterTest {
             router.release(root, PointerEventData.button(712, 40, 10, PointerButton.SECONDARY));
         }
 
+        System.err.println("capture replacement events: " + events);
         assertEquals(List.of("first-up", "replacement-move", "secondary-drag-start",
             "replacement-up", "replacement-drag-end"), events);
         root.close();
