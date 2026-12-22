@@ -1313,6 +1313,7 @@ class UiPointerRouterTest {
             assertTrue(router.press(root,
                 PointerEventData.button(506, 80, 10, PointerButton.SECONDARY)).isPresent(),
                 "the callback must replace the later button's invalidated press");
+            invalidCapture.setEnabled(false);
             throw callbackFailure;
         });
         invalidSecondary.addEventListener(UiEventType.POINTER_DOWN, false,
@@ -1332,7 +1333,6 @@ class UiPointerRouterTest {
         router.press(root, PointerEventData.button(506, 45, 10, PointerButton.SECONDARY));
         assertTrue(router.capturePointer(506, invalidCapture));
         primary.setEnabled(false);
-        invalidCapture.setEnabled(false);
 
         IllegalStateException failure = assertThrows(IllegalStateException.class,
             () -> router.move(root, PointerEventData.position(506, 20, 10)));
