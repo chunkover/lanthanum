@@ -2388,4 +2388,52 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void throwingInvalidPressCallbackPreservesReentrantReplacementState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPress = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement heldPress = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        UiElement replacementCapture = new UiElement().setBounds(new Bounds2(60, 0, 80, 20));
+        root.addChild(invalidPress).addChild(heldPress).addChild(replacementPress)
+            .addChild(replacementCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException callbackFailure =
+            new IllegalStateException("invalid press callback failed after replacement");
+
+        invalidPress.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("invalid-press-cancel");
+            assertTrue(router.cancel(611));
+            router.press(root, PointerEventData.button(611, 50, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(611, replacementCapture));
+            throw callbackFailure;
+        });
+        heldPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-held-press-cancel"));
+        replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-move"));
+        replacementCapture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+
+        router.press(root, PointerEventData.button(611, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(611, 30, 10, PointerButton.SECONDARY));
+        invalidPress.setEnabled(false);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(611, 50, 10)));
+        assertSame(callbackFailure, failure);
+        assertEquals(List.of("invalid-press-cancel", "old-held-press-cancel"), events);
+
+        router.move(root, PointerEventData.position(611, 50, 10));
+        router.release(root, PointerEventData.button(611, 50, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("invalid-press-cancel", "old-held-press-cancel",
+            "replacement-move", "replacement-up", "replacement-click"), events);
+        router.close();
+        root.close();
+    }
 }
