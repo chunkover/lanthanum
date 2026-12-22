@@ -1520,7 +1520,7 @@ class UiPointerRouterTest {
                 () -> router.move(root, PointerEventData.position(706, 30, 10)));
             assertEquals("primary drag start failure", failure.getMessage());
 
-            router.move(root, PointerEventData.position(32, 10, 10));
+            router.move(root, PointerEventData.position(706, 32, 10));
             router.release(root, PointerEventData.button(706, 32, 10, PointerButton.SECONDARY));
             router.release(root, PointerEventData.button(706, 32, 10, PointerButton.PRIMARY));
         }
