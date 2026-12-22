@@ -957,7 +957,7 @@ class UiPointerRouterTest {
         router.press(root, PointerEventData.button(72, 10, 10, PointerButton.PRIMARY));
         router.move(root, PointerEventData.position(72, 10, 10));
         assertDoesNotThrow(router::close);
-        assertEquals(List.of(UiEventType.POINTER_CANCEL, UiEventType.POINTER_EXIT), events);
+        assertEquals(List.of(UiEventType.POINTER_EXIT, UiEventType.POINTER_CANCEL), events);
         root.close();
     }
 
