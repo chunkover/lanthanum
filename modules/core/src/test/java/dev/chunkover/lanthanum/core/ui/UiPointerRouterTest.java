@@ -1540,8 +1540,9 @@ class UiPointerRouterTest {
         UiElement replacementPress = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
         UiElement oldCapture = new UiElement().setBounds(new Bounds2(60, 0, 80, 20));
         UiElement replacementCapture = new UiElement().setBounds(new Bounds2(80, 0, 100, 20));
+        UiElement heldMiddle = new UiElement().setBounds(new Bounds2(0, 30, 20, 50));
         root.addChild(invalidPress).addChild(oldSecondary).addChild(replacementPress)
-            .addChild(oldCapture).addChild(replacementCapture);
+            .addChild(oldCapture).addChild(replacementCapture).addChild(heldMiddle);
         List<String> events = new ArrayList<>();
         UiPointerRouter router = new UiPointerRouter();
         IllegalStateException callbackFailure =
@@ -1549,8 +1550,8 @@ class UiPointerRouterTest {
 
         invalidPress.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
             events.add("invalid-primary-cancel");
-            // Replace the other button's Press while retaining this pointer
-            // state. The old capture is still valid during the nested press.
+            // Keep a third button held so replacing SECONDARY does not retire
+            // the pointer-wide capture as a side effect of the nested press.
             router.press(root, PointerEventData.button(605, 50, 10, PointerButton.SECONDARY));
             assertTrue(router.capturePointer(605, replacementCapture));
             oldCapture.setEnabled(false);
@@ -1569,6 +1570,7 @@ class UiPointerRouterTest {
 
         router.press(root, PointerEventData.button(605, 10, 10, PointerButton.PRIMARY));
         router.press(root, PointerEventData.button(605, 30, 10, PointerButton.SECONDARY));
+        router.press(root, PointerEventData.button(605, 10, 40, PointerButton.MIDDLE));
         assertTrue(router.capturePointer(605, oldCapture));
         invalidPress.setEnabled(false);
 
@@ -1580,9 +1582,11 @@ class UiPointerRouterTest {
 
         router.move(root, PointerEventData.position(605, 90, 90));
         router.release(root, PointerEventData.button(605, 50, 10, PointerButton.SECONDARY));
+        router.release(root, PointerEventData.button(605, 10, 40, PointerButton.MIDDLE));
 
         assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel",
-            "replacement-capture-move", "replacement-capture-up", "replacement-click"), events);
+            "replacement-capture-move", "replacement-capture-up", "replacement-click",
+            "replacement-capture-up"), events);
         router.close();
         root.close();
     }
