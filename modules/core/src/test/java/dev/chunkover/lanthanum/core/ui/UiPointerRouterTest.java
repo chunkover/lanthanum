@@ -1637,4 +1637,42 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void cancellingPointerFromCapturedPointerUpCancelsEveryButtonAndRetiresCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 25, 25));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(30, 0, 55, 25));
+        UiElement captured = new UiElement().setBounds(new Bounds2(60, 0, 95, 25));
+        root.addChild(primary).addChild(secondary).addChild(captured);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            primary.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("primary-cancel"));
+            secondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("secondary-cancel"));
+            captured.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add("capture-up");
+                assertTrue(router.cancel(710));
+            });
+            captured.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("capture-cancel"));
+            captured.addEventListener(UiEventType.POINTER_MOVE, false,
+                event -> events.add("capture-move"));
+
+            router.press(root, PointerEventData.button(710, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(710, 40, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(710, captured));
+
+            router.release(root, PointerEventData.button(710, 90, 90, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(710, 90, 90));
+        }
+
+        assertEquals(List.of("capture-up", "primary-cancel", "secondary-cancel",
+            "capture-cancel"), events);
+        root.close();
+    }
+
 }
