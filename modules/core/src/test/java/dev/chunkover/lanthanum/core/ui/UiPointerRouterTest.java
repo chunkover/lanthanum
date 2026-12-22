@@ -1730,6 +1730,8 @@ class UiPointerRouterTest {
             });
             replacementCapture.addEventListener(UiEventType.POINTER_MOVE, false,
                 event -> events.add("replacement-move"));
+            replacementCapture.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("replacement-up"));
             secondary.addEventListener(UiEventType.POINTER_UP, false,
                 event -> events.add("secondary-up"));
             secondary.addEventListener(UiEventType.CLICK, false,
@@ -1748,7 +1750,7 @@ class UiPointerRouterTest {
             router.release(root, PointerEventData.button(712, 40, 10, PointerButton.SECONDARY));
         }
 
-        assertEquals(List.of("first-up", "replacement-move", "secondary-up", "secondary-click"),
+        assertEquals(List.of("first-up", "replacement-move", "replacement-up", "secondary-click"),
             events);
         root.close();
     }
