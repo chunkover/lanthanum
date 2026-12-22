@@ -1330,6 +1330,48 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void invalidCaptureCallbackCanReplacePointerStateAndThenThrow() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
+            .setHitTestEnabled(false);
+        UiElement validPress = new UiElement().setBounds(new Bounds2(0, 0, 40, 30));
+        UiElement invalidCapture = new UiElement().setBounds(new Bounds2(60, 0, 100, 30));
+        root.addChild(validPress).addChild(invalidCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException callbackFailure =
+            new IllegalStateException("invalid capture callback failure");
+        validPress.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("valid-down"));
+        validPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("valid-cancel"));
+        invalidCapture.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("capture-cancel");
+            assertTrue(router.cancel(505),
+                "the invalid capture callback must retire the old pointer state");
+            assertTrue(router.press(root,
+                PointerEventData.button(505, 10, 10, PointerButton.PRIMARY)).isPresent(),
+                "the callback must establish a replacement pointer state before failing");
+            throw callbackFailure;
+        });
+
+        router.press(root, PointerEventData.button(505, 10, 10, PointerButton.PRIMARY));
+        assertTrue(router.capturePointer(505, invalidCapture));
+        invalidCapture.setEnabled(false);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(505, 110, 10)));
+        assertSame(callbackFailure, failure,
+            "the callback failure must propagate unchanged after reentrant state replacement");
+        assertEquals(List.of("valid-down", "capture-cancel", "valid-cancel", "valid-down"), events);
+        assertTrue(router.release(root,
+            PointerEventData.button(505, 10, 10, PointerButton.PRIMARY)).isPresent(),
+            "the stale outer invalidation path must preserve the replacement press");
+
+        router.close();
+        root.close();
+    }
+
+    @Test
     void throwingDragMoveListenerKeepsTheEstablishedDragLifecycleConsistent() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
