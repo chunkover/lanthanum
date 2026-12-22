@@ -754,8 +754,8 @@ class UiPointerRouterTest {
 
         assertEquals(List.of(
             UiEventType.POINTER_MOVE,
-            UiEventType.POINTER_CANCEL,
-            UiEventType.POINTER_EXIT
+            UiEventType.POINTER_EXIT,
+            UiEventType.POINTER_CANCEL
         ), events);
         root.close();
     }
@@ -786,8 +786,8 @@ class UiPointerRouterTest {
 
         assertEquals(List.of(
             UiEventType.DRAG_START,
-            UiEventType.POINTER_CANCEL,
-            UiEventType.POINTER_EXIT
+            UiEventType.POINTER_EXIT,
+            UiEventType.POINTER_CANCEL
         ), events);
         root.close();
     }
@@ -932,7 +932,7 @@ class UiPointerRouterTest {
 
         IllegalStateException failure = assertThrows(IllegalStateException.class, router::close);
         assertEquals("listener failure", failure.getMessage());
-        assertEquals(List.of("cancel:70", "exit:70", "cancel:71", "exit:71"), events);
+        assertEquals(List.of("exit:70", "cancel:70", "exit:71", "cancel:71"), events);
         assertDoesNotThrow(router::close);
         assertThrows(IllegalStateException.class,
             () -> router.move(root, PointerEventData.position(70, 10, 10)));
@@ -1029,7 +1029,7 @@ class UiPointerRouterTest {
         assertEquals("first pointer failed", failure.getMessage());
         assertEquals(2, events.stream().filter(value -> value.startsWith("cancel:")).count());
         assertEquals(2, events.stream().filter(value -> value.startsWith("exit:")).count());
-        assertEquals(List.of("exit:80", "cancel:80", "enter:80", "cancel:81", "exit:81"),
+        assertEquals(List.of("exit:80", "cancel:80", "enter:80", "exit:81", "cancel:81"),
             events, "old hover must exit before reentrant routing enters the new pointer state");
         assertTrue(reentered[0]);
         assertTrue(router.cancel(80), "reentrant pointer state must survive the outer cancelAll");
