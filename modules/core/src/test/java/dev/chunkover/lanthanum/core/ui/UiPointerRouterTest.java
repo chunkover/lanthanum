@@ -2196,4 +2196,109 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void invalidCaptureCancellationProcessesReplacementCaptureChainAndAggregatesFailures() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPrimary = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement oldSecondary = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement replacementPress = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        UiElement firstCapture = new UiElement().setBounds(new Bounds2(60, 0, 75, 20));
+        UiElement secondCapture = new UiElement().setBounds(new Bounds2(75, 0, 90, 20));
+        UiElement heldMiddle = new UiElement().setBounds(new Bounds2(0, 30, 20, 50));
+        root.addChild(invalidPrimary).addChild(oldSecondary).addChild(replacementPress)
+            .addChild(firstCapture).addChild(secondCapture).addChild(heldMiddle);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException firstFailure = new IllegalStateException("first capture cancellation failed");
+        IllegalArgumentException secondFailure = new IllegalArgumentException("second capture cancellation failed");
+
+        invalidPrimary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("invalid-primary-cancel");
+            router.press(root, PointerEventData.button(607, 50, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(607, firstCapture));
+            firstCapture.setEnabled(false);
+        });
+        oldSecondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("old-secondary-cancel"));
+        firstCapture.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("first-capture-cancel");
+            assertTrue(router.capturePointer(607, secondCapture));
+            secondCapture.setEnabled(false);
+            throw firstFailure;
+        });
+        secondCapture.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("second-capture-cancel");
+            throw secondFailure;
+        });
+        replacementPress.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-up"));
+        replacementPress.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+
+        router.press(root, PointerEventData.button(607, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(607, 30, 10, PointerButton.SECONDARY));
+        router.press(root, PointerEventData.button(607, 10, 40, PointerButton.MIDDLE));
+        assertTrue(router.capturePointer(607, oldSecondary));
+        invalidPrimary.setEnabled(false);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(607, 50, 10)));
+        assertSame(firstFailure, failure);
+        assertEquals(1, failure.getSuppressed().length);
+        assertSame(secondFailure, failure.getSuppressed()[0]);
+        assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel",
+            "first-capture-cancel", "second-capture-cancel"), events,
+            "each invalid live capture must be cancelled once, in replacement order");
+
+        router.move(root, PointerEventData.position(607, 50, 10));
+        router.release(root, PointerEventData.button(607, 50, 10, PointerButton.SECONDARY));
+        router.release(root, PointerEventData.button(607, 10, 40, PointerButton.MIDDLE));
+        assertEquals(List.of("invalid-primary-cancel", "old-secondary-cancel",
+            "first-capture-cancel", "second-capture-cancel",
+            "replacement-up", "replacement-click"), events);
+        router.close();
+        root.close();
+    }
+
+    @Test
+    void invalidCaptureCancellationStopsAfterReentrantPointerCancellation() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement invalidPress = new UiElement().setBounds(new Bounds2(0, 0, 20, 20));
+        UiElement heldPress = new UiElement().setBounds(new Bounds2(20, 0, 40, 20));
+        UiElement invalidCapture = new UiElement().setBounds(new Bounds2(40, 0, 60, 20));
+        root.addChild(invalidPress).addChild(heldPress).addChild(invalidCapture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        IllegalStateException callbackFailure =
+            new IllegalStateException("capture cancellation failed after pointer cancel");
+
+        invalidPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("invalid-press-cancel"));
+        heldPress.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("held-press-cancel"));
+        invalidCapture.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("capture-cancel");
+            assertTrue(router.cancel(608));
+            throw callbackFailure;
+        });
+
+        router.press(root, PointerEventData.button(608, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(608, 30, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(608, invalidCapture));
+        invalidPress.setEnabled(false);
+
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.move(root, PointerEventData.position(608, 10, 10)));
+        assertSame(callbackFailure, failure);
+        assertEquals(List.of("invalid-press-cancel", "capture-cancel", "held-press-cancel"), events,
+            "nested cancel must retire the remaining press and stale invalidation must stop");
+
+        assertTrue(router.move(root, PointerEventData.position(608, 30, 10)).isPresent());
+        assertEquals(List.of("invalid-press-cancel", "capture-cancel", "held-press-cancel"), events);
+        router.close();
+        root.close();
+    }
 }
