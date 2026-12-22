@@ -265,6 +265,9 @@ public final class UiPointerRouter implements AutoCloseable {
     public void cancelAll() {
         ensureOpen();
         PointerState[] states = pointers.values().toArray(PointerState[]::new);
+        // HashMap iteration order is unspecified; stable pointer ordering makes
+        // cancellation notifications deterministic across runs.
+        java.util.Arrays.sort(states, java.util.Comparator.comparingInt(state -> state.pointerId));
         // Remove the snapshot before callbacks. Reentrant input may establish
         // a new state, which belongs to the next cancellation request.
         for (PointerState state : states) {
