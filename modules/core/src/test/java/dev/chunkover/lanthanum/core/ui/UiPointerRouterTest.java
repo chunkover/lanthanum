@@ -3287,6 +3287,20 @@ class UiPointerRouterTest {
                 "capture-up:PRIMARY", "primary-click"), events);
             assertFalse(router.releasePointerCapture(728),
                 "the last completed press must retire pointer capture");
+
+            router.press(root, PointerEventData.button(730, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(730, 55, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(730, capture));
+            router.release(root, PointerEventData.button(730, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.releasePointerCapture(730),
+                "capture must also survive when the primary button is released first");
+            assertTrue(router.capturePointer(730, capture));
+            router.release(root, PointerEventData.button(730, 55, 10, PointerButton.SECONDARY));
+            assertFalse(router.releasePointerCapture(730));
+            assertEquals(List.of("capture-up:SECONDARY", "secondary-click",
+                "capture-up:PRIMARY", "primary-click",
+                "capture-up:PRIMARY", "primary-click",
+                "capture-up:SECONDARY", "secondary-click"), events);
         }
         root.close();
     }
