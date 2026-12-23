@@ -3452,4 +3452,38 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void pointerUpCallbackCanReplaceSameButtonPressWithoutStaleTerminalEvents() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 35));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            target.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add("pointer-up");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(733, 10, 10, PointerButton.PRIMARY));
+                }
+            });
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("pointer-cancel"));
+            target.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("click"));
+
+            router.press(root, PointerEventData.button(733, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(733, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("pointer-up", "pointer-cancel"), events,
+                "replacing a press during UP must retire the old press without emitting its stale CLICK");
+
+            router.release(root, PointerEventData.button(733, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("pointer-up", "pointer-cancel", "pointer-up", "click"),
+                events, "the reentrant replacement press must complete independently");
+        }
+        root.close();
+    }
+
 }
