@@ -1578,6 +1578,47 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void successfulFocusCallbackReplacementKeepsItsCaptureAndSkipsStaleDown() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 50))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40))
+            .setFocusable(true);
+        UiElement capture = new UiElement().setBounds(new Bounds2(90, 0, 125, 40));
+        root.addChild(target).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        boolean[] reentered = {false};
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (!reentered[0]) {
+                    reentered[0] = true;
+                    holder[0].press(root,
+                        PointerEventData.button(739, 10, 10, PointerButton.PRIMARY));
+                    assertTrue(holder[0].capturePointer(739, capture));
+                }
+            });
+        holder[0] = router;
+        target.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("target-down"));
+        target.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("target-click"));
+        capture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("capture-up"));
+
+        router.press(root, PointerEventData.button(739, 10, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("target-down"), events,
+            "only the reentrant replacement press may receive POINTER_DOWN");
+        assertTrue(router.releasePointerCapture(739),
+            "the capture installed by the replacement press must survive the stale outer focus callback");
+        assertTrue(router.capturePointer(739, capture));
+        router.release(root, PointerEventData.button(739, 10, 10, PointerButton.PRIMARY));
+
+        assertEquals(List.of("target-down", "capture-up", "target-click"), events);
+        router.close();
+        root.close();
+    }
+
+    @Test
     void throwingPressFocusHandlerRetiresOnlyTheOriginalPress() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
