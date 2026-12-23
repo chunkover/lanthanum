@@ -3426,10 +3426,8 @@ class UiPointerRouterTest {
             });
             newCapture.addEventListener(UiEventType.POINTER_UP, false, event ->
                 events.add("new-up:" + ((PointerEventData) event.payload()).button()));
-            primary.addEventListener(UiEventType.CLICK, false,
-                event -> events.add("primary-click"));
-            secondary.addEventListener(UiEventType.CLICK, false,
-                event -> events.add("secondary-click"));
+            newCapture.addEventListener(UiEventType.DRAG_END, false, event ->
+                events.add("new-end:" + ((PointerEventData) event.payload()).button()));
 
             router.press(root, PointerEventData.button(732, 10, 10, PointerButton.PRIMARY));
             router.press(root, PointerEventData.button(732, 55, 10, PointerButton.SECONDARY));
@@ -3447,8 +3445,8 @@ class UiPointerRouterTest {
             router.release(root, PointerEventData.button(732, 10, 10, PointerButton.PRIMARY));
 
             assertEquals(List.of("old-up:PRIMARY", "old-end:PRIMARY",
-                "new-up:SECONDARY", "secondary-click",
-                "new-up:PRIMARY", "primary-click"), events,
+                "new-up:SECONDARY", "new-end:SECONDARY",
+                "new-up:PRIMARY", "new-end:PRIMARY"), events,
                 "the replacement capture must survive both stale outer cleanup and the other button's release");
         }
         root.close();
