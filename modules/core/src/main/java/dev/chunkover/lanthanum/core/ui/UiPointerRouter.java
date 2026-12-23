@@ -390,6 +390,10 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = pointers.get(pointerId);
         if (state != null && state.root != root) {
             cancel(pointerId);
+            // Cancellation listeners may close the router while this outer
+            // input operation is suspended. Never let it recreate state after
+            // close has become terminal.
+            ensureOpen();
             // Cancellation listeners may synchronously establish a newer
             // state for this pointer. Reuse it when it targets the requested
             // root instead of overwriting it with a stale outer transition.
