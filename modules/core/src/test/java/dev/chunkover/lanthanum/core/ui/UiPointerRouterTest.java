@@ -1619,6 +1619,96 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void focusCallbackCanPressAnotherButtonWithoutSupersedingOuterPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 150, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40))
+            .setFocusable(true);
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40))
+            .setFocusable(true);
+        UiElement capture = new UiElement().setBounds(new Bounds2(100, 0, 140, 40));
+        root.addChild(primary).addChild(secondary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        boolean[] reentered = {false};
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (element == primary && !reentered[0]) {
+                    reentered[0] = true;
+                    holder[0].press(root,
+                        PointerEventData.button(740, 60, 10, PointerButton.SECONDARY));
+                    assertTrue(holder[0].capturePointer(740, capture));
+                }
+            });
+        holder[0] = router;
+        primary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("primary-down"));
+        secondary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("secondary-down"));
+        secondary.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("secondary-click"));
+        capture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("capture-up"));
+
+        router.press(root, PointerEventData.button(740, 10, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("secondary-down", "primary-down"), events);
+        assertTrue(router.releasePointerCapture(740));
+        assertTrue(router.capturePointer(740, capture));
+        router.release(root, PointerEventData.button(740, 60, 10, PointerButton.SECONDARY));
+        assertEquals(List.of("secondary-down", "primary-down", "capture-up", "secondary-click"),
+            events);
+
+        router.close();
+        root.close();
+    }
+
+    @Test
+    void throwingFocusCallbackPreservesAnotherButtonsPressAndCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 150, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40))
+            .setFocusable(true);
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40))
+            .setFocusable(true);
+        UiElement capture = new UiElement().setBounds(new Bounds2(100, 0, 140, 40));
+        root.addChild(primary).addChild(secondary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        boolean[] reentered = {false};
+        IllegalStateException failure = new IllegalStateException("primary focus failed");
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (element == primary && !reentered[0]) {
+                    reentered[0] = true;
+                    holder[0].press(root,
+                        PointerEventData.button(741, 60, 10, PointerButton.SECONDARY));
+                    assertTrue(holder[0].capturePointer(741, capture));
+                    throw failure;
+                }
+            });
+        holder[0] = router;
+        primary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("primary-down"));
+        secondary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("secondary-down"));
+        secondary.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("secondary-click"));
+        capture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("capture-up"));
+
+        assertSame(failure, assertThrows(IllegalStateException.class,
+            () -> router.press(root,
+                PointerEventData.button(741, 10, 10, PointerButton.PRIMARY))));
+        assertEquals(List.of("secondary-down"), events);
+
+        router.release(root, PointerEventData.button(741, 60, 10, PointerButton.SECONDARY));
+        assertEquals(List.of("secondary-down", "capture-up", "secondary-click"), events);
+
+        router.close();
+        root.close();
+    }
+
+    @Test
     void throwingPressFocusHandlerRetiresOnlyTheOriginalPress() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
