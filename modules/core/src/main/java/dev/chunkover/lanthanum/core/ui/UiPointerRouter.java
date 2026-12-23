@@ -628,9 +628,13 @@ public final class UiPointerRouter implements AutoCloseable {
             // the caller deliver MOVE/DOWN/UP/SCROLL to the stale target.
             if (!isValidTarget(state.root, next)) {
                 state.hovered = null;
-                ++state.hoverGeneration;
+                long exitTransition = ++state.hoverGeneration;
                 if (!next.isDisposed()) {
                     dispatch(next, UiEventType.POINTER_EXIT, data);
+                }
+                if (pointers.get(state.pointerId) != state
+                    || state.hoverGeneration != exitTransition) {
+                    return false;
                 }
             }
         }
