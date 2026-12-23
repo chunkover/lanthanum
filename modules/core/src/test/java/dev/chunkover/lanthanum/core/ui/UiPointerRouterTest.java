@@ -3233,24 +3233,29 @@ class UiPointerRouterTest {
 
     @Test
     void pointerUpCallbackCannotReenterReleaseForTheSamePress() {
-        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
             .setHitTestEnabled(false);
-        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 35));
-        root.addChild(target);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 35, 35));
+        UiElement other = new UiElement().setBounds(new Bounds2(50, 0, 85, 35));
+        root.addChild(target).addChild(other);
         List<UiEventType> events = new ArrayList<>();
         try (UiPointerRouter router = new UiPointerRouter()) {
             target.addEventListener(UiEventType.POINTER_UP, false, event -> {
                 events.add(event.type());
-                router.release(root, PointerEventData.button(727, 10, 10, PointerButton.PRIMARY));
+                router.release(root, PointerEventData.button(727, 60, 10, PointerButton.PRIMARY));
             });
             target.addEventListener(UiEventType.CLICK, false,
+                event -> events.add(event.type()));
+            other.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add(event.type()));
+            other.addEventListener(UiEventType.POINTER_EXIT, false,
                 event -> events.add(event.type()));
 
             router.press(root, PointerEventData.button(727, 10, 10, PointerButton.PRIMARY));
             router.release(root, PointerEventData.button(727, 10, 10, PointerButton.PRIMARY));
 
             assertEquals(List.of(UiEventType.POINTER_UP, UiEventType.CLICK), events,
-                "a nested release during POINTER_UP must not dispatch a duplicate terminal event");
+                "a nested release must not dispatch duplicate terminal events or mutate hover state");
         }
         root.close();
     }
