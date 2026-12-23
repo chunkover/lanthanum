@@ -2959,4 +2959,84 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void firstButtonDragStartReplacingLaterPressDefersReplacementUntilNextSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 100, 40));
+        root.addChild(primary).addChild(secondary);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            primary.addEventListener(UiEventType.DRAG_START, false, event -> {
+                events.add("primary-drag-start");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(720, 60, 10,
+                        PointerButton.SECONDARY));
+                }
+            });
+            secondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("secondary-old-cancel"));
+            secondary.addEventListener(UiEventType.DRAG_START, false,
+                event -> events.add("secondary-drag-start"));
+            secondary.addEventListener(UiEventType.DRAG_MOVE, false,
+                event -> events.add("secondary-drag-move"));
+
+            router.press(root, PointerEventData.button(720, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(720, 60, 10, PointerButton.SECONDARY));
+            router.move(root, PointerEventData.position(720, 30, 10));
+
+            assertEquals(List.of("primary-drag-start", "secondary-old-cancel"), events,
+                "the replacement secondary press must not consume the already-running sample");
+
+            router.move(root, PointerEventData.position(720, 90, 10));
+        }
+        assertEquals(List.of("primary-drag-start", "secondary-old-cancel",
+            "secondary-drag-start", "secondary-drag-move"), events);
+        root.close();
+    }
+
+    @Test
+    void firstButtonDragMoveReplacingLaterPressDefersReplacementUntilNextSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(50, 0, 100, 40));
+        root.addChild(primary).addChild(secondary);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            primary.addEventListener(UiEventType.DRAG_MOVE, false, event -> {
+                events.add("primary-drag-move");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(721, 60, 10,
+                        PointerButton.SECONDARY));
+                }
+            });
+            secondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("secondary-old-cancel"));
+            secondary.addEventListener(UiEventType.DRAG_START, false,
+                event -> events.add("secondary-drag-start"));
+            secondary.addEventListener(UiEventType.DRAG_MOVE, false,
+                event -> events.add("secondary-drag-move"));
+
+            router.press(root, PointerEventData.button(721, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(721, 60, 10, PointerButton.SECONDARY));
+            router.move(root, PointerEventData.position(721, 30, 10));
+
+            assertEquals(List.of("primary-drag-start", "primary-drag-move",
+                "secondary-old-cancel"), events,
+                "the replacement secondary press must not consume the already-running sample");
+
+            router.move(root, PointerEventData.position(721, 90, 10));
+        }
+        assertEquals(List.of("primary-drag-start", "primary-drag-move",
+            "secondary-old-cancel", "primary-drag-move",
+            "secondary-drag-start", "secondary-drag-move"), events);
+        root.close();
+    }
 }
