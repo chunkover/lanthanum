@@ -3118,4 +3118,77 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void invalidatedCaptureDuringDragStartFallsBackForRemainingButtons() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 160, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(45, 0, 80, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(85, 0, 115, 40));
+        root.addChild(primary).addChild(secondary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            capture.addEventListener(UiEventType.DRAG_START, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("capture-start:" + data.button());
+                if (data.button() == PointerButton.PRIMARY) capture.setEnabled(false);
+            });
+            capture.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("capture-cancel"));
+            primary.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+                events.add("primary-move"));
+            secondary.addEventListener(UiEventType.DRAG_START, false, event ->
+                events.add("secondary-start"));
+            secondary.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+                events.add("secondary-move"));
+
+            router.press(root, PointerEventData.button(724, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(724, 55, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(724, capture));
+            router.move(root, PointerEventData.position(724, 30, 10));
+
+            assertEquals(List.of("capture-start:PRIMARY", "capture-cancel",
+                "primary-move", "secondary-start", "secondary-move"), events,
+                "an invalidated pointer-wide capture must be canceled before later buttons use their own press targets");
+        }
+        root.close();
+    }
+
+    @Test
+    void throwingDragStartRetiresOnlyFailingPressAndPreservesOtherButtons() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(45, 0, 100, 40));
+        root.addChild(primary).addChild(secondary);
+        List<String> events = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("drag start failed");
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            primary.addEventListener(UiEventType.DRAG_START, false, event -> {
+                events.add("primary-start");
+                throw failure;
+            });
+            primary.addEventListener(UiEventType.POINTER_UP, false, event ->
+                events.add("primary-up"));
+            secondary.addEventListener(UiEventType.DRAG_START, false, event ->
+                events.add("secondary-start"));
+            secondary.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+                events.add("secondary-move"));
+
+            router.press(root, PointerEventData.button(725, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(725, 55, 10, PointerButton.SECONDARY));
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(725, 30, 10))));
+
+            router.move(root, PointerEventData.position(725, 90, 10));
+            assertEquals(List.of("primary-start", "secondary-start", "secondary-move"), events,
+                "the failed button must be retired while the untouched button remains routable");
+            router.release(root, PointerEventData.button(725, 90, 10, PointerButton.PRIMARY));
+            assertFalse(events.contains("primary-up"),
+                "the failed drag press must not later receive a stale POINTER_UP");
+        }
+        root.close();
+    }
+
 }
