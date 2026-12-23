@@ -63,7 +63,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
-        if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         target = target.filter(element -> isValidTarget(root, element));
@@ -80,7 +80,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
-        if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         target = target.filter(element -> isValidTarget(root, element));
@@ -172,7 +172,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
-        if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         target = target.filter(element -> isValidTarget(root, element));
@@ -245,7 +245,7 @@ public final class UiPointerRouter implements AutoCloseable {
         PointerState state = stateFor(root, data.pointerId());
         state.lastData = data;
         cancelInvalidState(state, data);
-        if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
