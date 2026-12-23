@@ -183,6 +183,9 @@ public final class UiPointerRouter implements AutoCloseable {
 
         PressState press = state.presses.get(data.button());
         if (press != null) {
+            // A POINTER_UP listener may synchronously route another release
+            // for this same button. The in-flight terminal transition owns it.
+            if (press.releasing) return target;
             if (!updateDrag(state, press, data, false, data.button())) {
                 return Optional.empty();
             }
@@ -199,6 +202,7 @@ public final class UiPointerRouter implements AutoCloseable {
         boolean hasActivePress = press != null;
         boolean hasCapture = validCapture(state);
         UiElement deliveryTarget = hasCapture ? state.capturedTarget : target.orElse(null);
+        if (press != null) press.releasing = true;
         if ((hasActivePress || hasCapture) && deliveryTarget != null) {
             try {
                 dispatch(deliveryTarget, UiEventType.POINTER_UP, data);
@@ -701,6 +705,7 @@ public final class UiPointerRouter implements AutoCloseable {
         private final double pressX;
         private final double pressY;
         private boolean dragging;
+        private boolean releasing;
 
         private PressState(UiElement target, double pressX, double pressY) {
             this.target = target;
