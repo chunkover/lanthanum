@@ -2847,4 +2847,35 @@ class UiPointerRouterTest {
 
         router.close();
     }
+
+    @Test
+    void invalidatedEnterExitCallbackReenteringMoveSupersedesOuterTransition() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 120, 40))
+            .setHitTestEnabled(false);
+        UiElement invalidated = new UiElement().setBounds(new Bounds2(0, 0, 35, 30));
+        UiElement replacement = new UiElement().setBounds(new Bounds2(50, 0, 85, 30));
+        root.addChild(invalidated).addChild(replacement);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        invalidated.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+            events.add("invalid-enter");
+            invalidated.setEnabled(false);
+        });
+        invalidated.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("invalid-exit");
+            router.move(root, PointerEventData.position(710, 60, 10));
+        });
+        replacement.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("replacement-enter"));
+        replacement.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("replacement-move"));
+
+        assertTrue(router.move(root, PointerEventData.position(710, 10, 10)).isEmpty());
+        assertEquals(List.of("invalid-enter", "invalid-exit",
+            "replacement-enter", "replacement-move"), events,
+            "the nested move owns the newer hover generation; the outer move must stop");
+
+        router.close();
+        root.close();
+    }
 }
