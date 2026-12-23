@@ -2700,4 +2700,39 @@ class UiPointerRouterTest {
         assertDoesNotThrow(router::close, "a repeated close must be a no-op");
         root.close();
     }
+
+    @Test
+    void rootSwitchDoesNotRecreatePointerStateWhenCancellationClosesRouter() {
+        UiElement firstRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement firstTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        firstRoot.addChild(firstTarget);
+        UiElement secondRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement secondTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        secondRoot.addChild(secondTarget);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        firstTarget.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("first-exit");
+            router.close();
+        });
+        firstTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("first-cancel"));
+        secondTarget.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("second-enter"));
+
+        router.move(firstRoot, PointerEventData.position(705, 10, 10));
+        assertThrows(IllegalStateException.class,
+            () -> router.move(secondRoot, PointerEventData.position(705, 10, 10)),
+            "the suspended root switch must observe the reentrant close");
+        assertThrows(IllegalStateException.class,
+            () -> router.move(secondRoot, PointerEventData.position(705, 10, 10)),
+            "subsequent input must remain rejected");
+        assertEquals(List.of("first-exit", "first-cancel"), events,
+            "the old state is canceled, but the requested root must never receive ENTER");
+
+        firstRoot.close();
+        secondRoot.close();
+    }
 }
