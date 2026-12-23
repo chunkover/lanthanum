@@ -2735,4 +2735,36 @@ class UiPointerRouterTest {
         firstRoot.close();
         secondRoot.close();
     }
+
+    @Test
+    void rootSwitchRevalidatesRequestedRootAfterCancellationCallbacks() {
+        UiElement firstRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement firstTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        firstRoot.addChild(firstTarget);
+        UiElement secondRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement secondTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        secondRoot.addChild(secondTarget);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        firstTarget.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("first-exit");
+            secondRoot.close();
+        });
+        firstTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("first-cancel"));
+        secondTarget.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("second-enter"));
+
+        router.move(firstRoot, PointerEventData.position(706, 10, 10));
+        assertThrows(IllegalArgumentException.class,
+            () -> router.move(secondRoot, PointerEventData.position(706, 10, 10)),
+            "the requested root may be disposed by a cancellation callback");
+        assertEquals(List.of("first-exit", "first-cancel"), events,
+            "a disposed root must not receive a newly-created pointer state");
+
+        router.close();
+        firstRoot.close();
+    }
 }
