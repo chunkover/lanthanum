@@ -43,6 +43,33 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void pointerMoveInvalidatingPressedTargetCancelsBeforeDragEvents() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement button = new UiElement().setBounds(new Bounds2(0, 0, 50, 50));
+        root.addChild(button);
+        List<UiEventType> events = new ArrayList<>();
+        button.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+            events.add(event.type());
+            root.removeChild(button);
+        });
+        for (UiEventType type : List.of(
+            UiEventType.POINTER_CANCEL, UiEventType.DRAG_START, UiEventType.DRAG_MOVE
+        )) {
+            button.addEventListener(type, false, event -> events.add(event.type()));
+        }
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(901, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.move(root, PointerEventData.position(901, 20, 10)).isEmpty(),
+                "move must stop when POINTER_MOVE invalidates the active press target");
+        }
+
+        assertEquals(List.of(UiEventType.POINTER_MOVE, UiEventType.POINTER_CANCEL), events);
+        root.close();
+    }
+
+    @Test
     void dragStartInvalidatingPressedTargetCancelsBeforePointerUp() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
