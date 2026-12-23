@@ -65,7 +65,8 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
+        if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
+        target = target.filter(element -> isValidTarget(root, element));
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
@@ -81,7 +82,8 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
+        if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
+        target = target.filter(element -> isValidTarget(root, element));
 
         PressState previous = state.presses.remove(data.button());
         if (previous != null) {
@@ -172,7 +174,8 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
+        if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
+        target = target.filter(element -> isValidTarget(root, element));
 
         PressState press = state.presses.get(data.button());
         if (press != null && !updateDrag(state, press, data, false, data.button())) {
@@ -244,8 +247,9 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
-        if (!updateHover(state, target.orElse(null), data)) return Optional.empty();
+        if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        target = target.filter(element -> isValidTarget(root, element));
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
         return target;
     }
@@ -260,8 +264,7 @@ public final class UiPointerRouter implements AutoCloseable {
             if (pointers.get(pointerId) != state) return false;
         }
         if (state == null || state.presses.values().stream().noneMatch(press -> press.target != null)
-            || !isDescendantOrSelf(state.root, target)
-            || !target.isEffectivelyVisibleAndEnabled()) return false;
+            || !isValidTarget(state.root, target)) return false;
         state.capturedTarget = target;
         return true;
     }
@@ -608,6 +611,10 @@ public final class UiPointerRouter implements AutoCloseable {
             return false;
         }
 
+        // EXIT listeners may have disposed, disabled, hidden, or detached
+        // the target that was selected before the callback ran.
+        if (next != null && !isValidTarget(state.root, next)) next = null;
+
         state.hovered = next;
         if (next != null) {
             long enterTransition = ++state.hoverGeneration;
@@ -616,8 +623,18 @@ public final class UiPointerRouter implements AutoCloseable {
                 || state.hoverGeneration != enterTransition) {
                 return false;
             }
+            // ENTER listeners are user code too. If they invalidate the
+            // entered element, retire that hover immediately and do not let
+            // the caller deliver MOVE/DOWN/UP/SCROLL to the stale target.
+            if (!isValidTarget(state.root, next)) {
+                state.hovered = null;
+                ++state.hoverGeneration;
+                if (!next.isDisposed()) {
+                    dispatch(next, UiEventType.POINTER_EXIT, data);
+                }
+            }
         }
-        return true;
+        return pointers.get(state.pointerId) == state;
     }
 
     private void dispatch(UiElement target, UiEventType type, PointerEventData data) {
