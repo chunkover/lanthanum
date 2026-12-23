@@ -394,6 +394,11 @@ public final class UiPointerRouter implements AutoCloseable {
             // input operation is suspended. Never let it recreate state after
             // close has become terminal.
             ensureOpen();
+            // The callback may also dispose the root that the outer operation
+            // was about to enter. Revalidate it after returning from user code.
+            if (root.isDisposed()) {
+                throw new IllegalArgumentException("Pointer root has been disposed");
+            }
             // Cancellation listeners may synchronously establish a newer
             // state for this pointer. Reuse it when it targets the requested
             // root instead of overwriting it with a stale outer transition.
