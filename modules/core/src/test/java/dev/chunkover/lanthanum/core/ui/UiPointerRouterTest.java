@@ -3039,4 +3039,83 @@ class UiPointerRouterTest {
             "secondary-drag-start", "secondary-drag-move"), events);
         root.close();
     }
+
+    @Test
+    void dragStartCaptureReplacementRoutesRemainingButtonsToNewCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 160, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(45, 0, 80, 40));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(85, 0, 115, 40));
+        UiElement newCapture = new UiElement().setBounds(new Bounds2(120, 0, 155, 40));
+        root.addChild(primary).addChild(secondary).addChild(oldCapture).addChild(newCapture);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            oldCapture.addEventListener(UiEventType.DRAG_START, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("old-start:" + data.button());
+                if (data.button() == PointerButton.PRIMARY) {
+                    assertTrue(router.releasePointerCapture(data.pointerId()));
+                    assertTrue(router.capturePointer(data.pointerId(), newCapture));
+                }
+            });
+            oldCapture.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+                events.add("old-move:" + ((PointerEventData) event.payload()).button()));
+            newCapture.addEventListener(UiEventType.DRAG_START, false, event ->
+                events.add("new-start:" + ((PointerEventData) event.payload()).button()));
+            newCapture.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+                events.add("new-move:" + ((PointerEventData) event.payload()).button()));
+
+            router.press(root, PointerEventData.button(722, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(722, 55, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(722, oldCapture));
+            router.move(root, PointerEventData.position(722, 30, 10));
+
+            assertEquals(List.of("old-start:PRIMARY", "new-move:PRIMARY",
+                "new-start:SECONDARY", "new-move:SECONDARY"), events,
+                "a capture replacement in DRAG_START must affect later drag notifications in the same sample");
+        }
+        root.close();
+    }
+
+    @Test
+    void dragMoveCaptureReplacementRoutesLaterButtonsToNewCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 160, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(45, 0, 80, 40));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(85, 0, 115, 40));
+        UiElement newCapture = new UiElement().setBounds(new Bounds2(120, 0, 155, 40));
+        root.addChild(primary).addChild(secondary).addChild(oldCapture).addChild(newCapture);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            oldCapture.addEventListener(UiEventType.DRAG_START, false, event ->
+                events.add("old-start:" + ((PointerEventData) event.payload()).button()));
+            oldCapture.addEventListener(UiEventType.DRAG_MOVE, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("old-move:" + data.button());
+                if (data.button() == PointerButton.PRIMARY && !replaced[0]) {
+                    replaced[0] = true;
+                    assertTrue(router.releasePointerCapture(data.pointerId()));
+                    assertTrue(router.capturePointer(data.pointerId(), newCapture));
+                }
+            });
+            newCapture.addEventListener(UiEventType.DRAG_START, false, event ->
+                events.add("new-start:" + ((PointerEventData) event.payload()).button()));
+            newCapture.addEventListener(UiEventType.DRAG_MOVE, false, event ->
+                events.add("new-move:" + ((PointerEventData) event.payload()).button()));
+
+            router.press(root, PointerEventData.button(723, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(723, 55, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(723, oldCapture));
+            router.move(root, PointerEventData.position(723, 30, 10));
+
+            assertEquals(List.of("old-start:PRIMARY", "old-move:PRIMARY",
+                "new-start:SECONDARY", "new-move:SECONDARY"), events,
+                "a capture replacement in DRAG_MOVE must be observed by later buttons in the same sample");
+        }
+        root.close();
+    }
+
 }
