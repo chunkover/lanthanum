@@ -3486,4 +3486,79 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void clickCallbackCanRepressAndCaptureBeforeThrowingWithoutStaleCleanup() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 50))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(90, 0, 125, 40));
+        root.addChild(target).addChild(capture);
+        List<String> events = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("click callback failed");
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            target.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("target-up"));
+            target.addEventListener(UiEventType.CLICK, false, event -> {
+                events.add("target-click");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(734, 10, 10, PointerButton.PRIMARY));
+                    assertTrue(router.capturePointer(734, capture));
+                    throw failure;
+                }
+            });
+            capture.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("capture-up"));
+
+            router.press(root, PointerEventData.button(734, 10, 10, PointerButton.PRIMARY));
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> router.release(root,
+                    PointerEventData.button(734, 10, 10, PointerButton.PRIMARY))));
+
+            assertTrue(router.releasePointerCapture(734),
+                "the capture installed by CLICK must survive the completed outer release");
+            assertEquals(List.of("target-up", "target-click"), events);
+
+            router.release(root, PointerEventData.button(734, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("target-up", "target-click", "capture-up", "target-click"),
+                events, "the reentrant press and capture must complete a separate release lifecycle");
+        }
+        root.close();
+    }
+
+    @Test
+    void clickCallbackCanReenterReleaseForItsReplacementPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 50))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(90, 0, 125, 40));
+        root.addChild(target).addChild(capture);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            target.addEventListener(UiEventType.CLICK, false, event -> {
+                events.add("target-click");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(735, 10, 10, PointerButton.PRIMARY));
+                    assertTrue(router.capturePointer(735, capture));
+                    router.release(root, PointerEventData.button(735, 10, 10, PointerButton.PRIMARY));
+                }
+            });
+            capture.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("capture-up"));
+
+            router.press(root, PointerEventData.button(735, 10, 10, PointerButton.PRIMARY));
+            router.release(root, PointerEventData.button(735, 10, 10, PointerButton.PRIMARY));
+
+            assertEquals(List.of("target-click", "capture-up", "target-click"), events,
+                "a CLICK callback may synchronously complete a new press without stale outer cleanup");
+            assertFalse(router.releasePointerCapture(735),
+                "the nested release must retire capture after its replacement press completes");
+        }
+        root.close();
+    }
+
 }
