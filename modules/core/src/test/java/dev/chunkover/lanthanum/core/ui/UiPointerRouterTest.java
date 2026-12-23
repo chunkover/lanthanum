@@ -3191,4 +3191,43 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void throwingDragMovePreservesEstablishedPressForLaterSamplesAndRelease() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 35));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("drag move failed");
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] throwOnce = {true};
+            target.addEventListener(UiEventType.DRAG_START, false,
+                event -> events.add("drag-start"));
+            target.addEventListener(UiEventType.DRAG_MOVE, false, event -> {
+                events.add("drag-move");
+                if (throwOnce[0]) {
+                    throwOnce[0] = false;
+                    throw failure;
+                }
+            });
+            target.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("pointer-up"));
+            target.addEventListener(UiEventType.DRAG_END, false,
+                event -> events.add("drag-end"));
+
+            router.press(root, PointerEventData.button(726, 10, 10, PointerButton.PRIMARY));
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(726, 30, 10))));
+
+            router.move(root, PointerEventData.position(726, 40, 10));
+            router.release(root, PointerEventData.button(726, 40, 10, PointerButton.PRIMARY));
+
+            assertEquals(List.of("drag-start", "drag-move", "drag-move",
+                "pointer-up", "drag-end"), events,
+                "a failed DRAG_MOVE notification must propagate without corrupting the established press lifecycle");
+        }
+        root.close();
+    }
+
 }
