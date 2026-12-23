@@ -178,8 +178,18 @@ public final class UiPointerRouter implements AutoCloseable {
         target = target.filter(element -> isValidTarget(root, element));
 
         PressState press = state.presses.get(data.button());
-        if (press != null && !updateDrag(state, press, data, false, data.button())) {
-            return Optional.empty();
+        if (press != null) {
+            if (!updateDrag(state, press, data, false, data.button())) {
+                return Optional.empty();
+            }
+            // DRAG_START is user code. It may detach/disable the pressed
+            // element or dispose the root without replacing the PressState.
+            // Reconcile that mutation before sending POINTER_UP.
+            cancelInvalidState(state, data);
+            if (pointers.get(data.pointerId()) != state || root.isDisposed()
+                || state.presses.get(data.button()) != press) {
+                return Optional.empty();
+            }
         }
 
         boolean hasActivePress = press != null;
@@ -251,7 +261,11 @@ public final class UiPointerRouter implements AutoCloseable {
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
         target = target.filter(element -> isValidTarget(root, element));
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
-        return target;
+        // SCROLL listeners may synchronously invalidate the hit target or
+        // replace/cancel this pointer. Do not return a stale routed target.
+        return pointers.get(data.pointerId()) == state
+            ? target.filter(element -> isValidTarget(root, element))
+            : Optional.empty();
     }
 
     /** Captures subsequent move/up events to an element in this pointer's active root. */
