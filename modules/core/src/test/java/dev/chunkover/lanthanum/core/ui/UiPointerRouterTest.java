@@ -2816,4 +2816,35 @@ class UiPointerRouterTest {
         router.close();
         root.close();
     }
+
+    @Test
+    void invalidPressCancellationThatDisposesRootStopsFurtherRouting() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 35, 30));
+        UiElement second = new UiElement().setBounds(new Bounds2(50, 0, 85, 30));
+        root.addChild(first).addChild(second);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        first.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("first-cancel");
+            root.close();
+        });
+        second.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("second-cancel"));
+        second.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("second-enter"));
+        second.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("second-move"));
+
+        router.press(root, PointerEventData.button(709, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(709, 60, 10, PointerButton.SECONDARY));
+        first.setEnabled(false);
+
+        assertTrue(router.move(root, PointerEventData.position(709, 60, 10)).isEmpty());
+        assertEquals(List.of("first-cancel", "second-cancel"), events,
+            "all invalid presses are canceled, but routing must stop once the root is disposed");
+
+        router.close();
+    }
 }
