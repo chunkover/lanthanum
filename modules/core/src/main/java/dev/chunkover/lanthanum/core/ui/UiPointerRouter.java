@@ -544,6 +544,7 @@ public final class UiPointerRouter implements AutoCloseable {
     ) {
         if (pointers.get(state.pointerId) != state
             || state.presses.get(button) != press) return false;
+        if (press.releasing) return true;
         if (press.target == null || press.target.isDisposed()
             || !press.target.isEffectivelyVisibleAndEnabled()) return true;
         double dx = data.x() - press.pressX;
