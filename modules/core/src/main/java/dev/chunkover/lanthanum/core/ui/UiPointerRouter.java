@@ -64,6 +64,10 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
+        PressState inFlight = state.presses.get(data.button());
+        // A nested release for a button already in its UP callback is a no-op:
+        // it must not even publish hover transitions from the nested sample.
+        if (inFlight != null && inFlight.releasing) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         target = target.filter(element -> isValidTarget(root, element));
@@ -183,9 +187,6 @@ public final class UiPointerRouter implements AutoCloseable {
 
         PressState press = state.presses.get(data.button());
         if (press != null) {
-            // A POINTER_UP listener may synchronously route another release
-            // for this same button. The in-flight terminal transition owns it.
-            if (press.releasing) return target;
             if (!updateDrag(state, press, data, false, data.button())) {
                 return Optional.empty();
             }
