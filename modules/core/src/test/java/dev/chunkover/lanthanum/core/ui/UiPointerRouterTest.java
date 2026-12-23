@@ -3350,4 +3350,108 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void dragEndCanRepressSameButtonAndAcquireCaptureEvenWhenCallbackThrows() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 50))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(90, 0, 125, 40));
+        root.addChild(target).addChild(capture);
+        List<String> events = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("drag end failed");
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            target.addEventListener(UiEventType.DRAG_START, false,
+                event -> events.add("drag-start"));
+            target.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("pointer-up"));
+            target.addEventListener(UiEventType.DRAG_END, false, event -> {
+                events.add("drag-end");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(731, 10, 10, PointerButton.PRIMARY));
+                    assertTrue(router.capturePointer(731, capture));
+                    throw failure;
+                }
+            });
+            capture.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("capture-up"));
+            target.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("replacement-click"));
+
+            router.press(root, PointerEventData.button(731, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(731, 30, 10));
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> router.release(root,
+                    PointerEventData.button(731, 30, 10, PointerButton.PRIMARY))));
+
+            assertTrue(router.releasePointerCapture(731),
+                "the capture acquired by the reentrant press must survive the stale outer release");
+            assertEquals(List.of("drag-start", "pointer-up", "drag-end"), events);
+
+            assertTrue(router.capturePointer(731, capture));
+            router.release(root, PointerEventData.button(731, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("drag-start", "pointer-up", "drag-end",
+                "capture-up", "replacement-click"), events,
+                "the replacement press must remain live and complete its own release lifecycle");
+        }
+        root.close();
+    }
+
+    @Test
+    void dragEndReplacementCaptureSurvivesWhileAnotherButtonRemainsHeld() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 180, 50))
+            .setHitTestEnabled(false);
+        UiElement primary = new UiElement().setBounds(new Bounds2(0, 0, 35, 40));
+        UiElement secondary = new UiElement().setBounds(new Bounds2(45, 0, 80, 40));
+        UiElement oldCapture = new UiElement().setBounds(new Bounds2(90, 0, 120, 40));
+        UiElement newCapture = new UiElement().setBounds(new Bounds2(135, 0, 170, 40));
+        root.addChild(primary).addChild(secondary).addChild(oldCapture).addChild(newCapture);
+        List<String> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            oldCapture.addEventListener(UiEventType.POINTER_UP, false, event ->
+                events.add("old-up:" + ((PointerEventData) event.payload()).button()));
+            oldCapture.addEventListener(UiEventType.DRAG_END, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("old-end:" + data.button());
+                if (data.button() == PointerButton.PRIMARY && !replaced[0]) {
+                    replaced[0] = true;
+                    assertTrue(router.releasePointerCapture(data.pointerId()));
+                    router.press(root, PointerEventData.button(data.pointerId(), 10, 10,
+                        PointerButton.PRIMARY));
+                    assertTrue(router.capturePointer(data.pointerId(), newCapture));
+                }
+            });
+            newCapture.addEventListener(UiEventType.POINTER_UP, false, event ->
+                events.add("new-up:" + ((PointerEventData) event.payload()).button()));
+            primary.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("primary-click"));
+            secondary.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("secondary-click"));
+
+            router.press(root, PointerEventData.button(732, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(732, 55, 10, PointerButton.SECONDARY));
+            assertTrue(router.capturePointer(732, oldCapture));
+            router.move(root, PointerEventData.position(732, 30, 10));
+            events.clear();
+
+            router.release(root, PointerEventData.button(732, 30, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("old-up:PRIMARY", "old-end:PRIMARY"), events);
+            assertTrue(router.releasePointerCapture(732),
+                "the new capture must remain active for the reentrant primary press and held secondary press");
+
+            router.move(root, PointerEventData.position(732, 60, 10));
+            router.release(root, PointerEventData.button(732, 60, 10, PointerButton.SECONDARY));
+            router.release(root, PointerEventData.button(732, 10, 10, PointerButton.PRIMARY));
+
+            assertEquals(List.of("old-up:PRIMARY", "old-end:PRIMARY",
+                "new-up:SECONDARY", "secondary-click",
+                "new-up:PRIMARY", "primary-click"), events,
+                "the replacement capture must survive both stale outer cleanup and the other button's release");
+        }
+        root.close();
+    }
+
 }
