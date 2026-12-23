@@ -1825,6 +1825,113 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void pointerDownCallbackCanReplaceItsOwnPressWithoutOuterCleanup() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            target.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                events.add("down");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(736, 10, 10, PointerButton.PRIMARY));
+                }
+            });
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("cancel"));
+            target.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("up"));
+            target.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("click"));
+
+            router.press(root, PointerEventData.button(736, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("down", "cancel", "down"), events,
+                "the nested press must replace and cancel the in-flight outer press");
+
+            router.release(root, PointerEventData.button(736, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("down", "cancel", "down", "up", "click"), events,
+                "the replacement press must remain registered after the outer DOWN callback returns");
+        }
+
+        root.close();
+    }
+
+    @Test
+    void pointerDownCallbackCanAcquireCaptureForItsActivePress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 50))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(90, 0, 125, 40));
+        root.addChild(target).addChild(capture);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                events.add("target-down");
+                assertTrue(router.capturePointer(737, capture));
+            });
+            target.addEventListener(UiEventType.CLICK, false, event -> events.add("target-click"));
+            capture.addEventListener(UiEventType.POINTER_UP, false, event -> events.add("capture-up"));
+
+            router.press(root, PointerEventData.button(737, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.releasePointerCapture(737),
+                "capture acquired during DOWN must survive the remainder of the outer press call");
+            assertTrue(router.capturePointer(737, capture));
+            router.release(root, PointerEventData.button(737, 10, 10, PointerButton.PRIMARY));
+
+            assertEquals(List.of("target-down", "capture-up", "target-click"), events);
+        }
+
+        root.close();
+    }
+
+    @Test
+    void throwingPointerDownCallbackPreservesReentrantPressAndCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 140, 50))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(90, 0, 125, 40));
+        root.addChild(target).addChild(capture);
+        List<String> events = new ArrayList<>();
+        IllegalStateException failure = new IllegalStateException("outer down failed");
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            boolean[] replaced = {false};
+            target.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                events.add("target-down");
+                if (!replaced[0]) {
+                    replaced[0] = true;
+                    router.press(root, PointerEventData.button(738, 10, 10, PointerButton.PRIMARY));
+                    assertTrue(router.capturePointer(738, capture));
+                    throw failure;
+                }
+            });
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("target-cancel"));
+            target.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("target-click"));
+            capture.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("capture-up"));
+
+            assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> router.press(root,
+                    PointerEventData.button(738, 10, 10, PointerButton.PRIMARY))));
+            assertEquals(List.of("target-down", "target-cancel", "target-down"), events);
+
+            router.release(root, PointerEventData.button(738, 10, 10, PointerButton.PRIMARY));
+            assertEquals(List.of("target-down", "target-cancel", "target-down",
+                "capture-up", "target-click"), events,
+                "the throwing stale callback must not retire the replacement press or its capture");
+        }
+
+        root.close();
+    }
+
+    @Test
     void throwingPointerDownListenerRetiresOnlyTheOriginalPress() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
