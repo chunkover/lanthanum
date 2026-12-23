@@ -69,7 +69,11 @@ public final class UiPointerRouter implements AutoCloseable {
         target = target.filter(element -> isValidTarget(root, element));
         UiElement deliveryTarget = validCapture(state) ? state.capturedTarget : target.orElse(null);
         if (deliveryTarget != null) dispatch(deliveryTarget, UiEventType.POINTER_MOVE, data);
-        if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
+        // POINTER_MOVE listeners may mutate the tree while a button is held.
+        // Reconcile invalid presses before deriving any drag notifications.
+        cancelInvalidState(state, data);
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         updateDrags(state, data, true);
         return pointers.get(data.pointerId()) == state ? target : Optional.empty();
     }
