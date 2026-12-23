@@ -560,13 +560,21 @@ public final class UiPointerRouter implements AutoCloseable {
                 }
                 throw exception;
             }
-            // DRAG_START listeners may cancel the pointer or replace this
-            // button's press. Never deliver DRAG_MOVE for the stale press.
+            // DRAG_START listeners may cancel the pointer, replace this
+            // press, or invalidate its target/capture. Reconcile the live
+            // state before considering a subsequent DRAG_MOVE.
+            if (pointers.get(state.pointerId) != state) return false;
+            cancelInvalidState(state, data);
             if (pointers.get(state.pointerId) != state
-                || state.presses.get(button) != press) return false;
+                || state.presses.get(button) != press
+                || !isValidTarget(state.root, press.target)) return false;
         }
         if (press.dragging && emitMove) {
             dispatch(capturedOr(press.target, state), UiEventType.DRAG_MOVE, buttonData);
+            if (pointers.get(state.pointerId) != state) return false;
+            // DRAG_MOVE can invalidate any held button, not just the one
+            // whose drag event is currently being delivered.
+            cancelInvalidState(state, data);
             if (pointers.get(state.pointerId) != state
                 || state.presses.get(button) != press) return false;
         }
