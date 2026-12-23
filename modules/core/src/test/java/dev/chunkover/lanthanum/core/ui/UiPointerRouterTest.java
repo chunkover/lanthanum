@@ -2767,4 +2767,53 @@ class UiPointerRouterTest {
         router.close();
         firstRoot.close();
     }
+
+    @Test
+    void hoverExitCallbackDisposingRootPreventsStaleTargetDelivery() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+            .setHitTestEnabled(false);
+        UiElement first = new UiElement().setBounds(new Bounds2(0, 0, 35, 30));
+        UiElement next = new UiElement().setBounds(new Bounds2(50, 0, 85, 30));
+        root.addChild(first).addChild(next);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        first.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+            events.add("first-exit");
+            root.close();
+        });
+        next.addEventListener(UiEventType.POINTER_ENTER, false, event -> events.add("next-enter"));
+        next.addEventListener(UiEventType.POINTER_MOVE, false, event -> events.add("next-move"));
+
+        router.move(root, PointerEventData.position(707, 10, 10));
+        assertTrue(router.move(root, PointerEventData.position(707, 60, 10)).isEmpty());
+        assertEquals(List.of("first-exit"), events,
+            "a disposed root must not publish ENTER or deliver MOVE to the preselected target");
+
+        router.close();
+    }
+
+    @Test
+    void hoverEnterCallbackInvalidatingTargetRetiresHoverBeforeMoveDelivery() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 40))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 30));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        UiPointerRouter router = new UiPointerRouter();
+        target.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+            events.add(event.type());
+            target.setEnabled(false);
+        });
+        target.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add(event.type()));
+
+        assertTrue(router.move(root, PointerEventData.position(708, 10, 10)).isEmpty());
+        assertEquals(List.of(UiEventType.POINTER_ENTER, UiEventType.POINTER_EXIT), events,
+            "an ENTER callback that invalidates its target must not be followed by MOVE");
+
+        router.close();
+        root.close();
+    }
 }
