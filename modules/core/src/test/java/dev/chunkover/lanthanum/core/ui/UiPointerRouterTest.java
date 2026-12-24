@@ -1954,7 +1954,7 @@ class UiPointerRouterTest {
             if (!reentered[0]) {
                 reentered[0] = true;
                 holder[0].press(root,
-                    PointerEventData.button(748, 60, 10, PointerButton.PRIMARY));
+                    PointerEventData.button(748, 60, 10, PointerButton.MIDDLE));
                 assertTrue(holder[0].capturePointer(748, capture));
                 root.removeChild(replacement);
                 root.removeChild(capture);
