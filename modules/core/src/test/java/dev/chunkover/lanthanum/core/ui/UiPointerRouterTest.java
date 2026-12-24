@@ -1981,6 +1981,58 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void capturePointerRejectsWhenSameButtonInvalidReplacementWasDeferred() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 50))
+            .setHitTestEnabled(false);
+        UiElement original = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement replacement = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(100, 0, 140, 40));
+        root.addChild(original).addChild(replacement).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        boolean[] reentered = {false};
+        UiPointerRouter router = new UiPointerRouter();
+        holder[0] = router;
+        original.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("original-down"));
+        original.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("original-cancel");
+            if (!reentered[0]) {
+                reentered[0] = true;
+                holder[0].press(root,
+                    PointerEventData.button(750, 60, 10, PointerButton.PRIMARY));
+                root.removeChild(replacement);
+            }
+        });
+        replacement.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("replacement-down"));
+        replacement.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("replacement-cancel"));
+        replacement.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("replacement-up"));
+        replacement.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+        capture.addEventListener(UiEventType.POINTER_MOVE, false,
+            event -> events.add("capture-move"));
+
+        router.press(root, PointerEventData.button(750, 10, 10, PointerButton.PRIMARY));
+        root.removeChild(original);
+
+        assertFalse(router.capturePointer(750, capture),
+            "capture must not be installed while a deferred same-button replacement is invalid");
+        router.move(root, PointerEventData.move(750, 110, 10));
+        assertFalse(events.contains("capture-move"),
+            "a rejected capture must not receive subsequent pointer movement");
+        router.release(root, PointerEventData.button(750, 60, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("original-down", "original-cancel", "replacement-down",
+            "replacement-cancel"), events,
+            "the next release must cancel the invalid replacement without UP or CLICK");
+
+        router.close();
+        root.close();
+    }
+
+    @Test
     void sameButtonInvalidReplacementIsReconciledBeforeNextReleaseDelivery() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 50))
             .setHitTestEnabled(false);
