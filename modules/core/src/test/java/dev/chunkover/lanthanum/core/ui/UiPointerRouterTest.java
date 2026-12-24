@@ -4484,8 +4484,10 @@ class UiPointerRouterTest {
         assertEquals(1, events.stream().filter(value -> value.equals("down-new:90")).count());
         assertEquals(1, events.stream().filter(value -> value.equals("up-old:91")).count());
         assertEquals(1, events.stream().filter(value -> value.equals("click-old:91")).count());
+        assertTrue(router.cancel(91),
+            "pointer 91's independent hover state must remain tracked after its press completes");
         assertFalse(router.cancel(91),
-            "the completed pointer-91 session must not be affected by pointer 90's root switch");
+            "cancelling pointer 90 must not leave a second pointer-91 session behind");
 
         router.close();
         oldRoot.close();
