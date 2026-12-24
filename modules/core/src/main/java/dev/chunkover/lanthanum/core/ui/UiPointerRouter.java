@@ -80,7 +80,8 @@ public final class UiPointerRouter implements AutoCloseable {
         if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         updateDrags(state, data, true);
         pruneIfIdle(state);
-        return pointers.get(data.pointerId()) == state ? target : Optional.empty();
+        return pointers.get(data.pointerId()) == state
+            ? target.filter(element -> isValidTarget(root, element)) : Optional.empty();
     }
 
     public Optional<UiElement> press(UiElement root, PointerEventData data) {
@@ -209,6 +210,10 @@ public final class UiPointerRouter implements AutoCloseable {
         state.lastData = data;
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
+        PressState inFlight = state.presses.get(data.button());
+        // A nested release for a button already in its UP callback is a no-op:
+        // it must not publish hover transitions or duplicate terminal events.
+        if (inFlight != null && inFlight.releasing) return Optional.empty();
         Optional<UiElement> target = hitTester.hitTest(root, data.x(), data.y());
         if (!updateHover(state, target.orElse(null), data) || root.isDisposed()) return Optional.empty();
         target = target.filter(element -> isValidTarget(root, element));
