@@ -1873,6 +1873,63 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void invalidPressCancellationCallbackCanReplacePressAndCaptureWithoutOuterCleanup() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 50))
+            .setHitTestEnabled(false);
+        UiElement original = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement replacement = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        UiElement primary = new UiElement().setBounds(new Bounds2(100, 0, 140, 40))
+            .setFocusable(true);
+        UiElement capture = new UiElement().setBounds(new Bounds2(150, 0, 190, 40));
+        root.addChild(original).addChild(replacement).addChild(primary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        boolean[] reentered = {false};
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (element == primary) root.removeChild(original);
+            });
+        holder[0] = router;
+        original.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("original-down"));
+        original.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("original-cancel");
+            if (!reentered[0]) {
+                reentered[0] = true;
+                holder[0].press(root,
+                    PointerEventData.button(747, 60, 10, PointerButton.SECONDARY));
+                assertTrue(holder[0].capturePointer(747, capture));
+            }
+        });
+        replacement.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("replacement-down"));
+        replacement.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("replacement-click"));
+        capture.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("capture-up"));
+        primary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("primary-down"));
+        primary.addEventListener(UiEventType.CLICK, false,
+            event -> events.add("primary-click"));
+
+        router.press(root, PointerEventData.button(747, 10, 10, PointerButton.SECONDARY));
+        router.press(root, PointerEventData.button(747, 110, 10, PointerButton.PRIMARY));
+
+        assertEquals(List.of("original-down", "original-cancel", "replacement-down",
+            "primary-down"), events);
+        router.release(root, PointerEventData.button(747, 60, 10, PointerButton.SECONDARY));
+        router.release(root, PointerEventData.button(747, 110, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("original-down", "original-cancel", "replacement-down",
+            "primary-down", "capture-up", "replacement-click", "capture-up", "primary-click"),
+            events, "reentrant replacement and pointer-wide capture must both remain live");
+
+        router.close();
+        root.close();
+        original.close();
+        capture.close();
+    }
+
+    @Test
     void focusCallbackCanPressAnotherButtonWithoutSupersedingOuterPress() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 150, 50))
             .setHitTestEnabled(false);
