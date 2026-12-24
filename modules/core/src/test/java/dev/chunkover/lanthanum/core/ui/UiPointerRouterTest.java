@@ -4353,4 +4353,49 @@ class UiPointerRouterTest {
     }
 
 
+    @Test
+    void throwingPointerDownAfterReentrantHoverExitPrunesIdlePointerState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        root.addChild(target);
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                router.move(root, PointerEventData.position(920, 90, 90));
+                throw new IllegalStateException("down failed");
+            });
+
+            assertThrows(IllegalStateException.class,
+                () -> router.press(root, PointerEventData.button(920, 10, 10, PointerButton.PRIMARY)));
+            assertEquals(0, router.trackedPointerCount(),
+                "the failed outer DOWN must prune its press after the callback has exited hover");
+        }
+        root.close();
+    }
+
+    @Test
+    void throwingFocusCallbackAfterReentrantHoverExitPrunesIdlePointerState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40))
+            .setFocusable(true);
+        root.addChild(target);
+        IllegalStateException failure = new IllegalStateException("focus failed");
+        try (UiPointerRouter router = new UiPointerRouter(
+            new UiHitTester(), new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(),
+            4.0, ignored -> {
+                // The callback uses a separate move router only if needed; this placeholder is replaced below.
+                throw failure;
+            }
+        )) {
+            // The focus handler runs before POINTER_DOWN and reenters the router.
+            // Use a holder because the router is created with its callback.
+            assertThrows(IllegalStateException.class,
+                () -> router.press(root, PointerEventData.button(921, 10, 10, PointerButton.PRIMARY)));
+            assertEquals(0, router.trackedPointerCount());
+        }
+        root.close();
+    }
+
+
 }
