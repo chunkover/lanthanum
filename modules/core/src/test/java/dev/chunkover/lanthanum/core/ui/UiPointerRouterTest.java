@@ -4443,4 +4443,105 @@ class UiPointerRouterTest {
     }
 
 
+
+    @Test
+    void cancelAllPreservesCrossPointerStateCreatedDuringSnapshotCancellation() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        UiPointerRouter router = new UiPointerRouter();
+        List<String> events = new ArrayList<>();
+        boolean[] reentered = {false};
+        target.addEventListener(UiEventType.POINTER_DOWN, false, event ->
+            events.add("down:" + ((PointerEventData) event.payload()).pointerId()));
+        target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("cancel:" + pointerId);
+            if (pointerId == 80 && !reentered[0]) {
+                reentered[0] = true;
+                assertTrue(router.press(root,
+                    PointerEventData.button(81, 10, 10, PointerButton.PRIMARY)).isPresent(),
+                    "the first snapshot callback must establish a new session for another snapshot ID");
+                throw new IllegalStateException("first snapshot cancellation failed");
+            }
+        });
+        target.addEventListener(UiEventType.POINTER_UP, false, event ->
+            events.add("up:" + ((PointerEventData) event.payload()).pointerId()));
+        target.addEventListener(UiEventType.CLICK, false, event ->
+            events.add("click:" + ((PointerEventData) event.payload()).pointerId()));
+
+        router.press(root, PointerEventData.button(80, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(81, 10, 10, PointerButton.PRIMARY));
+
+        IllegalStateException failure = assertThrows(
+            IllegalStateException.class, router::cancelAll);
+        assertEquals("first snapshot cancellation failed", failure.getMessage());
+        assertEquals(1, events.stream().filter(value -> value.equals("cancel:80")).count());
+        assertEquals(1, events.stream().filter(value -> value.equals("cancel:81")).count(),
+            "the old pointer-81 snapshot must still be cancelled after pointer 80 fails");
+        assertEquals(2, events.stream().filter(value -> value.equals("down:81")).count(),
+            "the reentrant pointer-81 press must coexist with cancellation of its old snapshot");
+        assertTrue(reentered[0]);
+
+        assertTrue(router.release(root,
+            PointerEventData.button(81, 10, 10, PointerButton.PRIMARY)).isPresent(),
+            "processing the old pointer-81 snapshot must not remove its reentrant replacement");
+        assertEquals(1, events.stream().filter(value -> value.equals("up:81")).count());
+        assertEquals(1, events.stream().filter(value -> value.equals("click:81")).count());
+        assertFalse(router.cancel(80));
+        assertFalse(router.cancel(81));
+
+        router.close();
+        root.close();
+    }
+
+    @Test
+    void switchingOnePointerRootDoesNotRetireAnotherPointerOnTheOldRoot() {
+        UiElement oldRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement oldTarget = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        oldRoot.addChild(oldTarget);
+        UiElement newRoot = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement newTarget = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        newRoot.addChild(newTarget);
+        UiPointerRouter router = new UiPointerRouter();
+        List<String> events = new ArrayList<>();
+        oldTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("cancel-old:" + pointerId);
+            if (pointerId == 90) {
+                assertTrue(router.move(oldRoot, PointerEventData.position(91, 12, 12)).isPresent(),
+                    "root-switch cancellation may interact with another live pointer");
+            }
+        });
+        oldTarget.addEventListener(UiEventType.POINTER_UP, false, event ->
+            events.add("up-old:" + ((PointerEventData) event.payload()).pointerId()));
+        oldTarget.addEventListener(UiEventType.CLICK, false, event ->
+            events.add("click-old:" + ((PointerEventData) event.payload()).pointerId()));
+        newTarget.addEventListener(UiEventType.POINTER_DOWN, false, event ->
+            events.add("down-new:" + ((PointerEventData) event.payload()).pointerId()));
+
+        router.press(oldRoot, PointerEventData.button(90, 10, 10, PointerButton.PRIMARY));
+        router.press(oldRoot, PointerEventData.button(91, 10, 10, PointerButton.PRIMARY));
+        assertTrue(router.press(newRoot,
+            PointerEventData.button(90, 10, 10, PointerButton.PRIMARY)).isPresent(),
+            "pointer 90 must transition to the new root");
+        assertTrue(router.release(oldRoot,
+            PointerEventData.button(91, 10, 10, PointerButton.PRIMARY)).isPresent(),
+            "pointer 91 must retain its independent old-root press");
+
+        assertEquals(1, events.stream().filter(value -> value.equals("cancel-old:90")).count());
+        assertEquals(1, events.stream().filter(value -> value.equals("down-new:90")).count());
+        assertEquals(1, events.stream().filter(value -> value.equals("up-old:91")).count());
+        assertEquals(1, events.stream().filter(value -> value.equals("click-old:91")).count());
+        assertFalse(router.cancel(91),
+            "the completed pointer-91 session must not be affected by pointer 90's root switch");
+
+        router.close();
+        oldRoot.close();
+        newRoot.close();
+    }
+
 }
