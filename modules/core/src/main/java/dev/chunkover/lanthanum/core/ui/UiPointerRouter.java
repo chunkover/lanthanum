@@ -25,8 +25,6 @@ public final class UiPointerRouter implements AutoCloseable {
     private final double dragThreshold;
     private final Consumer<UiElement> pressFocusHandler;
     private final Map<Integer, PointerState> pointers = new HashMap<>();
-    // IDs whose old sessions are still waiting in the current cancelAll snapshot.
-    private final java.util.Set<Integer> cancellingPointerIds = new java.util.HashSet<>();
     private boolean closed;
 
     public UiPointerRouter() {
@@ -361,16 +359,8 @@ public final class UiPointerRouter implements AutoCloseable {
             if (pointers.get(state.pointerId) == state) pointers.remove(state.pointerId);
         }
 
-        cancellingPointerIds.addAll(
-            java.util.Arrays.stream(states).map(state -> state.pointerId).toList()
-        );
         Throwable failure = null;
         for (PointerState state : states) {
-            // The current state's EXIT is delivered before its cancellation
-            // callbacks, so same-ID reentrant input can safely start a new
-            // session. Other snapshot IDs remain blocked until their old
-            // sessions have emitted their terminal notifications.
-            cancellingPointerIds.remove(state.pointerId);
             try {
                 cancelState(state);
             } catch (RuntimeException | Error exception) {
@@ -461,9 +451,6 @@ public final class UiPointerRouter implements AutoCloseable {
     private PointerState stateFor(UiElement root, int pointerId) {
         Objects.requireNonNull(root, "root");
         if (root.isDisposed()) throw new IllegalArgumentException("Pointer root has been disposed");
-        if (cancellingPointerIds.contains(pointerId)) {
-            throw new IllegalStateException("Pointer is awaiting cancellation by cancelAll");
-        }
         PointerState state = pointers.get(pointerId);
         if (state != null && state.root != root) {
             cancel(pointerId);
