@@ -125,6 +125,7 @@ public final class UiPointerRouter implements AutoCloseable {
             if (state.presses.isEmpty() && state.capturedTarget != null) {
                 UiElement previousCapture = state.capturedTarget;
                 state.capturedTarget = null;
+                pruneIfIdle(state);
                 if (previousCapture != previous.target && !previousCapture.isDisposed()) {
                     dispatch(previousCapture, UiEventType.POINTER_CANCEL, data);
                     if (pointers.get(data.pointerId()) != state) return Optional.empty();
@@ -738,7 +739,15 @@ public final class UiPointerRouter implements AutoCloseable {
                 state.hovered = null;
                 long exitTransition = ++state.hoverGeneration;
                 if (!next.isDisposed()) {
-                    dispatch(next, UiEventType.POINTER_EXIT, data);
+                    try {
+                        dispatch(next, UiEventType.POINTER_EXIT, data);
+                    } catch (RuntimeException | Error exception) {
+                        // ENTER invalidated the target and this EXIT is its
+                        // terminal notification. Retire an otherwise idle
+                        // pointer even when that notification fails.
+                        pruneIfIdle(state);
+                        throw exception;
+                    }
                 }
                 if (pointers.get(state.pointerId) != state
                     || state.hoverGeneration != exitTransition) {
