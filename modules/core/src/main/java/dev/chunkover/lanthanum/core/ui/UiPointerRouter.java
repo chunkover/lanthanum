@@ -476,21 +476,30 @@ public final class UiPointerRouter implements AutoCloseable {
         java.util.List<UiElement> cancelledPressTargets = new java.util.ArrayList<>();
         java.util.List<UiElement> cancelledCaptureTargets = new java.util.ArrayList<>();
         Throwable failure = null;
-        for (Map.Entry<PointerButton, PressState> entry
-            : java.util.List.copyOf(state.presses.entrySet())) {
-            // Earlier cancellation callbacks may have replaced a later
-            // button's press while retaining this PointerState. Only retire
-            // the exact press captured by the snapshot, never its replacement.
-            if (state.presses.get(entry.getKey()) != entry.getValue()) continue;
-            UiElement target = entry.getValue().target;
-            if (target != null && !isValidTarget(state.root, target)) {
+        // Reconcile each button at most once per pass. Unlike a one-time
+        // snapshot, this also sees invalid presses created for other buttons
+        // by cancellation callbacks. The per-button guard prevents a listener
+        // that continually replaces its own invalid press from looping forever.
+        java.util.EnumSet<PointerButton> reconciledButtons =
+            java.util.EnumSet.noneOf(PointerButton.class);
+        boolean foundInvalidPress;
+        do {
+            foundInvalidPress = false;
+            for (PointerButton button : PointerButton.values()) {
+                if (reconciledButtons.contains(button)) continue;
+                PressState press = state.presses.get(button);
+                if (press == null || press.target == null
+                    || isValidTarget(state.root, press.target)) continue;
+
+                reconciledButtons.add(button);
+                foundInvalidPress = true;
+                UiElement target = press.target;
                 cancelledPressTargets.add(target);
-                state.presses.remove(entry.getKey());
+                state.presses.remove(button);
                 if (target == capture) captureCancelledByPress = true;
                 if (!target.isDisposed()) {
                     try {
-                        dispatch(target, UiEventType.POINTER_CANCEL,
-                            withButton(data, entry.getKey()));
+                        dispatch(target, UiEventType.POINTER_CANCEL, withButton(data, button));
                     } catch (RuntimeException | Error exception) {
                         failure = appendFailure(failure, exception);
                     }
@@ -502,7 +511,7 @@ public final class UiPointerRouter implements AutoCloseable {
                     return;
                 }
             }
-        }
+        } while (foundInvalidPress);
 
         // Validate the live capture, not only the snapshot from method entry.
         // Press cancellation callbacks may replace that capture and invalidate
