@@ -1629,7 +1629,6 @@ class UiPointerRouterTest {
         UiElement capture = new UiElement().setBounds(new Bounds2(100, 0, 140, 40));
         root.addChild(secondary).addChild(primary).addChild(capture);
         List<String> events = new ArrayList<>();
-        UiPointerRouter[] holder = new UiPointerRouter[1];
         UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
             new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
                 if (element == primary) {
@@ -1637,7 +1636,6 @@ class UiPointerRouterTest {
                     root.removeChild(capture);
                 }
             });
-        holder[0] = router;
         secondary.addEventListener(UiEventType.POINTER_DOWN, false,
             event -> events.add("secondary-down"));
         secondary.addEventListener(UiEventType.POINTER_CANCEL, false,
@@ -1656,6 +1654,8 @@ class UiPointerRouterTest {
             "focus-time tree mutations must cancel invalid secondary state before outer DOWN");
         router.close();
         root.close();
+        secondary.close();
+        capture.close();
     }
 
     @Test
@@ -1703,6 +1703,8 @@ class UiPointerRouterTest {
             "the failed focus operation must reconcile other invalid state and preserve its primary failure");
         router.close();
         root.close();
+        secondary.close();
+        capture.close();
     }
 
     @Test
