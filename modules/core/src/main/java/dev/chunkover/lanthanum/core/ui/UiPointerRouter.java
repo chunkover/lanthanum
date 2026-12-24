@@ -570,7 +570,27 @@ public final class UiPointerRouter implements AutoCloseable {
             }
             liveCapture = state.capturedTarget;
         }
-        if (state.presses.isEmpty()) state.capturedTarget = null;
+        // Capture is pointer-wide, but it cannot outlive the final press.
+        // Retire a distinct live capture with its own cancellation notification
+        // instead of silently dropping it when invalidation removes every press.
+        if (state.presses.isEmpty() && state.capturedTarget != null) {
+            UiElement idleCapture = state.capturedTarget;
+            state.capturedTarget = null;
+            boolean alreadyCancelled = cancelledPressTargets.contains(idleCapture)
+                || cancelledCaptureTargets.contains(idleCapture);
+            if (!alreadyCancelled && !idleCapture.isDisposed()) {
+                cancelledCaptureTargets.add(idleCapture);
+                try {
+                    dispatch(idleCapture, UiEventType.POINTER_CANCEL, data);
+                } catch (RuntimeException | Error exception) {
+                    failure = appendFailure(failure, exception);
+                }
+                if (pointers.get(data.pointerId()) != state) {
+                    rethrowFailure(failure);
+                    return;
+                }
+            }
+        }
         if (failure != null) {
             // Cancellation callbacks may fail after retiring the final
             // press/capture. Do not retain an otherwise unobservable session,
