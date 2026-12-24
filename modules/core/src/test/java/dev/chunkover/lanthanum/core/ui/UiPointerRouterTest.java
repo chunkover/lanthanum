@@ -4293,4 +4293,64 @@ class UiPointerRouterTest {
     }
 
 
+    @Test
+    void throwingInvalidPressAndCaptureCancellationPrunesIdlePointerState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(40, 0, 40, 40));
+        root.addChild(pressed);
+        root.addChild(captured);
+        int[] pressCancels = {0};
+        int[] captureCancels = {0};
+        pressed.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            pressCancels[0]++;
+            throw new IllegalStateException("press cancellation failed");
+        });
+        captured.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            captureCancels[0]++;
+            throw new IllegalArgumentException("capture cancellation failed");
+        });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(910, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(910, captured));
+            router.move(root, PointerEventData.position(910, 90, 90));
+            pressed.setEnabled(false);
+            captured.setEnabled(false);
+
+            IllegalStateException failure = assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(910, 90, 90)));
+            assertEquals("press cancellation failed", failure.getMessage());
+            assertEquals(1, failure.getSuppressed().length,
+                "capture cancellation failure must be retained");
+            assertEquals(1, pressCancels[0]);
+            assertEquals(1, captureCancels[0]);
+            assertEquals(0, router.trackedPointerCount(),
+                "a failed final press/capture cancellation must not leak an idle pointer");
+        }
+        root.close();
+    }
+
+    @Test
+    void throwingPointerExitPrunesTheLastHoverState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        root.addChild(target);
+        target.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> { throw new IllegalStateException("exit failed"); });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.move(root, PointerEventData.position(911, 10, 10));
+            assertEquals(1, router.trackedPointerCount());
+            assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(911, 90, 90)));
+            assertEquals(0, router.trackedPointerCount(),
+                "EXIT clears hover before dispatch, so its throwing path must prune the idle state");
+        }
+        root.close();
+    }
+
+
 }
