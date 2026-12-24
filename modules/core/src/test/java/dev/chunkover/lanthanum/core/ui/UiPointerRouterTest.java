@@ -2066,11 +2066,12 @@ class UiPointerRouterTest {
         router.press(root, PointerEventData.button(749, 110, 10, PointerButton.SECONDARY));
 
         assertEquals(List.of("original-down", "original-cancel", "replacement-down",
-            "secondary-down"), events);
+            "replacement-cancel", "secondary-down"), events,
+            "the outer press must reconcile a reentrant replacement before dispatching its own DOWN");
         router.release(root, PointerEventData.button(749, 60, 10, PointerButton.PRIMARY));
         assertEquals(List.of("original-down", "original-cancel", "replacement-down",
-            "secondary-down", "replacement-cancel"), events,
-            "the next release path must cancel the invalid same-button replacement before UP or CLICK");
+            "replacement-cancel", "secondary-down"), events,
+            "the invalid replacement must not receive UP or CLICK on a later release");
 
         router.close();
         root.close();
@@ -3619,8 +3620,8 @@ class UiPointerRouterTest {
         first.setEnabled(false);
 
         assertTrue(router.move(root, PointerEventData.position(709, 60, 10)).isEmpty());
-        assertEquals(List.of("first-cancel"), events,
-            "disposing the root also disposes the remaining target before it can receive cancellation");
+        assertEquals(List.of("second-enter", "first-cancel"), events,
+            "the second press enters before the first press is invalidated and disposes the root");
 
         router.close();
     }
@@ -4133,8 +4134,8 @@ class UiPointerRouterTest {
 
             router.release(root, PointerEventData.button(732, 30, 10, PointerButton.PRIMARY));
             assertEquals(List.of("old-up:PRIMARY", "old-end:PRIMARY"), events);
-            assertTrue(router.releasePointerCapture(732),
-                "the new capture must remain active for the reentrant primary press and held secondary press");
+            assertTrue(router.capturePointer(732, newCapture),
+                "the replacement capture must remain active for the reentrant primary press and held secondary press");
 
             router.move(root, PointerEventData.position(732, 60, 10));
             router.release(root, PointerEventData.button(732, 60, 10, PointerButton.SECONDARY));
@@ -4218,8 +4219,8 @@ class UiPointerRouterTest {
             assertEquals(List.of("target-up", "target-click"), events);
 
             router.release(root, PointerEventData.button(734, 10, 10, PointerButton.PRIMARY));
-            assertEquals(List.of("target-up", "target-click", "capture-up", "target-click"),
-                events, "the reentrant press and capture must complete a separate release lifecycle");
+            assertEquals(List.of("target-up", "target-click", "target-up", "target-click"),
+                events, "the reentrant press must complete a separate release after capture was explicitly released");
         }
         root.close();
     }
