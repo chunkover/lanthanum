@@ -4547,4 +4547,58 @@ class UiPointerRouterTest {
         root.close();
     }
 
+    @Test
+    void cancellingOnePointerCanReplaceAnotherPointerWithoutStaleCleanup() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 180, 60))
+            .setHitTestEnabled(false);
+        UiElement targetA = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement targetB = new UiElement().setBounds(new Bounds2(45, 0, 85, 40));
+        UiElement captureB = new UiElement().setBounds(new Bounds2(100, 0, 145, 40));
+        root.addChild(targetA).addChild(targetB).addChild(captureB);
+        UiPointerRouter router = new UiPointerRouter();
+        List<String> events = new ArrayList<>();
+        boolean[] replaced = {false};
+
+        targetA.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("a-cancel");
+            if (!replaced[0]) {
+                replaced[0] = true;
+                assertTrue(router.cancel(802),
+                    "pointer A's callback must be able to retire pointer B's old session");
+                router.press(root,
+                    PointerEventData.button(802, 55, 10, PointerButton.PRIMARY));
+                assertTrue(router.capturePointer(802, captureB),
+                    "the replacement pointer B session must be able to acquire capture");
+            }
+        });
+        targetB.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("b-old-cancel"));
+        captureB.addEventListener(UiEventType.POINTER_UP, false,
+            event -> events.add("b-replacement-up"));
+        captureB.addEventListener(UiEventType.DRAG_END, false,
+            event -> events.add("b-replacement-drag-end"));
+
+        router.press(root, PointerEventData.button(801, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(802, 55, 10, PointerButton.PRIMARY));
+        assertTrue(router.capturePointer(802, captureB));
+        router.move(root, PointerEventData.position(802, 65, 10));
+
+        assertTrue(router.cancel(801));
+        assertEquals(List.of("b-old-cancel", "a-cancel"), events,
+            "the old B session is retired before A's callback establishes its replacement");
+
+        router.move(root, PointerEventData.position(802, 75, 10));
+        router.release(root,
+            PointerEventData.button(802, 75, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("b-old-cancel", "a-cancel",
+            "b-replacement-up", "b-replacement-drag-end"), events,
+            "A's stale cancellation must not erase B's replacement press or capture");
+
+        assertTrue(router.cancel(802),
+            "the replacement B hover state remains independently tracked");
+        assertFalse(router.cancel(802));
+        router.close();
+        root.close();
+    }
+
 }
