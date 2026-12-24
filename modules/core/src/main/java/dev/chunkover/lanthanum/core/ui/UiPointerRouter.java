@@ -376,8 +376,8 @@ public final class UiPointerRouter implements AutoCloseable {
     }
 
     private void cancelState(PointerState state) {
-        java.util.List<Map.Entry<PointerButton, PressState>> presses =
-            java.util.List.copyOf(state.presses.entrySet());
+        java.util.List<Map.Entry<PointerButton, PressState>> presses = new java.util.ArrayList<>();
+        state.presses.forEach((button, press) -> presses.add(Map.entry(button, press)));
         UiElement capture = state.capturedTarget;
         UiElement hovered = state.hovered;
         state.presses.clear();
@@ -603,7 +603,11 @@ public final class UiPointerRouter implements AutoCloseable {
     }
 
     private void updateDrags(PointerState state, PointerEventData data, boolean emitMove) {
-        for (Map.Entry<PointerButton, PressState> entry : java.util.List.copyOf(state.presses.entrySet())) {
+        // EnumMap entry objects may remain backed by the map. Capture immutable
+        // button/press pairs so reentrant replacement cannot rewrite this sample.
+        java.util.List<Map.Entry<PointerButton, PressState>> snapshot = new java.util.ArrayList<>();
+        state.presses.forEach((button, press) -> snapshot.add(Map.entry(button, press)));
+        for (Map.Entry<PointerButton, PressState> entry : snapshot) {
             if (pointers.get(state.pointerId) != state
                 || state.presses.get(entry.getKey()) != entry.getValue()) return;
             if (!updateDrag(state, entry.getValue(), data, emitMove, entry.getKey())) return;
