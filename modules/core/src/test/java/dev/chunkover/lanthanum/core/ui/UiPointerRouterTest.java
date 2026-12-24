@@ -4381,18 +4381,19 @@ class UiPointerRouterTest {
             .setFocusable(true);
         root.addChild(target);
         IllegalStateException failure = new IllegalStateException("focus failed");
-        try (UiPointerRouter router = new UiPointerRouter(
+        UiPointerRouter[] routerRef = new UiPointerRouter[1];
+        routerRef[0] = new UiPointerRouter(
             new UiHitTester(), new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(),
             4.0, ignored -> {
-                // The callback uses a separate move router only if needed; this placeholder is replaced below.
+                routerRef[0].move(root, PointerEventData.position(921, 90, 90));
                 throw failure;
             }
-        )) {
-            // The focus handler runs before POINTER_DOWN and reenters the router.
-            // Use a holder because the router is created with its callback.
+        );
+        try (UiPointerRouter router = routerRef[0]) {
             assertThrows(IllegalStateException.class,
                 () -> router.press(root, PointerEventData.button(921, 10, 10, PointerButton.PRIMARY)));
-            assertEquals(0, router.trackedPointerCount());
+            assertEquals(0, router.trackedPointerCount(),
+                "the failed focus callback must not leave an idle pointer after its reentrant hover exit");
         }
         root.close();
     }
