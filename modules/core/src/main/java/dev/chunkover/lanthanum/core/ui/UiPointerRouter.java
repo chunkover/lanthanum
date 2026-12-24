@@ -308,7 +308,11 @@ public final class UiPointerRouter implements AutoCloseable {
             cancelInvalidState(state, state.lastData);
             if (pointers.get(pointerId) != state) return false;
         }
-        if (state == null || state.presses.values().stream().noneMatch(press -> press.target != null)
+        if (state == null
+            || state.presses.values().stream().noneMatch(
+                press -> press.target != null && isValidTarget(state.root, press.target))
+            || state.presses.values().stream().anyMatch(
+                press -> press.target != null && !isValidTarget(state.root, press.target))
             || !isValidTarget(state.root, target)) return false;
         state.capturedTarget = target;
         return true;
