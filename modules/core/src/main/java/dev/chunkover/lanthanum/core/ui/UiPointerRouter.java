@@ -79,6 +79,7 @@ public final class UiPointerRouter implements AutoCloseable {
         cancelInvalidState(state, data);
         if (pointers.get(data.pointerId()) != state || root.isDisposed()) return Optional.empty();
         updateDrags(state, data, true);
+        pruneIfIdle(state);
         return pointers.get(data.pointerId()) == state ? target : Optional.empty();
     }
 
@@ -268,6 +269,9 @@ public final class UiPointerRouter implements AutoCloseable {
             // button; post-callback cleanup must never remove that new press.
             state.presses.remove(data.button());
             if (state.presses.isEmpty()) state.capturedTarget = null;
+            // A terminal callback may reenter routing. Retire a fully idle
+            // pointer first so that reentrant input creates a fresh session.
+            pruneIfIdle(state);
 
             if (emitDragEnd && dragTarget != null) {
                 dispatch(dragTarget, UiEventType.DRAG_END, withButton(data, data.button()));
@@ -277,6 +281,7 @@ public final class UiPointerRouter implements AutoCloseable {
             return target;
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
+        pruneIfIdle(state);
         return target;
     }
 
@@ -294,9 +299,10 @@ public final class UiPointerRouter implements AutoCloseable {
         target.ifPresent(element -> dispatch(element, UiEventType.SCROLL, data));
         // SCROLL listeners may synchronously invalidate the hit target or
         // replace/cancel this pointer. Do not return a stale routed target.
-        return pointers.get(data.pointerId()) == state
-            ? target.filter(element -> isValidTarget(root, element))
-            : Optional.empty();
+        if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        Optional<UiElement> result = target.filter(element -> isValidTarget(root, element));
+        pruneIfIdle(state);
+        return result;
     }
 
     /** Captures subsequent move/up events to an element in this pointer's active root. */
@@ -555,6 +561,22 @@ public final class UiPointerRouter implements AutoCloseable {
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
         rethrowFailure(failure);
+    }
+
+    /**
+     * Drops pointer sessions that no longer own any observable routing state.
+     * Hovered pointers remain tracked so their next sample can emit EXIT;
+     * held buttons remain tracked even when pressed outside the UI.
+     */
+    private void pruneIfIdle(PointerState state) {
+        if (state.presses.isEmpty() && state.capturedTarget == null && state.hovered == null
+            && pointers.get(state.pointerId) == state) {
+            pointers.remove(state.pointerId);
+        }
+    }
+
+    int trackedPointerCount() {
+        return pointers.size();
     }
 
     private static boolean isValidTarget(UiElement root, UiElement target) {
