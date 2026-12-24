@@ -4399,4 +4399,48 @@ class UiPointerRouterTest {
     }
 
 
+    @Test
+    void throwingCaptureCancellationWhenReplacingLastPressDoesNotLeakIdleState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement capture = new UiElement().setBounds(new Bounds2(40, 0, 80, 40));
+        root.addChild(pressed).addChild(capture);
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> { throw new IllegalStateException("capture cancel failed"); });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.press(root, PointerEventData.button(922, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(922, capture));
+            router.move(root, PointerEventData.position(922, 90, 90));
+
+            assertThrows(IllegalStateException.class,
+                () -> router.press(root, PointerEventData.button(922, 90, 90, PointerButton.PRIMARY)));
+            assertEquals(0, router.trackedPointerCount(),
+                "the old press and capture are retired before the throwing capture callback");
+        }
+        root.close();
+    }
+
+    @Test
+    void throwingExitAfterEnterInvalidatesTargetPrunesIdlePointerState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        root.addChild(target);
+        target.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> target.setEnabled(false));
+        target.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> { throw new IllegalStateException("invalidated target exit failed"); });
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            assertThrows(IllegalStateException.class,
+                () -> router.move(root, PointerEventData.position(923, 10, 10)));
+            assertEquals(0, router.trackedPointerCount(),
+                "the follow-up EXIT retires the invalid hover even when its callback throws");
+        }
+        root.close();
+    }
+
+
 }
