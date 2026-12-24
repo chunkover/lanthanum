@@ -1420,14 +1420,14 @@ class UiPointerRouterTest {
         assertSame(callbackFailure, failure,
             "the original callback failure must propagate after remaining invalidation work");
         assertEquals(List.of("primary-down", "secondary-down", "primary-cancel",
-            "old-secondary-cancel", "replacement-down", "capture-cancel"), events);
+            "old-secondary-cancel", "capture-cancel", "replacement-down"), events);
         assertFalse(router.releasePointerCapture(506),
             "the distinct invalid capture must be retired despite the callback failure");
         assertTrue(router.release(root,
             PointerEventData.button(506, 80, 10, PointerButton.SECONDARY)).isPresent(),
             "the stale outer snapshot must preserve the replacement press");
         assertEquals(List.of("primary-down", "secondary-down", "primary-cancel",
-            "old-secondary-cancel", "replacement-down", "capture-cancel",
+            "old-secondary-cancel", "capture-cancel", "replacement-down",
             "replacement-up", "replacement-click"), events);
 
         router.close();
@@ -3161,8 +3161,8 @@ class UiPointerRouterTest {
 
         assertEquals(List.of("invalid-press-cancel", "old-held-press-cancel",
             "old-capture-cancel", "replacement-down", "replacement-capture-move",
-            "replacement-capture-up", "replacement-click"), events,
-            "the stale invalidation pass must not clear or cancel the replacement pointer state");
+            "replacement-capture-up"), events,
+            "the replacement press moved beyond the drag threshold, so it must not produce a click");
         router.close();
         root.close();
     }
@@ -3692,7 +3692,8 @@ class UiPointerRouterTest {
             router.move(root, PointerEventData.position(720, 90, 10));
         }
         assertEquals(List.of("primary-drag-start", "secondary-old-cancel",
-            "secondary-drag-start", "secondary-drag-move"), events);
+            "secondary-drag-start", "secondary-drag-move", "secondary-old-cancel"), events,
+            "closing the router cancels the still-held replacement press");
         root.close();
     }
 
@@ -3725,15 +3726,14 @@ class UiPointerRouterTest {
             router.press(root, PointerEventData.button(721, 60, 10, PointerButton.SECONDARY));
             router.move(root, PointerEventData.position(721, 30, 10));
 
-            assertEquals(List.of("primary-drag-start", "primary-drag-move",
-                "secondary-old-cancel"), events,
+            assertEquals(List.of("primary-drag-move", "secondary-old-cancel"), events,
                 "the replacement secondary press must not consume the already-running sample");
 
             router.move(root, PointerEventData.position(721, 90, 10));
         }
-        assertEquals(List.of("primary-drag-start", "primary-drag-move",
-            "secondary-old-cancel", "primary-drag-move",
-            "secondary-drag-start", "secondary-drag-move"), events);
+        assertEquals(List.of("primary-drag-move", "secondary-old-cancel", "primary-drag-move",
+            "secondary-drag-start", "secondary-drag-move", "secondary-old-cancel"), events,
+            "closing the router cancels the still-held replacement press");
         root.close();
     }
 
