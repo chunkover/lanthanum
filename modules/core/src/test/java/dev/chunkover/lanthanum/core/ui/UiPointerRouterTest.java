@@ -4257,4 +4257,40 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void idlePointerStatesArePrunedAfterHoverExitAndTerminalInput() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        target.addEventListener(UiEventType.POINTER_ENTER, false,
+            event -> events.add("enter"));
+        target.addEventListener(UiEventType.POINTER_EXIT, false,
+            event -> events.add("exit"));
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            router.move(root, PointerEventData.position(900, 10, 10));
+            assertEquals(1, router.trackedPointerCount(),
+                "a hovered pointer must remain tracked to receive its eventual EXIT");
+            router.move(root, PointerEventData.position(900, 80, 80));
+            assertEquals(0, router.trackedPointerCount(),
+                "a pointer with no hover, presses, or capture must be removed");
+
+            router.press(root, PointerEventData.button(901, 80, 80, PointerButton.PRIMARY));
+            assertEquals(1, router.trackedPointerCount(),
+                "a held button remains tracked even when pressed outside the UI");
+            router.release(root, PointerEventData.button(901, 80, 80, PointerButton.PRIMARY));
+            assertEquals(0, router.trackedPointerCount(),
+                "releasing the last outside-UI press must remove the idle state");
+
+            router.scroll(root, PointerEventData.scroll(902, 80, 80, 0, 1));
+            assertEquals(0, router.trackedPointerCount(),
+                "a scroll sample outside the UI must not leave an empty pointer state");
+        }
+        assertEquals(List.of("enter", "exit"), events);
+        root.close();
+    }
+
+
 }
