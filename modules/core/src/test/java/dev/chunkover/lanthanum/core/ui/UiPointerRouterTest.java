@@ -4585,7 +4585,7 @@ class UiPointerRouterTest {
 
         assertTrue(router.cancel(801));
         assertEquals(List.of("b-old-cancel", "a-cancel"), events,
-            "the old B session is retired before A's callback establishes its replacement");
+            "the old B session is retired before A's callback establishes its replacement; actual=" + events);
 
         router.move(root, PointerEventData.position(802, 75, 10));
         router.release(root,
