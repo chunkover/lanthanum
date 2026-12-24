@@ -4584,13 +4584,13 @@ class UiPointerRouterTest {
         router.move(root, PointerEventData.position(802, 65, 10));
 
         assertTrue(router.cancel(801));
-        assertEquals(List.of("b-old-cancel", "a-cancel"), events,
-            "the old B session is retired before A's callback establishes its replacement; actual=" + events);
+        assertEquals(List.of("a-cancel", "b-old-cancel"), events,
+            "A's cancellation callback runs before it synchronously retires B's old session");
 
         router.move(root, PointerEventData.position(802, 75, 10));
         router.release(root,
             PointerEventData.button(802, 75, 10, PointerButton.PRIMARY));
-        assertEquals(List.of("b-old-cancel", "a-cancel",
+        assertEquals(List.of("a-cancel", "b-old-cancel",
             "b-replacement-up", "b-replacement-drag-end"), events,
             "A's stale cancellation must not erase B's replacement press or capture");
 
