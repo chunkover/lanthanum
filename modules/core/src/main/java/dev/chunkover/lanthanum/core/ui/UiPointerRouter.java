@@ -113,6 +113,7 @@ public final class UiPointerRouter implements AutoCloseable {
                             failure = appendFailure(failure, captureFailure);
                         }
                     }
+                    pruneIfIdle(state);
                     rethrowFailure(failure);
                 }
                 throw exception;
@@ -156,6 +157,7 @@ public final class UiPointerRouter implements AutoCloseable {
                     } catch (RuntimeException | Error cancellationFailure) {
                         appendFailure(exception, cancellationFailure);
                     }
+                    pruneIfIdle(state);
                 }
                 throw exception;
             }
@@ -173,6 +175,7 @@ public final class UiPointerRouter implements AutoCloseable {
                 state.presses.remove(data.button());
                 if (state.presses.isEmpty()) state.capturedTarget = null;
             }
+            pruneIfIdle(state);
             throw exception;
         }
         if (pointers.get(data.pointerId()) == state
@@ -189,6 +192,7 @@ public final class UiPointerRouter implements AutoCloseable {
                         && state.presses.get(data.button()) == current) {
                         state.presses.remove(data.button());
                         if (state.presses.isEmpty()) state.capturedTarget = null;
+                        pruneIfIdle(state);
                     }
                     throw exception;
                 }
