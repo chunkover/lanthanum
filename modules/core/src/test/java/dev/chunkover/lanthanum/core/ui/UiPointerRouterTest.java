@@ -1366,8 +1366,8 @@ class UiPointerRouterTest {
         assertEquals("reentrant cancellation failure", failure.getMessage());
         assertEquals(List.of("first-invalidation", "second-retirement"), events,
             "the already-retired first press must not be cancelled again; the remaining press must retire once");
-        assertTrue(router.cancel(502),
-            "the pointer state established reentrantly must remain registered");
+        assertFalse(router.cancel(502),
+            "the reentrant move outside the UI must not retain an otherwise idle pointer state");
 
         router.close();
         root.close();
@@ -3472,8 +3472,8 @@ class UiPointerRouterTest {
         assertEquals(List.of("exit:618", "press-cancel:618", "capture-cancel:618",
             "exit:619", "press-cancel:619", "capture-cancel:619"), events,
             "close must finish the detached snapshot even when a callback fails");
-        assertFalse(router.cancel(618));
-        assertFalse(router.cancel(619));
+        assertThrows(IllegalStateException.class, () -> router.cancel(618));
+        assertThrows(IllegalStateException.class, () -> router.cancel(619));
         assertDoesNotThrow(router::close, "a repeated close must be a no-op");
         root.close();
     }
@@ -3506,8 +3506,8 @@ class UiPointerRouterTest {
         assertThrows(IllegalStateException.class,
             () -> router.move(secondRoot, PointerEventData.position(705, 10, 10)),
             "subsequent input must remain rejected");
-        assertEquals(List.of("first-exit", "first-cancel"), events,
-            "the old state is canceled, but the requested root must never receive ENTER");
+        assertEquals(List.of("first-exit"), events,
+            "the old hover is retired, but the requested root must never receive ENTER");
 
         firstRoot.close();
         secondRoot.close();
@@ -3538,7 +3538,7 @@ class UiPointerRouterTest {
         assertThrows(IllegalArgumentException.class,
             () -> router.move(secondRoot, PointerEventData.position(706, 10, 10)),
             "the requested root may be disposed by a cancellation callback");
-        assertEquals(List.of("first-exit", "first-cancel"), events,
+        assertEquals(List.of("first-exit"), events,
             "a disposed root must not receive a newly-created pointer state");
 
         router.close();
@@ -3619,8 +3619,8 @@ class UiPointerRouterTest {
         first.setEnabled(false);
 
         assertTrue(router.move(root, PointerEventData.position(709, 60, 10)).isEmpty());
-        assertEquals(List.of("first-cancel", "second-cancel"), events,
-            "all invalid presses are canceled, but routing must stop once the root is disposed");
+        assertEquals(List.of("first-cancel"), events,
+            "disposing the root also disposes the remaining target before it can receive cancellation");
 
         router.close();
     }
@@ -4298,7 +4298,7 @@ class UiPointerRouterTest {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
         UiElement pressed = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
-        UiElement captured = new UiElement().setBounds(new Bounds2(40, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(40, 0, 80, 40));
         root.addChild(pressed);
         root.addChild(captured);
         int[] pressCancels = {0};
@@ -4538,6 +4538,8 @@ class UiPointerRouterTest {
             "b:DRAG_START", "b:DRAG_MOVE", "press-cancel:100",
             "a:POINTER_CANCEL", "b:DRAG_MOVE", "b:POINTER_UP", "b:DRAG_END"), events,
             "pointer B must complete its own captured drag after pointer A is cancelled");
+        assertTrue(router.cancel(200),
+            "pointer B retains its independent hover state after completing the press lifecycle");
         assertFalse(router.cancel(200));
 
         router.close();
