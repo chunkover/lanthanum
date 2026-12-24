@@ -1619,6 +1619,93 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void successfulFocusCallbackInvalidatingAnotherHeldPressAndCaptureCancelsBoth() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 150, 50))
+            .setHitTestEnabled(false);
+        UiElement secondary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40))
+            .setFocusable(true);
+        UiElement primary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40))
+            .setFocusable(true);
+        UiElement capture = new UiElement().setBounds(new Bounds2(100, 0, 140, 40));
+        root.addChild(secondary).addChild(primary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        UiPointerRouter[] holder = new UiPointerRouter[1];
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (element == primary) {
+                    root.removeChild(secondary);
+                    root.removeChild(capture);
+                }
+            });
+        holder[0] = router;
+        secondary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("secondary-down"));
+        secondary.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("secondary-cancel"));
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("capture-cancel"));
+        primary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("primary-down"));
+
+        router.press(root, PointerEventData.button(742, 10, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(742, capture));
+        router.press(root, PointerEventData.button(742, 60, 10, PointerButton.PRIMARY));
+
+        assertEquals(List.of("secondary-down", "secondary-cancel",
+            "capture-cancel", "primary-down"), events,
+            "focus-time tree mutations must cancel invalid secondary state before outer DOWN");
+        router.close();
+        root.close();
+    }
+
+    @Test
+    void throwingFocusCallbackStillCancelsOtherInvalidPressAndCapture() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 150, 50))
+            .setHitTestEnabled(false);
+        UiElement secondary = new UiElement().setBounds(new Bounds2(0, 0, 40, 40))
+            .setFocusable(true);
+        UiElement primary = new UiElement().setBounds(new Bounds2(50, 0, 90, 40))
+            .setFocusable(true);
+        UiElement capture = new UiElement().setBounds(new Bounds2(100, 0, 140, 40));
+        root.addChild(secondary).addChild(primary).addChild(capture);
+        List<String> events = new ArrayList<>();
+        IllegalStateException focusFailure = new IllegalStateException("primary focus failed");
+        IllegalArgumentException cancellationFailure =
+            new IllegalArgumentException("secondary cancellation failed");
+        UiPointerRouter router = new UiPointerRouter(new UiHitTester(),
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(), 4.0, element -> {
+                if (element == primary) {
+                    root.removeChild(secondary);
+                    root.removeChild(capture);
+                    throw focusFailure;
+                }
+            });
+        secondary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("secondary-down"));
+        secondary.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            events.add("secondary-cancel");
+            throw cancellationFailure;
+        });
+        capture.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("capture-cancel"));
+        primary.addEventListener(UiEventType.POINTER_DOWN, false,
+            event -> events.add("primary-down"));
+
+        router.press(root, PointerEventData.button(743, 10, 10, PointerButton.SECONDARY));
+        assertTrue(router.capturePointer(743, capture));
+        IllegalStateException failure = assertThrows(IllegalStateException.class,
+            () -> router.press(root, PointerEventData.button(743, 60, 10, PointerButton.PRIMARY)));
+
+        assertSame(focusFailure, failure);
+        assertEquals(1, failure.getSuppressed().length);
+        assertSame(cancellationFailure, failure.getSuppressed()[0]);
+        assertEquals(List.of("secondary-down", "secondary-cancel", "capture-cancel"), events,
+            "the failed focus operation must reconcile other invalid state and preserve its primary failure");
+        router.close();
+        root.close();
+    }
+
+    @Test
     void focusCallbackCanPressAnotherButtonWithoutSupersedingOuterPress() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 150, 50))
             .setHitTestEnabled(false);
