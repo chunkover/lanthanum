@@ -4560,4 +4560,54 @@ class UiPointerRouterTest {
         newRoot.close();
     }
 
+
+    @Test
+    void simultaneousPointersKeepIndependentCapturesAndDragLifecycles() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 220, 60))
+            .setHitTestEnabled(false);
+        UiElement pressTarget = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captureA = new UiElement().setBounds(new Bounds2(60, 0, 100, 40));
+        UiElement captureB = new UiElement().setBounds(new Bounds2(120, 0, 160, 40));
+        root.addChild(pressTarget).addChild(captureA).addChild(captureB);
+        UiPointerRouter router = new UiPointerRouter();
+        List<String> events = new ArrayList<>();
+        for (UiElement capture : List.of(captureA, captureB)) {
+            String name = capture == captureA ? "a" : "b";
+            for (UiEventType type : List.of(UiEventType.DRAG_START, UiEventType.DRAG_MOVE,
+                UiEventType.POINTER_UP, UiEventType.DRAG_END, UiEventType.POINTER_CANCEL)) {
+                capture.addEventListener(type, false, event ->
+                    events.add(name + ":" + event.type()));
+            }
+        }
+        pressTarget.addEventListener(UiEventType.POINTER_CANCEL, false,
+            event -> events.add("press-cancel:"
+                + ((PointerEventData) event.payload()).pointerId()));
+
+        router.press(root, PointerEventData.button(100, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(200, 10, 10, PointerButton.PRIMARY));
+        assertTrue(router.capturePointer(100, captureA));
+        assertTrue(router.capturePointer(200, captureB));
+
+        router.move(root, PointerEventData.position(100, 20, 10));
+        router.move(root, PointerEventData.position(200, 20, 10));
+        assertEquals(List.of("a:DRAG_START", "a:DRAG_MOVE",
+            "b:DRAG_START", "b:DRAG_MOVE"), events);
+
+        assertTrue(router.cancel(100));
+        assertEquals(1, events.stream().filter(value -> value.equals("a:POINTER_CANCEL")).count());
+        assertEquals(0, events.stream().filter(value -> value.equals("b:POINTER_CANCEL")).count(),
+            "cancelling pointer A must not release pointer B's capture");
+
+        router.move(root, PointerEventData.position(200, 30, 10));
+        router.release(root, PointerEventData.button(200, 30, 10, PointerButton.PRIMARY));
+        assertEquals(List.of("a:DRAG_START", "a:DRAG_MOVE",
+            "b:DRAG_START", "b:DRAG_MOVE", "press-cancel:100",
+            "a:POINTER_CANCEL", "b:DRAG_MOVE", "b:POINTER_UP", "b:DRAG_END"), events,
+            "pointer B must complete its own captured drag after pointer A is cancelled");
+        assertFalse(router.cancel(200));
+
+        router.close();
+        root.close();
+    }
+
 }
