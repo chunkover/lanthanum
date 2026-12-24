@@ -146,6 +146,16 @@ public final class UiPointerRouter implements AutoCloseable {
                     state.presses.remove(data.button());
                     if (state.presses.isEmpty()) state.capturedTarget = null;
                 }
+                // A throwing focus callback may still have mutated the tree.
+                // Reconcile every other held press and the live capture before
+                // propagating its failure, without touching a reentrant state.
+                if (pointers.get(data.pointerId()) == state) {
+                    try {
+                        cancelInvalidState(state, data);
+                    } catch (RuntimeException | Error cancellationFailure) {
+                        appendFailure(exception, cancellationFailure);
+                    }
+                }
                 throw exception;
             }
         }
