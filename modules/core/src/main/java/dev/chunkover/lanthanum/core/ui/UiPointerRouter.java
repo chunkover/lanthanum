@@ -239,6 +239,7 @@ public final class UiPointerRouter implements AutoCloseable {
                     && state.presses.get(data.button()) == press) {
                     state.presses.remove(data.button());
                     if (state.presses.isEmpty()) state.capturedTarget = null;
+                    pruneIfIdle(state);
                 }
                 throw exception;
             }
@@ -560,6 +561,12 @@ public final class UiPointerRouter implements AutoCloseable {
             liveCapture = state.capturedTarget;
         }
         if (state.presses.isEmpty()) state.capturedTarget = null;
+        if (failure != null) {
+            // Cancellation callbacks may fail after retiring the final
+            // press/capture. Do not retain an otherwise unobservable session,
+            // but preserve any state established reentrantly by the callback.
+            pruneIfIdle(state);
+        }
         rethrowFailure(failure);
     }
 
@@ -620,6 +627,7 @@ public final class UiPointerRouter implements AutoCloseable {
                     && state.presses.get(button) == press) {
                     state.presses.remove(button);
                     if (state.presses.isEmpty()) state.capturedTarget = null;
+                    pruneIfIdle(state);
                 }
                 throw exception;
             }
@@ -689,7 +697,14 @@ public final class UiPointerRouter implements AutoCloseable {
         state.hovered = null;
         long transition = ++state.hoverGeneration;
         if (previous != null && !previous.isDisposed()) {
-            dispatch(previous, UiEventType.POINTER_EXIT, data);
+            try {
+                dispatch(previous, UiEventType.POINTER_EXIT, data);
+            } catch (RuntimeException | Error exception) {
+                // EXIT has already retired the old hover. If it was the last
+                // observable state, the exceptional path must prune it too.
+                pruneIfIdle(state);
+                throw exception;
+            }
         }
 
         // EXIT listeners are user code and may cancel the pointer or perform
