@@ -277,4 +277,54 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+
+    @Test
+    void removingSharedHoverTargetRetiresEachPointersHoverOnItsNextSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            shared.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("ENTER:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("EXIT:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                if (data.pointerId() == 993) {
+                    events.add("REMOVE:993");
+                    root.removeChild(shared);
+                }
+            });
+
+            router.move(root, PointerEventData.position(993, 10, 10));
+            router.move(root, PointerEventData.position(994, 10, 10));
+            assertEquals(List.of("ENTER:993", "ENTER:994"), events);
+
+            router.move(root, PointerEventData.position(993, 12, 10));
+            assertEquals(List.of("ENTER:993", "ENTER:994", "REMOVE:993"), events);
+
+            // Removing the shared node does not mutate another pointer's
+            // independently-owned hover state. Each pointer retires it when
+            // that pointer next supplies an input sample.
+            router.move(root, PointerEventData.position(994, 90, 50));
+            assertEquals(List.of(
+                "ENTER:993", "ENTER:994", "REMOVE:993", "EXIT:994"
+            ), events);
+
+            router.move(root, PointerEventData.position(993, 90, 50));
+            assertEquals(List.of(
+                "ENTER:993", "ENTER:994", "REMOVE:993",
+                "EXIT:994", "EXIT:993"
+            ), events);
+
+            root.close();
+        }
+    }
 }
