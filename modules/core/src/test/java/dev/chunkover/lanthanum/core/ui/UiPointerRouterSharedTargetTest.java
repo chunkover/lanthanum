@@ -89,4 +89,64 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+
+    @Test
+    void sharedHoverTargetTracksEnterAndExitIndependentlyPerPointer() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            shared.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("ENTER:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("EXIT:" + data.pointerId());
+            });
+
+            router.move(root, PointerEventData.position(951, 10, 10));
+            router.move(root, PointerEventData.position(952, 10, 10));
+            router.move(root, PointerEventData.position(951, 90, 50));
+            assertEquals(List.of("ENTER:951", "ENTER:952", "EXIT:951"), events);
+
+            router.move(root, PointerEventData.position(952, 90, 50));
+            assertEquals(List.of(
+                "ENTER:951", "ENTER:952", "EXIT:951", "EXIT:952"
+            ), events);
+
+            root.close();
+        }
+    }
+
+    @Test
+    void throwingExitForOnePointerDoesNotRetireAnotherPointersHover() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            shared.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("EXIT:" + data.pointerId());
+                if (data.pointerId() == 961) {
+                    throw new IllegalStateException("pointer 961 exit failure");
+                }
+            });
+
+            router.move(root, PointerEventData.position(961, 10, 10));
+            router.move(root, PointerEventData.position(962, 10, 10));
+
+            assertThrows(IllegalStateException.class, () -> router.cancel(961));
+            router.move(root, PointerEventData.position(962, 90, 50));
+
+            assertEquals(List.of("EXIT:961", "EXIT:962"), events);
+            root.close();
+        }
+    }
 }
