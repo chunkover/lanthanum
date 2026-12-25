@@ -328,4 +328,51 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+
+    @Test
+    void scrollMutationDoesNotRetireAnotherPointersSharedHover() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            shared.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("ENTER:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("EXIT:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.SCROLL, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("SCROLL:" + data.pointerId());
+                if (data.pointerId() == 995) root.removeChild(shared);
+            });
+
+            router.move(root, PointerEventData.position(995, 10, 10));
+            router.move(root, PointerEventData.position(996, 10, 10));
+            assertEquals(List.of("ENTER:995", "ENTER:996"), events);
+
+            assertTrue(router.scroll(root, PointerEventData.scroll(995, 10, 10, 0, 1))
+                .isEmpty());
+            assertEquals(List.of(
+                "ENTER:995", "ENTER:996", "SCROLL:995"
+            ), events);
+
+            // Scroll invalidates the shared node during user code. Neither
+            // pointer's hover is retired by the other pointer's callback;
+            // each emits EXIT when it next supplies an input sample.
+            router.move(root, PointerEventData.position(996, 90, 50));
+            router.move(root, PointerEventData.position(995, 90, 50));
+            assertEquals(List.of(
+                "ENTER:995", "ENTER:996", "SCROLL:995",
+                "EXIT:996", "EXIT:995"
+            ), events);
+
+            root.close();
+        }
+    }
 }
