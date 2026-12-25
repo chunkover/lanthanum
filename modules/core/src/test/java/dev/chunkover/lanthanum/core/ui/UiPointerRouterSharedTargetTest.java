@@ -181,4 +181,59 @@ class UiPointerRouterSharedTargetTest {
             PointerEventData.position(973, 10, 10)));
         root.close();
     }
-}
+
+    @Test
+    void sharedTargetRemovalByOnePointerCancelsEachPressOnItsNextSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            shared.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("DOWN:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("MOVE:" + data.pointerId());
+                if (data.pointerId() == 981) root.removeChild(shared);
+            });
+            shared.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("CANCEL:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("UP:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.CLICK, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("CLICK:" + data.pointerId());
+            });
+
+            router.press(root, PointerEventData.button(
+                981, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(
+                982, 10, 10, PointerButton.PRIMARY));
+
+            router.move(root, PointerEventData.position(981, 12, 10));
+            assertEquals(List.of(
+                "DOWN:981", "DOWN:982", "MOVE:981", "CANCEL:981"
+            ), events);
+
+            // The first pointer's callback mutates the shared tree, but cannot
+            // directly retire another pointer's independently owned press.
+            // Pointer 982 reconciles that invalidation on its next input.
+            router.release(root, PointerEventData.button(
+                982, 12, 10, PointerButton.PRIMARY));
+
+            assertEquals(List.of(
+                "DOWN:981", "DOWN:982", "MOVE:981",
+                "CANCEL:981", "CANCEL:982"
+            ), events);
+
+            root.close();
+        }
+    }
