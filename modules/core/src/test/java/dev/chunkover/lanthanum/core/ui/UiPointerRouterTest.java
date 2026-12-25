@@ -4763,9 +4763,9 @@ class UiPointerRouterTest {
         root.close();
     }
 
-}
+
     @Test
-    void scrollEnterCallbackInvalidatingTargetDoesNotDispatchScrollAndPrunesPointer() {
+    void scrollEnterCallbackInvalidatingTargetDoesNotDispatchScrollAndPrunesPointer {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
         UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
@@ -4793,3 +4793,4 @@ class UiPointerRouterTest {
         root.close();
     }
 
+}
