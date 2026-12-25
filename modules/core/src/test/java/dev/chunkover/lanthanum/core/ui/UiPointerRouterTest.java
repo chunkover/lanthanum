@@ -4696,6 +4696,45 @@ class UiPointerRouterTest {
 
 
     @Test
+    void scrollRoutesNonZeroDeltasAndIgnoresZeroDeltasWithoutChangingHover() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("enter"));
+            target.addEventListener(UiEventType.SCROLL, false,
+                event -> events.add("scroll"));
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add("exit"));
+
+            assertEquals(Optional.of(target), router.move(root,
+                PointerEventData.position(902, 10, 10)));
+            assertTrue(router.scroll(root,
+                PointerEventData.scroll(902, 10, 10, 0, 0)).isEmpty());
+            assertEquals(List.of("enter"), events,
+                "a zero-delta scroll must not dispatch or disturb the active hover");
+
+            assertEquals(Optional.of(target), router.scroll(root,
+                PointerEventData.scroll(902, 10, 10, 0, 1)));
+            assertEquals(List.of("enter", "scroll"), events);
+
+            assertTrue(router.scroll(root,
+                PointerEventData.scroll(902, 90, 90, 0, 0)).isEmpty());
+            assertEquals(List.of("enter", "scroll"), events,
+                "zero-delta input must not update the pointer's hover position");
+
+            router.move(root, PointerEventData.position(902, 90, 90));
+            assertEquals(List.of("enter", "scroll", "exit"), events);
+        }
+
+        root.close();
+    }
+
+    @Test
     void scrollCallbackCancellingPointerStopsRoutingAndRetiresHover() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
