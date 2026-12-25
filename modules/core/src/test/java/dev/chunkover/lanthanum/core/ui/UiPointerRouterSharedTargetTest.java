@@ -652,4 +652,51 @@ class UiPointerRouterSharedTargetTest {
         }
     }
 
+
+    @Test
+    void throwingInvalidCaptureCancellationPreservesOtherButtonPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 60))
+            .setHitTestEnabled(false);
+        UiElement invalidated = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement replacement = new UiElement().setBounds(new Bounds2(60, 0, 100, 40));
+        UiElement captureTarget = new UiElement().setBounds(new Bounds2(120, 0, 160, 40));
+        root.addChild(invalidated).addChild(replacement).addChild(captureTarget);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            invalidated.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add("CANCEL:PRIMARY");
+                assertTrue(router.capturePointer(1004, captureTarget));
+                root.removeChild(captureTarget);
+            });
+            captureTarget.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add("CANCEL:CAPTURE");
+                throw new IllegalStateException("capture cancellation failure");
+            });
+            replacement.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("UP:SECONDARY"));
+            replacement.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("CLICK:SECONDARY"));
+
+            assertEquals(java.util.Optional.of(replacement), router.press(root,
+                PointerEventData.button(1004, 70, 10, PointerButton.SECONDARY)));
+            assertEquals(java.util.Optional.of(invalidated), router.press(root,
+                PointerEventData.button(1004, 10, 10, PointerButton.PRIMARY)));
+            root.removeChild(invalidated);
+
+            assertThrows(IllegalStateException.class, () -> router.move(root,
+                PointerEventData.position(1004, 70, 10)));
+            assertEquals(List.of("CANCEL:PRIMARY", "CANCEL:CAPTURE"), events);
+
+            assertEquals(java.util.Optional.of(replacement), router.release(root,
+                PointerEventData.button(1004, 70, 10, PointerButton.SECONDARY)));
+            assertEquals(List.of(
+                "CANCEL:PRIMARY", "CANCEL:CAPTURE",
+                "UP:SECONDARY", "CLICK:SECONDARY"
+            ), events);
+
+            root.close();
+        }
+    }
+
 }
