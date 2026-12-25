@@ -237,3 +237,4 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+}
