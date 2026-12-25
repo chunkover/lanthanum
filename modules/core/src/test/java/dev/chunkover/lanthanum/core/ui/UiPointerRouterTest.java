@@ -4694,4 +4694,33 @@ class UiPointerRouterTest {
     }
 
 
+
+    @Test
+    void scrollCallbackCancellingPointerStopsRoutingAndRetiresHover() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("enter"));
+            target.addEventListener(UiEventType.SCROLL, false, event -> {
+                events.add("scroll");
+                assertTrue(router.cancel(((PointerEventData) event.payload()).pointerId()));
+            });
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add("exit"));
+
+            assertTrue(router.scroll(root, PointerEventData.scroll(903, 10, 10, 0, 1)).isEmpty());
+            assertEquals(0, router.trackedPointerCount());
+            assertTrue(router.scroll(root, PointerEventData.scroll(903, 10, 10, 0, 1)).isPresent(),
+                "a later independent scroll sample may establish a fresh pointer session");
+        }
+
+        assertEquals(List.of("enter", "scroll", "exit", "enter", "scroll", "exit"), events);
+        root.close();
+    }
+
 }
