@@ -4764,3 +4764,32 @@ class UiPointerRouterTest {
     }
 
 }
+    @Test
+    void scrollEnterCallbackInvalidatingTargetDoesNotDispatchScrollAndPrunesPointer() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+                events.add("enter");
+                root.removeChild(target);
+            });
+            target.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add("exit"));
+            target.addEventListener(UiEventType.SCROLL, false,
+                event -> events.add("scroll"));
+
+            assertTrue(router.scroll(root,
+                PointerEventData.scroll(904, 10, 10, 0, 1)).isEmpty());
+            assertEquals(List.of("enter", "exit"), events,
+                "an ENTER callback that detaches its target must prevent stale SCROLL delivery");
+            assertEquals(0, router.trackedPointerCount(),
+                "the invalidated hover must not leave an idle pointer state behind");
+        }
+
+        root.close();
+    }
+
