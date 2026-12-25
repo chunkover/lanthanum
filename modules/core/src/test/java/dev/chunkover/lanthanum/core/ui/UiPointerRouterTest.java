@@ -4715,8 +4715,9 @@ class UiPointerRouterTest {
 
             assertTrue(router.scroll(root, PointerEventData.scroll(903, 10, 10, 0, 1)).isEmpty());
             assertEquals(0, router.trackedPointerCount());
-            assertTrue(router.scroll(root, PointerEventData.scroll(903, 10, 10, 0, 1)).isPresent(),
-                "a later independent scroll sample may establish a fresh pointer session");
+            assertTrue(router.scroll(root, PointerEventData.scroll(903, 10, 10, 0, 1)).isEmpty(),
+                "a fresh pointer session is also cancelled by its scroll listener");
+            assertEquals(0, router.trackedPointerCount());
         }
 
         assertEquals(List.of("enter", "scroll", "exit", "enter", "scroll", "exit"), events);
