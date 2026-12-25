@@ -4601,4 +4601,45 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void cancelAllAggregatesFailuresInDeterministicPointerOrder() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
+        root.addChild(target);
+        List<String> events = new ArrayList<>();
+        IllegalStateException lowerPointerFailure =
+            new IllegalStateException("lower pointer cancellation failed");
+        IllegalArgumentException higherPointerFailure =
+            new IllegalArgumentException("higher pointer cancellation failed");
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                int pointerId = ((PointerEventData) event.payload()).pointerId();
+                events.add("cancel:" + pointerId);
+                if (pointerId == 900) throw lowerPointerFailure;
+                if (pointerId == 901) throw higherPointerFailure;
+            });
+
+            // Insert in reverse order: cancelAll must notify by pointer ID,
+            // not by the unspecified iteration order of its backing map.
+            router.press(root, PointerEventData.button(
+                901, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(
+                900, 10, 10, PointerButton.PRIMARY));
+
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, router::cancelAll);
+            assertSame(lowerPointerFailure, failure);
+            assertEquals(List.of(higherPointerFailure), List.of(failure.getSuppressed()));
+            assertEquals(List.of("cancel:900", "cancel:901"), events);
+            assertFalse(router.cancel(900));
+            assertFalse(router.cancel(901));
+        }
+
+        root.close();
+    }
+
+
 }
