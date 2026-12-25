@@ -200,7 +200,21 @@ public final class UiPointerRouter implements AutoCloseable {
                 }
             }
         }
-        return target;
+
+        // POINTER_DOWN listeners may synchronously detach, hide, disable, or
+        // dispose the pressed target, or replace this pointer's press.
+        // Reconcile only the still-current session before returning a target.
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()
+            || state.presses.get(data.button()) != current) {
+            return Optional.empty();
+        }
+        cancelInvalidState(state, data);
+        if (pointers.get(data.pointerId()) != state || root.isDisposed()
+            || state.presses.get(data.button()) != current
+            || (pressedTarget != null && !isValidTarget(root, pressedTarget))) {
+            return Optional.empty();
+        }
+        return target.filter(element -> isValidTarget(root, element));
     }
 
     public Optional<UiElement> release(UiElement root, PointerEventData data) {
