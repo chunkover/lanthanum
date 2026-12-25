@@ -4711,14 +4711,14 @@ class UiPointerRouterTest {
             target.addEventListener(UiEventType.POINTER_EXIT, false,
                 event -> events.add("exit"));
 
-            assertEquals(Optional.of(target), router.move(root,
+            assertEquals(java.util.Optional.of(target), router.move(root,
                 PointerEventData.position(902, 10, 10)));
             assertTrue(router.scroll(root,
                 PointerEventData.scroll(902, 10, 10, 0, 0)).isEmpty());
             assertEquals(List.of("enter"), events,
                 "a zero-delta scroll must not dispatch or disturb the active hover");
 
-            assertEquals(Optional.of(target), router.scroll(root,
+            assertEquals(java.util.Optional.of(target), router.scroll(root,
                 PointerEventData.scroll(902, 10, 10, 0, 1)));
             assertEquals(List.of("enter", "scroll"), events);
 
