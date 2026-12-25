@@ -998,21 +998,29 @@ class UiPointerRouterTest {
         UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 80, 80));
         root.addChild(target);
         List<String> events = new ArrayList<>();
+        IllegalStateException lowerPointerFailure =
+            new IllegalStateException("lower pointer listener failure");
+        IllegalArgumentException higherPointerFailure =
+            new IllegalArgumentException("higher pointer listener failure");
         UiPointerRouter router = new UiPointerRouter();
         target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
-            events.add("cancel:" + ((PointerEventData) event.payload()).pointerId());
-            if (((PointerEventData) event.payload()).pointerId() == 70) throw new IllegalStateException("listener failure");
+            int pointerId = ((PointerEventData) event.payload()).pointerId();
+            events.add("cancel:" + pointerId);
+            if (pointerId == 70) throw lowerPointerFailure;
+            if (pointerId == 71) throw higherPointerFailure;
         });
         target.addEventListener(UiEventType.POINTER_EXIT, false,
             event -> events.add("exit:" + ((PointerEventData) event.payload()).pointerId()));
 
-        router.press(root, PointerEventData.button(70, 10, 10, PointerButton.PRIMARY));
-        router.move(root, PointerEventData.position(70, 10, 10));
+        // Insert in reverse order to verify close() uses deterministic pointer ordering.
         router.press(root, PointerEventData.button(71, 10, 10, PointerButton.PRIMARY));
         router.move(root, PointerEventData.position(71, 10, 10));
+        router.press(root, PointerEventData.button(70, 10, 10, PointerButton.PRIMARY));
+        router.move(root, PointerEventData.position(70, 10, 10));
 
         IllegalStateException failure = assertThrows(IllegalStateException.class, router::close);
-        assertEquals("listener failure", failure.getMessage());
+        assertSame(lowerPointerFailure, failure);
+        assertEquals(List.of(higherPointerFailure), List.of(failure.getSuppressed()));
         assertEquals(List.of("exit:70", "cancel:70", "exit:71", "cancel:71"), events);
         assertDoesNotThrow(router::close);
         assertThrows(IllegalStateException.class,
