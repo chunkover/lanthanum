@@ -149,4 +149,36 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+
+    @Test
+    void closeRejectsCrossPointerReentrantInputAndStillCancelsSnapshot() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        UiPointerRouter router = new UiPointerRouter();
+        List<String> events = new ArrayList<>();
+        shared.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+            PointerEventData data = (PointerEventData) event.payload();
+            events.add("CANCEL:" + data.pointerId());
+            if (data.pointerId() == 971) {
+                assertThrows(IllegalStateException.class, () -> router.press(root,
+                    PointerEventData.button(972, 10, 10, PointerButton.SECONDARY)));
+                events.add("REENTRANT_REJECTED:972");
+            }
+        });
+
+        router.press(root, PointerEventData.button(971, 10, 10, PointerButton.PRIMARY));
+        router.press(root, PointerEventData.button(972, 10, 10, PointerButton.PRIMARY));
+
+        router.close();
+
+        assertEquals(List.of(
+            "CANCEL:971", "REENTRANT_REJECTED:972", "CANCEL:972"
+        ), events);
+        assertThrows(IllegalStateException.class, () -> router.move(root,
+            PointerEventData.position(973, 10, 10)));
+        root.close();
+    }
 }
