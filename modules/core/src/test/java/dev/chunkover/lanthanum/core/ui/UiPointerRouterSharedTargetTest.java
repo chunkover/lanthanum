@@ -406,19 +406,18 @@ class UiPointerRouterSharedTargetTest {
                 events.add("CLICK:" + data.pointerId());
             });
 
-            router.press(root, PointerEventData.button(
-                998, 10, 10, PointerButton.PRIMARY));
-            router.press(root, PointerEventData.button(
-                997, 10, 10, PointerButton.PRIMARY));
+            assertEquals(java.util.Optional.of(shared), router.press(root,
+                PointerEventData.button(998, 10, 10, PointerButton.PRIMARY)));
+            // The second pointer's DOWN callback removes the shared target.
+            // Its own press is reconciled before press() returns, while the
+            // first pointer's independent press remains until its next sample.
+            assertTrue(router.press(root, PointerEventData.button(
+                997, 10, 10, PointerButton.PRIMARY)).isEmpty());
 
             assertEquals(List.of(
-                "DOWN:998", "DOWN:997", "REMOVE:997"
+                "DOWN:998", "DOWN:997", "REMOVE:997", "CANCEL:997"
             ), events);
 
-            // The DOWN callback mutates the tree, but each pointer owns its
-            // press independently. Each cancellation is delivered when that
-            // pointer next supplies an input sample; neither may receive UP
-            // or CLICK for the now-detached target.
             assertTrue(router.release(root, PointerEventData.button(
                 998, 10, 10, PointerButton.PRIMARY)).isEmpty());
             assertTrue(router.release(root, PointerEventData.button(
@@ -426,7 +425,7 @@ class UiPointerRouterSharedTargetTest {
 
             assertEquals(List.of(
                 "DOWN:998", "DOWN:997", "REMOVE:997",
-                "CANCEL:998", "CANCEL:997"
+                "CANCEL:997", "CANCEL:998"
             ), events);
 
             root.close();
