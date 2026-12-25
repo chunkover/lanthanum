@@ -237,4 +237,44 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
-}
+
+    @Test
+    void hoverCallbacksCanReenterAnotherPointersHoverWithoutCrossingState() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 200, 60))
+            .setHitTestEnabled(false);
+        UiElement targetA = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement targetB = new UiElement().setBounds(new Bounds2(60, 0, 100, 40));
+        root.addChild(targetA).addChild(targetB);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            targetA.addEventListener(UiEventType.POINTER_ENTER, false, event -> {
+                events.add("ENTER:A");
+                router.move(root, PointerEventData.position(992, 150, 50));
+            });
+            targetA.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                events.add("EXIT:A");
+                router.move(root, PointerEventData.position(992, 150, 50));
+            });
+            targetB.addEventListener(UiEventType.POINTER_ENTER, false,
+                event -> events.add("ENTER:B"));
+            targetB.addEventListener(UiEventType.POINTER_EXIT, false,
+                event -> events.add("EXIT:B"));
+
+            router.move(root, PointerEventData.position(992, 70, 10));
+            assertEquals(List.of("ENTER:B"), events);
+
+            router.move(root, PointerEventData.position(991, 10, 10));
+            assertEquals(List.of("ENTER:B", "ENTER:A", "EXIT:B"), events);
+
+            // Re-enter B, then make A leave. A's EXIT callback performs a
+            // nested move for B; it must not overwrite A's transition.
+            router.move(root, PointerEventData.position(992, 70, 10));
+            events.clear();
+            router.move(root, PointerEventData.position(991, 150, 50));
+            assertEquals(List.of("EXIT:A"), events);
+
+            root.close();
+        }
+    }
+}\n
