@@ -272,7 +272,7 @@ class UiPointerRouterSharedTargetTest {
             router.move(root, PointerEventData.position(992, 70, 10));
             events.clear();
             router.move(root, PointerEventData.position(991, 150, 50));
-            assertEquals(List.of("EXIT:A"), events);
+            assertEquals(List.of("EXIT:A", "EXIT:B"), events);
 
             root.close();
         }
