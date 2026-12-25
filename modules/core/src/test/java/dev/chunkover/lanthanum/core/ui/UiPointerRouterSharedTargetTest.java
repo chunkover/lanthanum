@@ -295,9 +295,10 @@ class UiPointerRouterSharedTargetTest {
                 PointerEventData data = (PointerEventData) event.payload();
                 events.add("EXIT:" + data.pointerId());
             });
+            int[] pointerAMoveCount = {0};
             shared.addEventListener(UiEventType.POINTER_MOVE, false, event -> {
                 PointerEventData data = (PointerEventData) event.payload();
-                if (data.pointerId() == 993) {
+                if (data.pointerId() == 993 && ++pointerAMoveCount[0] == 2) {
                     events.add("REMOVE:993");
                     root.removeChild(shared);
                 }
