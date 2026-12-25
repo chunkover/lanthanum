@@ -472,4 +472,45 @@ class UiPointerRouterSharedTargetTest {
         }
     }
 
+
+    @Test
+    void downCallbackCancellingPointerRetiresOuterPressBeforeReturning() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            boolean[] cancelOnFirstDown = {true};
+            shared.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                events.add("DOWN");
+                if (cancelOnFirstDown[0]) {
+                    cancelOnFirstDown[0] = false;
+                    assertTrue(router.cancel(1000));
+                }
+            });
+            shared.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("CANCEL"));
+            shared.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("UP"));
+            shared.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("CLICK"));
+
+            // Cancellation from DOWN removes the in-flight pointer state.
+            assertTrue(router.press(root, PointerEventData.button(
+                1000, 10, 10, PointerButton.PRIMARY)).isEmpty());
+            assertEquals(List.of("DOWN", "CANCEL"), events);
+
+            // A later sample starts a fresh state and completes normally.
+            assertEquals(java.util.Optional.of(shared), router.press(root,
+                PointerEventData.button(1000, 10, 10, PointerButton.PRIMARY)));
+            assertEquals(java.util.Optional.of(shared), router.release(root,
+                PointerEventData.button(1000, 10, 10, PointerButton.PRIMARY)));
+            assertEquals(List.of("DOWN", "CANCEL", "DOWN", "UP", "CLICK"), events);
+
+            root.close();
+        }
+    }
+
 }
