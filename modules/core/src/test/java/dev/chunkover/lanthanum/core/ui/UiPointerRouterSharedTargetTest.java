@@ -569,7 +569,7 @@ class UiPointerRouterSharedTargetTest {
             .setHitTestEnabled(false);
         UiElement invalidated = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
         UiElement replacement = new UiElement().setBounds(new Bounds2(60, 0, 100, 40));
-        UiElement captureTarget = new UiElement().setBounds(new Bounds2(120, 0, 40, 40));
+        UiElement captureTarget = new UiElement().setBounds(new Bounds2(120, 0, 160, 40));
         root.addChild(invalidated).addChild(replacement).addChild(captureTarget);
 
         try (UiPointerRouter router = new UiPointerRouter()) {
