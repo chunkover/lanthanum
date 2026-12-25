@@ -375,4 +375,61 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+
+    @Test
+    void downCallbackRemovingSharedTargetCancelsEachPointersPressOnItsNextSample() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            shared.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("DOWN:" + data.pointerId());
+                if (data.pointerId() == 997) {
+                    events.add("REMOVE:997");
+                    root.removeChild(shared);
+                }
+            });
+            shared.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("CANCEL:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("UP:" + data.pointerId());
+            });
+            shared.addEventListener(UiEventType.CLICK, false, event -> {
+                PointerEventData data = (PointerEventData) event.payload();
+                events.add("CLICK:" + data.pointerId());
+            });
+
+            router.press(root, PointerEventData.button(
+                998, 10, 10, PointerButton.PRIMARY));
+            router.press(root, PointerEventData.button(
+                997, 10, 10, PointerButton.PRIMARY));
+
+            assertEquals(List.of(
+                "DOWN:998", "DOWN:997", "REMOVE:997"
+            ), events);
+
+            // The DOWN callback mutates the tree, but each pointer owns its
+            // press independently. Each cancellation is delivered when that
+            // pointer next supplies an input sample; neither may receive UP
+            // or CLICK for the now-detached target.
+            assertTrue(router.release(root, PointerEventData.button(
+                998, 10, 10, PointerButton.PRIMARY)).isEmpty());
+            assertTrue(router.release(root, PointerEventData.button(
+                997, 10, 10, PointerButton.PRIMARY)).isEmpty());
+
+            assertEquals(List.of(
+                "DOWN:998", "DOWN:997", "REMOVE:997",
+                "CANCEL:998", "CANCEL:997"
+            ), events);
+
+            root.close();
+        }
+    }
 }
