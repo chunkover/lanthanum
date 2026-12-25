@@ -431,4 +431,45 @@ class UiPointerRouterSharedTargetTest {
             root.close();
         }
     }
+
+    @Test
+    void downCallbackReplacingSameButtonPressPreservesOnlyReentrantPress() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 60))
+            .setHitTestEnabled(false);
+        UiElement shared = new UiElement().setBounds(new Bounds2(0, 0, 80, 40));
+        root.addChild(shared);
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            List<String> events = new ArrayList<>();
+            List<java.util.Optional<UiElement>> nestedResults = new ArrayList<>();
+            int[] downCount = {0};
+            shared.addEventListener(UiEventType.POINTER_DOWN, false, event -> {
+                events.add("DOWN");
+                if (++downCount[0] == 1) {
+                    nestedResults.add(router.press(root, PointerEventData.button(
+                        999, 10, 10, PointerButton.PRIMARY)));
+                }
+            });
+            shared.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add("CANCEL"));
+            shared.addEventListener(UiEventType.POINTER_UP, false,
+                event -> events.add("UP"));
+            shared.addEventListener(UiEventType.CLICK, false,
+                event -> events.add("CLICK"));
+
+            // The nested press replaces the in-flight outer press. The outer
+            // call must not report its stale target or retire the replacement.
+            assertTrue(router.press(root, PointerEventData.button(
+                999, 10, 10, PointerButton.PRIMARY)).isEmpty());
+            assertEquals(List.of(java.util.Optional.of(shared)), nestedResults);
+            assertEquals(List.of("DOWN", "CANCEL", "DOWN"), events);
+
+            assertEquals(java.util.Optional.of(shared), router.release(root,
+                PointerEventData.button(999, 10, 10, PointerButton.PRIMARY)));
+            assertEquals(List.of("DOWN", "CANCEL", "DOWN", "UP", "CLICK"), events);
+
+            root.close();
+        }
+    }
+
 }
