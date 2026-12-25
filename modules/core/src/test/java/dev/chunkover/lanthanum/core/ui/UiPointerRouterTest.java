@@ -992,6 +992,50 @@ class UiPointerRouterTest {
 
 
     @Test
+    void cancelAggregatesHoverPressAndCaptureFailuresInDispatchOrder() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 40, 40));
+        UiElement captured = new UiElement().setBounds(new Bounds2(50, 0, 90, 40));
+        root.addChild(target).addChild(captured);
+        List<String> events = new ArrayList<>();
+        IllegalStateException exitFailure = new IllegalStateException("exit failure");
+        IllegalArgumentException pressFailure = new IllegalArgumentException("press failure");
+        UnsupportedOperationException captureFailure =
+            new UnsupportedOperationException("capture failure");
+
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_EXIT, false, event -> {
+                events.add("exit");
+                throw exitFailure;
+            });
+            target.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add("press-cancel");
+                throw pressFailure;
+            });
+            captured.addEventListener(UiEventType.POINTER_CANCEL, false, event -> {
+                events.add("capture-cancel");
+                throw captureFailure;
+            });
+
+            router.move(root, PointerEventData.position(72, 10, 10));
+            router.press(root, PointerEventData.button(72, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.capturePointer(72, captured));
+
+            IllegalStateException failure = assertThrows(
+                IllegalStateException.class, () -> router.cancel(72)
+            );
+            assertSame(exitFailure, failure);
+            assertEquals(List.of(pressFailure, captureFailure),
+                List.of(failure.getSuppressed()));
+            assertEquals(List.of("exit", "press-cancel", "capture-cancel"), events);
+            assertFalse(router.cancel(72), "failed cancellation must still retire the pointer state");
+        }
+
+        root.close();
+    }
+
+    @Test
     void closeDetachesAllPointersAndContinuesAfterListenerFailure() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
