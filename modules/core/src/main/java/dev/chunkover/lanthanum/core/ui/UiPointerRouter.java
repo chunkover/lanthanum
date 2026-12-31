@@ -325,6 +325,9 @@ public final class UiPointerRouter implements AutoCloseable {
         // SCROLL listeners may synchronously invalidate the hit target or
         // replace/cancel this pointer. Do not return a stale routed target.
         if (pointers.get(data.pointerId()) != state) return Optional.empty();
+        if (state.hovered != null && !isValidTarget(root, state.hovered)) {
+            if (!updateHover(state, null, data)) return Optional.empty();
+        }
         Optional<UiElement> result = target.filter(element -> isValidTarget(root, element));
         pruneIfIdle(state);
         return result;
