@@ -819,7 +819,9 @@ class UiPointerRouterTest {
                 event -> events.add(event.type()));
             target.addEventListener(UiEventType.CLICK, false, event -> clicks[0]++);
             router.press(root, PointerEventData.button(21, 10, 10, PointerButton.PRIMARY));
-            router.release(root, PointerEventData.button(21, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.release(root,
+                PointerEventData.button(21, 10, 10, PointerButton.PRIMARY)).isEmpty(),
+                "release must not return a target invalidated by its POINTER_UP callback");
         }
         assertEquals(0, clicks[0]);
         assertEquals(List.of(UiEventType.POINTER_CANCEL), events);
