@@ -47,6 +47,41 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void zeroDragThresholdRequiresActualPointerDisplacement() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 50, 50));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.DRAG_START, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.DRAG_MOVE, false,
+            event -> events.add(event.type()));
+        target.addEventListener(UiEventType.CLICK, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter(
+            new UiHitTester(), new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(),
+            0.0
+        )) {
+            router.press(root, PointerEventData.button(2001, 10, 10, PointerButton.PRIMARY));
+            router.move(root, PointerEventData.position(2001, 10, 10));
+            assertTrue(events.isEmpty(),
+                "a zero-displacement sample must not start a drag, even with a zero threshold");
+
+            router.move(root, PointerEventData.position(2001, 10.001, 10));
+            assertEquals(List.of(UiEventType.DRAG_START, UiEventType.DRAG_MOVE), events);
+            router.release(root,
+                PointerEventData.button(2001, 10.001, 10, PointerButton.PRIMARY));
+            assertEquals(List.of(
+                UiEventType.DRAG_START, UiEventType.DRAG_MOVE, UiEventType.DRAG_MOVE
+            ), events);
+        }
+
+        root.close();
+    }
+
+    @Test
     void dragThresholdComparisonDoesNotOverflowForLargeFiniteValues() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
