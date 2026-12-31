@@ -273,9 +273,11 @@ public final class UiPointerRouter implements AutoCloseable {
             // POINTER_UP listeners are user code and may cancel this pointer,
             // replace the press, detach the target, or disable it. A completed
             // cancellation must never be followed by DRAG_END or CLICK.
-            if (pointers.get(data.pointerId()) != state
-                || state.presses.get(data.button()) != press) {
-                return target;
+            if (pointers.get(data.pointerId()) != state) {
+                return Optional.empty();
+            }
+            if (state.presses.get(data.button()) != press) {
+                return target.filter(element -> isValidTarget(root, element));
             }
             cancelInvalidState(state, data);
             if (pointers.get(data.pointerId()) != state

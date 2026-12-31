@@ -4928,4 +4928,28 @@ class UiPointerRouterTest {
         root.close();
     }
 
+
+    @Test
+    void cancellingPointerFromPointerUpReturnsNoStaleTarget() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        try (UiPointerRouter router = new UiPointerRouter()) {
+            target.addEventListener(UiEventType.POINTER_UP, false, event -> {
+                events.add(event.type());
+                assertTrue(router.cancel(((PointerEventData) event.payload()).pointerId()));
+            });
+            target.addEventListener(UiEventType.POINTER_CANCEL, false,
+                event -> events.add(event.type()));
+
+            router.press(root, PointerEventData.button(940, 10, 10, PointerButton.PRIMARY));
+            assertTrue(router.release(root,
+                PointerEventData.button(940, 10, 10, PointerButton.PRIMARY)).isEmpty(),
+                "release must not return a hit target after its POINTER_UP callback cancels the pointer");
+        }
+        assertEquals(List.of(UiEventType.POINTER_UP, UiEventType.POINTER_CANCEL), events);
+        root.close();
+    }
 }
