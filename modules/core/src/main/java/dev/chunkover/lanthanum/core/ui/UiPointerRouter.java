@@ -663,7 +663,7 @@ public final class UiPointerRouter implements AutoCloseable {
         double dx = data.x() - press.pressX;
         double dy = data.y() - press.pressY;
         PointerEventData buttonData = withButton(data, button);
-        if (!press.dragging && dx * dx + dy * dy >= dragThreshold * dragThreshold) {
+        if (!press.dragging && Math.hypot(dx, dy) >= dragThreshold) {
             press.dragging = true;
             try {
                 dispatch(capturedOr(press.target, state), UiEventType.DRAG_START, buttonData);
