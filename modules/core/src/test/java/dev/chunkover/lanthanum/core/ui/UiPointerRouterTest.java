@@ -47,6 +47,36 @@ class UiPointerRouterTest {
     }
 
     @Test
+    void dragThresholdComparisonDoesNotOverflowForLargeFiniteValues() {
+        UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
+            .setHitTestEnabled(false);
+        UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 50, 50));
+        root.addChild(target);
+        List<UiEventType> events = new ArrayList<>();
+        target.addEventListener(UiEventType.DRAG_START, false,
+            event -> events.add(event.type()));
+
+        try (UiPointerRouter router = new UiPointerRouter(
+            new UiHitTester(), new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher(),
+            1.0e200
+        )) {
+            assertEquals(java.util.Optional.of(target), router.press(root,
+                PointerEventData.button(2000, 10, 10, PointerButton.PRIMARY)));
+
+            // Squaring either value overflows to infinity. The actual movement
+            // is still below the finite threshold and must not start a drag.
+            router.move(root, PointerEventData.position(2000, 1.0e199, 10));
+            assertTrue(events.isEmpty());
+
+            // A movement equal to the threshold must start the drag.
+            router.move(root, PointerEventData.position(2000, 1.0e200, 10));
+            assertEquals(List.of(UiEventType.DRAG_START), events);
+        }
+
+        root.close();
+    }
+
+    @Test
     void updatesHoverAndDispatchesPointerMovement() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
