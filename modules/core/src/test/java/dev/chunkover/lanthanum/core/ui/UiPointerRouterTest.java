@@ -4794,7 +4794,7 @@ class UiPointerRouterTest {
     }
 
     @Test
-    void scrollCallbackInvalidatingTargetDispatchesExitAndPrunesPointer() {
+    void scrollCallbackInvalidatingTargetDefersExitUntilNextPointerSample() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
         UiElement target = new UiElement().setBounds(new Bounds2(0, 0, 60, 60));
@@ -4813,10 +4813,16 @@ class UiPointerRouterTest {
 
             assertTrue(router.scroll(root,
                 PointerEventData.scroll(905, 10, 10, 0, 1)).isEmpty());
+            assertEquals(List.of("enter", "scroll"), events,
+                "SCROLL mutation must not synchronously retire shared hover state");
+            assertEquals(1, router.trackedPointerCount(),
+                "the hover remains until this pointer supplies its next sample");
+
+            router.move(root, PointerEventData.position(905, 90, 90));
             assertEquals(List.of("enter", "scroll", "exit"), events,
-                "a SCROLL callback that detaches its target must retire the hover");
+                "the next pointer sample retires the invalidated hover");
             assertEquals(0, router.trackedPointerCount(),
-                "the invalidated hover must not retain an otherwise idle pointer");
+                "the now-idle pointer state is pruned after its EXIT");
         }
 
         root.close();
