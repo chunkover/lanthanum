@@ -74,8 +74,8 @@ class UiPointerRouterTest {
             router.release(root,
                 PointerEventData.button(2001, 10.001, 10, PointerButton.PRIMARY));
             assertEquals(List.of(
-                UiEventType.DRAG_START, UiEventType.DRAG_MOVE, UiEventType.DRAG_MOVE
-            ), events);
+                UiEventType.DRAG_START, UiEventType.DRAG_MOVE
+            ), events, "release must not synthesize an additional DRAG_MOVE");
         }
 
         root.close();
