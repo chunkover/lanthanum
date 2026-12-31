@@ -14,6 +14,39 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class UiPointerRouterTest {
     @Test
+    void constructorRejectsNullDependenciesAndFocusHandler() {
+        UiHitTester hitTester = new UiHitTester();
+        dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher dispatcher =
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher();
+
+        assertThrows(NullPointerException.class,
+            () -> new UiPointerRouter(null, dispatcher));
+        assertThrows(NullPointerException.class,
+            () -> new UiPointerRouter(hitTester, null));
+        assertThrows(NullPointerException.class,
+            () -> new UiPointerRouter(hitTester, dispatcher, 4.0, null));
+    }
+
+    @Test
+    void constructorRequiresFiniteNonNegativeDragThreshold() {
+        UiHitTester hitTester = new UiHitTester();
+        dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher dispatcher =
+            new dev.chunkover.lanthanum.core.ui.event.UiEventDispatcher();
+
+        assertThrows(IllegalArgumentException.class,
+            () -> new UiPointerRouter(hitTester, dispatcher, -0.001));
+        assertThrows(IllegalArgumentException.class,
+            () -> new UiPointerRouter(hitTester, dispatcher, Double.NaN));
+        assertThrows(IllegalArgumentException.class,
+            () -> new UiPointerRouter(hitTester, dispatcher, Double.POSITIVE_INFINITY));
+        assertThrows(IllegalArgumentException.class,
+            () -> new UiPointerRouter(hitTester, dispatcher, Double.NEGATIVE_INFINITY));
+
+        assertDoesNotThrow(() -> new UiPointerRouter(hitTester, dispatcher, 0.0).close());
+        assertDoesNotThrow(() -> new UiPointerRouter(hitTester, dispatcher, 4.0).close());
+    }
+
+    @Test
     void updatesHoverAndDispatchesPointerMovement() {
         UiElement root = new UiElement().setBounds(new Bounds2(0, 0, 100, 100))
             .setHitTestEnabled(false);
